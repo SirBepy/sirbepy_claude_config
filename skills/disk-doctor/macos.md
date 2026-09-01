@@ -68,6 +68,9 @@ At END of scan, append any new KNOWN-SAFE spots, NEVER-TOUCH additions, or a SCA
 - `~/github-recovery-codes.txt` - account recovery.
 - `~/fvm` (~1.7G) - Flutter version mgr, active toolchains. Not junk.
 - `~/.claude/` - config, skills, memory.
+- `~/Library/Application Support/Google/Chrome` - Chrome profile (cookies, history, bookmarks, passwords, extensions). Deletion = signed out + lost data.
+- `~/.gradle/caches/` and `~/.gradle/wrapper/dists/` - Gradle dependency cache + wrapper distros. Wiping forces re-download of Android Gradle Plugin + transitive deps on next `flutter build appbundle`. Hundreds of MB, ~20-30 min on Apple CDN, and the first retry usually fails with DNS errors before succeeding.
+- `~/Library/Developer/Xcode/UserData` and `~/Library/Developer/CoreSimulator/Devices` - Xcode user state + sim devices. Don't blow these away - sim devices contain app installs, keychains, screenshots, simulated location, granted permissions. Re-creating costs time and breaks any in-flight testing flow.
 
 ## KNOWN SAFE-TO-DELETE (regenerates / re-downloadable)
 
@@ -76,9 +79,14 @@ At END of scan, append any new KNOWN-SAFE spots, NEVER-TOUCH additions, or a SCA
 - `~/Library/Caches/*` entries not in NEVER-TOUCH - all regenerate.
 - Stale-project `node_modules` - `npm i` rebuilds.
 - `.for_bepy/screenshots/` subfolders and loose legacy files older than 30 days - throwaway per-chat verification shots; nothing deletes them when a chat ends, so they only clear here. Report per-repo, oldest first; never touch `.portfolio-data/` (portfolio keepers, separate scope).
+- Tauri `src-tauri/target` dirs (Rust build artifacts, regen with `cargo build`). Found 6.7G in claude_usage_in_taskbar.
+- Flutter `build/`, `.dart_tool/`, `ios/Pods/` per project. Regen with `flutter build` / `flutter pub get` / `pod install`. Found 3.9G in dormant sampl-flutter.
+- `~/Library/Application Support/Google/GoogleUpdater` (~742M) - updater binaries/staging, NOT Chrome profile. Profile lives in `Google/Chrome/` (NEVER-TOUCH if signed in).
 
 ## SCAN LOG
 
 Cap: 5 entries max. When at cap, drop the entry with the earliest date field before appending; if dates tie, drop the topmost entry. Never reorder remaining entries.
 
 - 2026-05-22: First scan. Free 2.1Gi (critical). 5 sim runtimes: 17.5, 18.5, 26.2, dup 26.4×2 ≈ 38G - top target. CoreSimulator 15G. Home Library 62G total. Caches: Google 2.8G, Spotify 1.9G.
+- 2026-05-25: Free 10Gi→20Gi (+10G). Big wins: Tauri target dir 6.7G in `claude_usage_in_taskbar/src-tauri/target` (Rust artifacts), full Steam wipe 2.1G, Chrome+Playwright caches 3.3G, brew cleanup -s 198M. Gotcha: Chrome cache delete fails with "Directory not empty" if Chrome running - quit first.
+- 2026-05-25 (PM): Pre-iOS-26.5-runtime-install scan (Xcode 26.5 needed matching 26.5 sim runtime to build for any iOS sim). Free 5.5Gi (critical). Deleted iOS 26.2 runtime (~7.3G) + `~/Library/Caches/com.spotify.client` (1.9G) → free went 5.5G→11G, then macOS purgeable reclaim took it to 19G. Caveat: iOS 26.5 sim runtime download is ~10.6G, so net disk change after runtime install ≈ flat.

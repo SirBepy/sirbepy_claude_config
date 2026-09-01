@@ -7,6 +7,7 @@
   "permissions": {
     "allow": [
       "Workflow",
+      "SendMessage",
       "Read(/Users/josipmuzic/.claude/**)",
       "Edit(C:/Users/tecno/Desktop/Projects/Web/video-script-assistant/**)",
       "Bash(git add*)",
@@ -830,6 +831,7 @@
       }
     }
   },
+  "effortLevel": "high",
   "tui": "fullscreen",
   "voice": {
     "enabled": true,
@@ -838,7 +840,7 @@
   "theme": "dark",
   "autoCompactEnabled": true,
   "remoteControlAtStartup": true,
+  "isolatePeerMachines": true,
   "agentPushNotifEnabled": true,
-  "skipAutoPermissionPrompt": true,
   "voiceEnabled": true
 }

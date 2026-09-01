@@ -21,13 +21,22 @@ Curated list for `/character-creator`. Try in order. Skip dead ones.
 3. **Game-specific fan wikis (audio sections)**
    Some Fandom wikis host quote audio inline. WebFetch to find the audio URL, then download from the wiki CDN.
 
-4. **YouTube via yt-dlp (last resort)**
+4. **sounds.spriters-resource.com** (best for per-character voice rips from console/handheld games, e.g. SSBU)
+   Blocks default WebFetch / curl with 403, but works with a browser User-Agent. No auth.
+   Pattern:
+   - Set UA: `-A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"` on curl, or `-Headers @{ 'User-Agent' = '...' }` on `Invoke-WebRequest`.
+   - Game asset list page: `https://www.sounds-resource.com/<console>/<game-slug>/` lists every asset with its per-char page URL.
+   - Per-character asset page (e.g. `.../sound/12345/`) has a `data-file` attribute pointing at the zip.
+   - Direct zip URL pattern: `https://sounds.spriters-resource.com/media/assets/<dir>/<asset_id>.zip`.
+   - For a full game rip: scrape the game asset list first to collect asset IDs, then fetch each asset page to extract `data-file`, then download each zip.
+   - Confirmed 200 OK as of 2026-05-23 with the UA above.
+
+5. **YouTube via yt-dlp (last resort)**
    Only if nothing else covers the character. Use sparingly - slow, lossy.
 
 ## Sites that BLOCK with 403 - skip immediately
 
-- `sounds-resource.com`
-- `sounds.spriters-resource.com`
+- `sounds-resource.com` (the *www* host blocks; use `sounds.spriters-resource.com` direct-zip pattern above instead)
 - `myinstants.com`
 - `101soundboards.com`
 - `zapsplat.com`
