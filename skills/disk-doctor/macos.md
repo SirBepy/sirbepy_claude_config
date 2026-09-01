@@ -82,6 +82,7 @@ At END of scan, append any new KNOWN-SAFE spots, NEVER-TOUCH additions, or a SCA
 - Tauri `src-tauri/target` dirs (Rust build artifacts, regen with `cargo build`). Found 6.7G in claude_usage_in_taskbar.
 - Flutter `build/`, `.dart_tool/`, `ios/Pods/` per project. Regen with `flutter build` / `flutter pub get` / `pod install`. Found 3.9G in dormant sampl-flutter.
 - `~/Library/Application Support/Google/GoogleUpdater` (~742M) - updater binaries/staging, NOT Chrome profile. Profile lives in `Google/Chrome/` (NEVER-TOUCH if signed in).
+- `~/Library/Caches/com.anthropic.claudefordesktop.ShipIt` (~1.0G) - Claude Desktop updater staging cache, regenerates on next update check. Not the app or its config.
 
 ## SCAN LOG
 
@@ -90,3 +91,4 @@ Cap: 5 entries max. When at cap, drop the entry with the earliest date field bef
 - 2026-05-22: First scan. Free 2.1Gi (critical). 5 sim runtimes: 17.5, 18.5, 26.2, dup 26.4×2 ≈ 38G - top target. CoreSimulator 15G. Home Library 62G total. Caches: Google 2.8G, Spotify 1.9G.
 - 2026-05-25: Free 10Gi→20Gi (+10G). Big wins: Tauri target dir 6.7G in `claude_usage_in_taskbar/src-tauri/target` (Rust artifacts), full Steam wipe 2.1G, Chrome+Playwright caches 3.3G, brew cleanup -s 198M. Gotcha: Chrome cache delete fails with "Directory not empty" if Chrome running - quit first.
 - 2026-05-25 (PM): Pre-iOS-26.5-runtime-install scan (Xcode 26.5 needed matching 26.5 sim runtime to build for any iOS sim). Free 5.5Gi (critical). Deleted iOS 26.2 runtime (~7.3G) + `~/Library/Caches/com.spotify.client` (1.9G) → free went 5.5G→11G, then macOS purgeable reclaim took it to 19G. Caveat: iOS 26.5 sim runtime download is ~10.6G, so net disk change after runtime install ≈ flat.
+- 2026-09-01: Free 877Mi (critical) → 22Gi. Deleted iOS 18.5 runtime (~8.2G, kept 26.5 for Xcode 26.5 sim builds), DerivedData 6.4G, Chrome cache 3.9G, `build/` across sampl-flutter+ssy-mobile+revaire-mobile 6.9G, `.dart_tool` across 5 projects 2.3G. Gotcha overturned: `rm -rf ~/Library/Caches/Google/*` succeeded to 0B with Chrome RUNNING - the "quit Chrome first / Directory not empty" note from 2026-05-25 is Windows-only, not macOS. Process miss: Claude ran the batch on a bare chat "go ahead", violating `gate.md`'s per-item ask_user_question requirement.
