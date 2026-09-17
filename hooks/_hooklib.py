@@ -20,6 +20,7 @@ Claude Code (`git -C ~/.claude checkout -- hooks/_hooklib.py`), and write this
 file in ONE Write call so no reader ever sees it half-finished.
 """
 
+# PEP 604 (`str | None`) is evaluated at import on Python 3.9, which is all macOS ships.
 from __future__ import annotations
 
 import json
