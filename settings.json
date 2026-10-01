@@ -200,7 +200,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File C:/Users/tecno/.claude/aiusage-hook.ps1 notify"
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" aiusage-hook.ps1 notify"
           }
         ]
       }
@@ -210,7 +210,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\precompact-backup.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/precompact-backup.py",
             "statusMessage": "Backing up session breadcrumbs before compaction"
           }
         ]
@@ -222,7 +222,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\testing-floor-flag.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/testing-floor-flag.py",
             "statusMessage": "Noting source edits for the testing floor"
           }
         ]
@@ -232,7 +232,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\pubspec-lock-revert-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/pubspec-lock-revert-guard.py",
             "statusMessage": "Reverting pubspec.lock pub-get churn"
           }
         ]
@@ -242,7 +242,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\list-peers-pre-edit-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/list-peers-pre-edit-guard.py",
             "statusMessage": "Refreshing own-commit HEAD marker (list-peers guard)"
           }
         ]
@@ -252,7 +252,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\push-read-gate.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/push-read-gate.py",
             "statusMessage": "Recording auto-commit.md read for the push gate"
           }
         ]
@@ -264,7 +264,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\shortcut-create-guard.py\""
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/shortcut-create-guard.py"
           }
         ]
       },
@@ -273,11 +273,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\linear-create-guard.py\""
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/linear-create-guard.py"
           },
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\linear-update-guard.py\""
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/linear-update-guard.py"
           }
         ]
       },
@@ -286,7 +286,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\shortcut-mutation-guard.py\""
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/shortcut-mutation-guard.py"
           }
         ]
       },
@@ -295,7 +295,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\outbound-verify-guard.py\""
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/outbound-verify-guard.py"
           }
         ]
       },
@@ -304,7 +304,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\approve-rename.py\""
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/approve-rename.py"
           }
         ]
       },
@@ -313,7 +313,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\schedulewakeup-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/schedulewakeup-guard.py",
             "statusMessage": "Checking ScheduleWakeup usage context"
           }
         ]
@@ -323,7 +323,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"C:/Users/tecno/.claude/hooks/gh-account-switch.sh\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/gh-account-switch.sh",
             "shell": "bash",
             "statusMessage": "Syncing gh account to repo"
           }
@@ -334,7 +334,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\commit-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/commit-guard.py",
             "statusMessage": "Checking commit-guard marker"
           }
         ]
@@ -344,7 +344,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\push-read-gate.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/push-read-gate.py",
             "statusMessage": "Checking first-push read gate"
           }
         ]
@@ -354,7 +354,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\push-gate.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/push-gate.py",
             "statusMessage": "Checking push clearance"
           }
         ]
@@ -364,7 +364,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\commit-window-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/commit-window-guard.py",
             "statusMessage": "Checking client-repo commit window"
           }
         ]
@@ -374,7 +374,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\pr-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/pr-guard.py",
             "statusMessage": "Checking pr-guard marker"
           }
         ]
@@ -384,7 +384,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\shell-content-write-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/shell-content-write-guard.py",
             "statusMessage": "Checking for shell content-write patterns"
           }
         ]
@@ -394,7 +394,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\package-manager-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/package-manager-guard.py",
             "statusMessage": "Checking packageManager pin"
           }
         ]
@@ -404,7 +404,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\flutter-workdir-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/flutter-workdir-guard.py",
             "statusMessage": "Checking Flutter/Dart working-directory pin"
           }
         ]
@@ -414,7 +414,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\pubspec-lock-revert-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/pubspec-lock-revert-guard.py",
             "statusMessage": "Snapshotting pubspec.lock state"
           }
         ]
@@ -424,7 +424,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\git-workdir-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/git-workdir-guard.py",
             "statusMessage": "Checking git working-directory pin"
           }
         ]
@@ -434,7 +434,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\agent-shared-tree-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/agent-shared-tree-guard.py",
             "statusMessage": "Checking for a subagent git stash/reset/checkout-path on a shared tree"
           }
         ]
@@ -444,7 +444,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\todos-em-dash-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/todos-em-dash-guard.py",
             "statusMessage": "Checking .claude/todos writes for em dash"
           }
         ]
@@ -454,7 +454,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\todo-duplicate-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/todo-duplicate-guard.py",
             "statusMessage": "Checking .claude/todos writes for a duplicate"
           }
         ]
@@ -464,7 +464,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\agent-todo-write-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/agent-todo-write-guard.py",
             "statusMessage": "Checking .claude/todos writes for subagent origin"
           }
         ]
@@ -474,7 +474,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\dispatch-preamble-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/dispatch-preamble-guard.py",
             "statusMessage": "Checking dispatch prompt for canonical preamble markers"
           }
         ]
@@ -484,7 +484,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\secret-write-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/secret-write-guard.py",
             "statusMessage": "Scanning the write for secret literals"
           }
         ]
@@ -494,7 +494,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\sensitive-file-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/sensitive-file-guard.py",
             "statusMessage": "Checking for a credential, lockfile or guard-file write"
           }
         ]
@@ -504,7 +504,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\destructive-command-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/destructive-command-guard.py",
             "statusMessage": "Checking for a destructive command"
           }
         ]
@@ -514,7 +514,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\dev-backend-guard.py\""
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/dev-backend-guard.py"
           }
         ]
       },
@@ -523,7 +523,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\cargo-test-pipe-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/cargo-test-pipe-guard.py",
             "statusMessage": "Checking for cargo test piped through a line filter"
           }
         ]
@@ -533,7 +533,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\unbounded-scan-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/unbounded-scan-guard.py",
             "statusMessage": "Checking for a recursive scan from a drive root or home"
           }
         ]
@@ -543,7 +543,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\shortcut-raw-write-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/shortcut-raw-write-guard.py",
             "statusMessage": "Checking a raw Shortcut API write against the requester and Testing ceiling"
           }
         ]
@@ -553,7 +553,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\dev-server-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/dev-server-guard.py",
             "statusMessage": "Checking for a raw long-lived dev-server launch"
           }
         ]
@@ -563,7 +563,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\list-peers-pre-edit-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/list-peers-pre-edit-guard.py",
             "statusMessage": "Checking for a peer session sharing this repo"
           }
         ]
@@ -573,7 +573,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\config-loosen-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/config-loosen-guard.py",
             "statusMessage": "Checking for a lint/typecheck config weakened instead of fixed"
           }
         ]
@@ -583,7 +583,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\send-message-receipt-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/send-message-receipt-guard.py",
             "statusMessage": "Checking for a ticket post claim without a receipt"
           }
         ]
@@ -593,7 +593,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\em-dash-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/em-dash-guard.py",
             "statusMessage": "Checking for em dash before send"
           }
         ]
@@ -603,7 +603,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\croatian-question-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/croatian-question-guard.py",
             "statusMessage": "Checking question card for Croatian text"
           }
         ]
@@ -613,7 +613,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\question-preview-style-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/question-preview-style-guard.py",
             "statusMessage": "Checking question card previews for hand-styled imitation markup"
           }
         ]
@@ -623,7 +623,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\chat-title-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/chat-title-guard.py",
             "statusMessage": "Checking this chat has a title"
           }
         ]
@@ -633,7 +633,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\deferred-tool-blind-call-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/deferred-tool-blind-call-guard.py",
             "statusMessage": "Checking the Conductor tool schema was loaded"
           }
         ]
@@ -643,7 +643,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\memory-trigger.py\""
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/memory-trigger.py"
           }
         ]
       },
@@ -652,7 +652,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\question-card-live-agent-warn.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/question-card-live-agent-warn.py",
             "statusMessage": "Checking for live background agents before this question card"
           }
         ]
@@ -662,7 +662,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\preview-html-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/preview-html-guard.py",
             "statusMessage": "Checking show_preview html for accidental entity-escaping"
           }
         ]
@@ -691,7 +691,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\lessons-index.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/lessons-index.py",
             "statusMessage": "Loading global lessons index"
           }
         ]
@@ -701,7 +701,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"C:/Users/tecno/.claude/hooks/flutter-version-check.sh\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/flutter-version-check.sh",
             "shell": "bash",
             "timeout": 15,
             "statusMessage": "Checking Flutter stable version"
@@ -714,7 +714,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File C:/Users/tecno/.claude/aiusage-hook.ps1 refresh"
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" aiusage-hook.ps1 refresh"
           }
         ]
       },
@@ -730,7 +730,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\em-dash-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/em-dash-guard.py",
             "statusMessage": "Checking for em dash"
           }
         ]
@@ -739,7 +739,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\ui-screenshot-reminder.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/ui-screenshot-reminder.py",
             "statusMessage": "Checking for a UI screenshot reminder"
           }
         ]
@@ -748,7 +748,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\send-message-stop-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/send-message-stop-guard.py",
             "statusMessage": "Checking send_message obligation"
           }
         ]
@@ -757,7 +757,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\testing-floor-guard.py\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/testing-floor-guard.py",
             "timeout": 660,
             "statusMessage": "Running the testing floor on edited source"
           }
@@ -769,7 +769,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"C:/Users/tecno/.claude/hooks/flagged-skill-mention.sh\"",
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/flagged-skill-mention.sh",
             "shell": "bash",
             "statusMessage": "Checking for disable-model-invocation skill mentions"
           }
@@ -779,7 +779,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\output-style-reminder.py\""
+            "command": "bash \"$HOME/.claude/hooks/run.sh\" hooks/output-style-reminder.py"
           }
         ]
       }
@@ -787,7 +787,7 @@
   },
   "statusLine": {
     "type": "command",
-    "command": "python \"C:\\Users\\tecno\\.claude\\tools\\statusline.py\"",
+    "command": "bash \"$HOME/.claude/hooks/run.sh\" tools/statusline.py",
     "padding": 0
   },
   "enabledPlugins": {
