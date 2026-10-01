@@ -34,6 +34,8 @@ ALLOWED_KEYS = {
     "background",
     "model",
     "effort",
+    # Anthropic-synced skills under skills/synced/ ship it (seen 2026-10-01).
+    "compatibility",
 }
 
 REQUIRED_KEYS = ("name", "description")
