@@ -7,7 +7,9 @@ marker is deliberately NOT written, so the create call dies here and the finding
 go in front of the dev instead. Absence of a marker is the verdict.
 
 REST carries most of the enforcement: SKILL.md says the Shortcut MCP is "frequently not
-connected", so nearly every real creation is a curl/Invoke-RestMethod POST.
+connected", so nearly every real creation is a curl/Invoke-RestMethod POST. A creation through
+the Conductor token broker (the `api_write` tool or a `cc_api` command, see `_broker_calls.py`)
+is the same create and is checked the same way.
 
 Deliberately a separate file from `hooks/shortcut-mutation-guard.py`:
 that guard fail-closed denies when no `storyPublicId` is present, which is every
@@ -30,6 +32,7 @@ try:
     from _hooklib import read_payload, deny, consume_fresh_marker, FRESHNESS_SECONDS, OUTBOUND_MARKER_GLOB, without_display_segments
     from _outbound_window import window_denial
     from _python_http_write import SHORTCUT_HINT_RE, bulk_is_not_a_post, has_bare_stories_path, python_write_verbs
+    from _broker_calls import calls_of as broker_calls_of, is_shortcut_creation
 except Exception as e:
     sys.stderr.write(f"[shortcut-create-guard] FATAL: cannot import _hooklib ({e}); blocking to avoid silently disabling this guard.\n")
     sys.exit(2)
@@ -78,6 +81,10 @@ def posts_to_stories(command: str) -> bool:
 
 def is_story_creation(tool_name: str, tool_input: dict) -> bool:
     if tool_name == CREATE_TOOL:
+        return True
+    # A broker write (the api_write tool, or a cc_api command) names no URL, so the string matchers
+    # above never see it; its service and path say the same thing.
+    if any(is_shortcut_creation(c) for c in broker_calls_of(tool_name, tool_input)):
         return True
     if tool_name in ("Bash", "PowerShell"):
         return posts_to_stories(tool_input.get("command", "") or "")

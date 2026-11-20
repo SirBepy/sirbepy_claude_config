@@ -25,6 +25,11 @@ otherwise exact, so a typo fix after verification needs a new round. Shorter val
 names, a "WIP" title) are skipped: the nested `name` keys in a ticket payload are labels,
 and gating those would make every create fail on text nobody would ever verify.
 
+A write through the Conductor token broker (the `api_write` tool, or a `cc_api.py|cc_api.mjs`
+command) carries no URL: `detect_broker` judges its service, path and body the same way
+`detect_rest` judges a curl, for Shortcut stories and Linear mutations. A read (`api_read`, a
+GET) is never matched.
+
 Known false positive, shared with the ground-check guards: matching is on the command
 STRING, so a command that merely mentions an endpoint and a write verb is checked too.
 
@@ -62,6 +67,7 @@ try:
     )
     from _outbound_window import window_denial
     from _python_http_write import SHORTCUT_HINT_RE, bulk_is_not_a_post, has_bare_stories_path, python_write_verbs, statement_span
+    from _broker_calls import calls_of as broker_calls_of, body_text, shortcut_path
 except Exception as e:
     sys.stderr.write(f"[outbound-verify-guard] FATAL: cannot import a sibling hook module ({e}); blocking to avoid silently disabling this guard.\n")
     sys.exit(2)
@@ -72,7 +78,7 @@ PROSE_KEYS = ("name", "description", "text", "title", "body")
 # Cheap gate so the ~every-shell-call matcher costs a regex, not a tokenize.
 # The Shortcut token names are there for python scripts that build their URL from a base.
 SHELL_PREFILTER_RE = re.compile(
-    r"shortcut\.com|linear\.app|github\.com|\bgh(?:\.exe)?\b|SHORTCUT_API_TOKEN|kickoff\.env|Shortcut-Token|kickoff\.py",
+    r"shortcut\.com|linear\.app|github\.com|\bgh(?:\.exe)?\b|SHORTCUT_API_TOKEN|kickoff\.env|Shortcut-Token|kickoff\.py|cc_api",
     re.IGNORECASE,
 )
 # zng-kickoff subcommands (skills/zng-kickoff/scripts/kickoff.py) that send no prose; any other one is gated.
@@ -576,6 +582,44 @@ def detect_rest(command: str, tokens: list, cwd: str | None, posix: bool = True)
     return Outbound(label, values, requires, found)
 
 
+def detect_broker(call, via: str) -> Outbound | None:
+    """A write through the token broker, judged like its curl twin: Shortcut stories (create, comment,
+    text rewrite) and Linear's issueCreate/commentCreate/issueUpdate/commentUpdate. Other services and
+    state-only updates say nothing to verify. `via` names the entry point in the denial."""
+    if call.method not in ("POST", "PUT", "PATCH"):
+        return None
+    if call.body_unreadable:
+        raise Unverifiable("the cc_api -d @file body file cannot be read")
+    values: list = []
+    found = False
+    if isinstance(call.body, (dict, list)):
+        found = collect_prose(call.body, values)
+    elif isinstance(call.body, str):
+        found = prose_from_body(call.body, values)
+    if call.service == "shortcut":
+        url = "api.app.shortcut.com" + shortcut_path(call)
+        match = SHORTCUT_URL_RE.search(url)
+        if not match:
+            return None
+        # `/stories/bulk` creates when POSTed; a bulk PUT or DELETE is a state move with no prose of its own.
+        if match.group("rest").lower() == "/bulk":
+            requires = call.method == "POST"
+        else:
+            requires = shortcut_requires_prose(url, match)
+        label = f"Shortcut broker write ({via})"
+    elif call.service == "linear":
+        text = body_text(call)
+        if not LINEAR_GATED_RE.search(text):
+            return None
+        requires = bool(LINEAR_REQUIRES_RE.search(text))
+        label = f"Linear broker write ({via})"
+    else:
+        return None
+    if not requires and not found:
+        return None
+    return Outbound(label, values, requires, found)
+
+
 def shell_string_kind(tokens: list, i: int, shell_fed: bool) -> str:
     """How the whitespace-holding token tokens[i] is run, or "" when it is prose (a commit
     message, a grep pattern) that happens to name kickoff.py: "flag" for a string handed to a
@@ -806,14 +850,18 @@ def detect_shell(command: str, cwd: str | None, posix: bool) -> Outbound | None:
         # PowerShell reads a doubled quote inside a quoted word as one literal quote; the hook's
         # tokenizer ends the word there, so it would read a different title or path than is sent.
         raise Unverifiable("the PowerShell command holds a doubled quote, which the hook and PowerShell tokenize differently")
+    broker = [detect_broker(c, "cc_api") for c in broker_calls_of("Bash" if posix else "PowerShell", {"command": command}, cwd)]
     if any(gh_hits):
-        return merge_outbound(gh_hits + [kickoff])
-    return merge_outbound([kickoff, detect_rest(command, tokens, cwd, posix)])
+        return merge_outbound(gh_hits + [kickoff] + broker)
+    return merge_outbound([kickoff, detect_rest(command, tokens, cwd, posix)] + broker)
 
 
 def detect(tool_name: str, tool_input: dict, cwd: str | None) -> Outbound | None:
     if tool_name in ("Bash", "PowerShell"):
         return detect_shell(tool_input.get("command", "") or "", cwd, tool_name == "Bash")
+    broker = broker_calls_of(tool_name, tool_input, cwd)
+    if broker:
+        return merge_outbound([detect_broker(c, "api_write") for c in broker])
     if SHORTCUT_TOOL_RE.match(tool_name) or LINEAR_TOOL_RE.match(tool_name) or GITHUB_TOOL_RE.match(tool_name):
         values: list = []
         found = collect_prose(tool_input, values)

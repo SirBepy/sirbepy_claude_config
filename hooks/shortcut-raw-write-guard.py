@@ -22,6 +22,11 @@ Exempt: a session that actually invoked `/zirtue-release-backfill` or
 Release on and close other people's stories. Mentioning the name in prose does
 not count.
 
+A write through the Conductor token broker (the `api_write` tool or a `cc_api` command, see
+`_broker_calls.py`) gets the Testing ceiling here. Its requester rule is the broker engine's
+`require_owner` policy row (`owner_ids` or `requested_by_id` is Joe), not this hook's, so the
+"Joe named it in this session" exception does not exist for it.
+
 Fails closed when a write is detected but the requester cannot be verified
 (no token, network error), matching shortcut-mutation-guard.py. Set
 CLAUDE_SHORTCUT_RAW_WRITE_BYPASS=1 if the guard itself is broken.
@@ -41,6 +46,7 @@ if str(_HOOKS_DIR) not in sys.path:
 try:
     import _hookboot  # retries a shared module another session is mid-way through writing
     from _hooklib import read_payload, deny, is_tool_result_entry, is_injected_user_entry, split_command_segments
+    from _broker_calls import calls_of as broker_calls_of, body_text, shortcut_story_id
     _spec = importlib.util.spec_from_file_location("_shortcut_mutation_guard", _HOOKS_DIR / "shortcut-mutation-guard.py")
     _mutation_guard = importlib.util.module_from_spec(_spec)
     _spec.loader.exec_module(_mutation_guard)
@@ -166,11 +172,14 @@ def named_in_session(story_id: int, texts: list[str]) -> bool:
 
 def main() -> None:
     payload = read_payload()
-    if payload.get("tool_name") not in ("Bash", "PowerShell"):
-        sys.exit(0)
-    command = (payload.get("tool_input") or {}).get("command", "") or ""
+    tool_name = payload.get("tool_name")
+    tool_input = payload.get("tool_input") or {}
+    command = (tool_input.get("command", "") or "") if tool_name in ("Bash", "PowerShell") else ""
     story_ids = written_story_ids(command)
-    if not story_ids or os.environ.get(OVERRIDE_ENV):
+    # A write through the token broker (api_write, or a cc_api command) names no URL. The broker's own
+    # ownership rule decides the requester there, so only the ceiling below applies to it.
+    broker_writes = [c for c in broker_calls_of(tool_name, tool_input, payload.get("cwd")) if shortcut_story_id(c) is not None]
+    if not (story_ids or broker_writes) or os.environ.get(OVERRIDE_ENV):
         sys.exit(0)
 
     texts = real_user_texts(payload.get("transcript_path", ""))
@@ -178,7 +187,7 @@ def main() -> None:
     if any(skill_invoked(texts, transcript_path, skill) for skill in EXEMPT_SKILLS):
         sys.exit(0)
 
-    if any(state in command for state in CEILING_STATE_IDS):
+    if any(state in command or any(state in body_text(c) for c in broker_writes) for state in CEILING_STATE_IDS):
         deny(
             "[shortcut-raw-write-guard] This write sets Ready for deploy or Complete by hand. Testing "
             "(500018257) is the ceiling for Joe and Claude: QA promotes from Testing and "

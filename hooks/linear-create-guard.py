@@ -15,6 +15,9 @@ operation as a POST to a single endpoint, so the HTTP verb carries no signal at 
 mutation NAME is the only thing separating a create from a read. Hence the `issueCreate`
 match rather than any POST-detection.
 
+A write through the Conductor token broker (the `api_write` tool or a `cc_api` command, see
+`_broker_calls.py`) names its service instead of an endpoint; it is judged on the same mutation name.
+
 Known false positive, shared with the Shortcut guard: matching is on the command STRING, so
 any command that merely mentions the endpoint and the mutation name is blocked too - writing
 a test for this hook trips it. Use the bypass env var for that, or build the string at runtime.
@@ -34,6 +37,7 @@ if str(_HOOKS_DIR) not in sys.path:
 try:
     import _hookboot  # retries a shared module another session is mid-way through writing
     from _hooklib import read_payload, deny, consume_fresh_marker, FRESHNESS_SECONDS, OUTBOUND_MARKER_GLOB
+    from _broker_calls import calls_of as broker_calls_of, body_text, is_write
 except Exception as e:
     sys.stderr.write(f"[linear-create-guard] FATAL: cannot import _hooklib ({e}); blocking to avoid silently disabling this guard.\n")
     sys.exit(2)
@@ -57,6 +61,10 @@ def posts_issue_create(command: str) -> bool:
 
 def is_issue_creation(tool_name: str, tool_input: dict) -> bool:
     if CREATE_TOOL_RE.match(tool_name):
+        return True
+    # A broker write (api_write, or a cc_api command) has no endpoint in its text: the service says it.
+    if any(c.service == "linear" and is_write(c) and CREATE_MUTATION_RE.search(body_text(c))
+           for c in broker_calls_of(tool_name, tool_input)):
         return True
     if tool_name in ("Bash", "PowerShell"):
         return posts_issue_create(tool_input.get("command", "") or "")

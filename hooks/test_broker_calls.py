@@ -1,0 +1,332 @@
+"""Self-test for _broker_calls.py and the guards that read it (pc-1375 G1).
+
+Run directly: python hooks/test_broker_calls.py
+Exits 0 on all-pass, 1 on any failure, printing a PASS/FAIL line per case.
+
+A write through the Conductor token broker (the `mcp__cc_conductor__api_write` tool, or the
+`scripts/cc-api/cc_api.py|cc_api.mjs` command) carries no URL, so the guards that matched the
+command string never saw it. These cases hold that each guard now judges a broker write the
+way it judges the curl twin, that the old command-string path still works, and that a read
+(`api_read`, a GET) is never blocked. Verifier transcripts and the subprocess runner come from
+test_outbound_verify_guard.py.
+"""
+
+import contextlib
+import io
+import json
+import os
+import sys
+import tempfile
+from datetime import datetime
+from pathlib import Path
+
+import _testlib
+import _outbound_window
+import _broker_calls as bc
+import test_outbound_verify_guard as ov
+
+HOOKS = Path(__file__).resolve().parent
+create_guard = _testlib.load_module("sc_create", HOOKS / "shortcut-create-guard.py")
+lin_create = _testlib.load_module("lin_create", HOOKS / "linear-create-guard.py")
+lin_update = _testlib.load_module("lin_update", HOOKS / "linear-update-guard.py")
+raw_guard = _testlib.load_module("raw_write", HOOKS / "shortcut-raw-write-guard.py")
+
+WRITE = bc.BROKER_WRITE_TOOL
+READ = "mcp__cc_conductor__api_read"
+CLAIM, OTHER, TITLE = ov.CLAIM, ov.OTHER, ov.TITLE
+CC = "python C:/Users/tecno/Desktop/Projects/claude_usage_in_taskbar/scripts/cc-api/cc_api.py"
+CCNODE = "node C:/Users/tecno/Desktop/Projects/claude_usage_in_taskbar/scripts/cc-api/cc_api.mjs"
+# Assembled so a literal mutation name in this file never matches a guard that reads command text.
+COMMENT_MUT = "comment" + "Create"
+ISSUE_MUT = "issue" + "Create"
+UPDATE_MUT = "issue" + "Update"
+fails: list = []
+
+
+def expect(label: str, ok: bool) -> None:
+    if not _testlib.report(ok, label):
+        fails.append(label)
+
+
+def sc_comment(text: str = CLAIM, method: str = "POST") -> dict:
+    return {"service": "shortcut", "method": method, "path": "/api/v3/stories/12/comments", "body": {"text": text}}
+
+
+def lin(mutation: str, variables: dict) -> dict:
+    return {"service": "linear", "body": {"query": f"mutation($i: X!) {{ {mutation}(input: $i) {{ success }} }}", "variables": {"i": variables}}}
+
+
+LIN_COMMENT = lin(COMMENT_MUT, {"issueId": "abc", "body": CLAIM})
+LIN_CREATE = lin(ISSUE_MUT, {"teamId": "t", "title": TITLE, "description": CLAIM})
+LIN_UPDATE_TEXT = lin(UPDATE_MUT, {"description": CLAIM})
+LIN_UPDATE_STATE = lin(UPDATE_MUT, {"stateId": "s"})
+SC_CREATE = {"service": "shortcut", "method": "POST", "path": "/api/v3/stories", "body": {"name": TITLE, "description": CLAIM}}
+
+
+def cmd(service: str, path: str, flags: str = "") -> dict:
+    return {"command": f"{CC} {service} {path} {flags}".strip()}
+
+
+def hook(tool_name: str, tool_input: dict, entries=None, env=None) -> int:
+    return ov.run_hook(tool_input, [] if entries is None else entries, env, tool_name=tool_name)
+
+
+# --- the parser -----------------------------------------------------------------------------
+
+def parsed(tool_name, tool_input):
+    return bc.calls_of(tool_name, tool_input, None)
+
+
+calls = parsed(WRITE, sc_comment())
+expect("api_write is one call with its service, method, path and body",
+       calls == [bc.BrokerCall("shortcut", "POST", "/api/v3/stories/12/comments", {"text": CLAIM}, False)])
+expect("api_read is never a call", parsed(READ, {"service": "shortcut", "path": "/api/v3/stories/12"}) == [])
+expect("a string body holding JSON is parsed", parsed(WRITE, {**sc_comment(), "body": json.dumps({"text": CLAIM})})[0].body == {"text": CLAIM})
+expect("Linear defaults to POST and /graphql", parsed(WRITE, {"service": "linear", "body": {"query": "x"}})[0][1:3] == ("POST", "/graphql"))
+expect("a non-dict tool_input is no call", parsed(WRITE, None) == [] and parsed("Bash", None) == [])
+
+CMD_CASES = [
+    (f"{CC} shortcut /api/v3/stories/12/comments -X POST -d '{{\"text\": \"hi\"}}'", True, ("shortcut", "POST", "/api/v3/stories/12/comments", {"text": "hi"}), "cc_api.py with -X and -d"),
+    (f"{CCNODE} shortcut /api/v3/stories/12/comments -X POST -d '{{\"text\": \"hi\"}}'", True, ("shortcut", "POST", "/api/v3/stories/12/comments", {"text": "hi"}), "cc_api.mjs"),
+    (f"{CC} shortcut /api/v3/stories/12/comments -XPOST -d'{{\"text\": \"hi\"}}'", True, ("shortcut", "POST", "/api/v3/stories/12/comments", {"text": "hi"}), "attached -XPOST and -d values"),
+    (f"{CC} shortcut /api/v3/stories/12/comments --method=POST --data '{{\"text\": \"hi\"}}'", True, ("shortcut", "POST", "/api/v3/stories/12/comments", {"text": "hi"}), "long flags"),
+    (f"{CC} shortcut /api/v3/stories/12/comments --meth POST --da '{{\"text\": \"hi\"}}'", True, ("shortcut", "POST", "/api/v3/stories/12/comments", {"text": "hi"}), "argparse abbreviations of the long flags"),
+    (f"{CC} shortcut /api/v3/stories/12/comments -o out.json -X POST -d '{{\"text\": \"hi\"}}'", True, ("shortcut", "POST", "/api/v3/stories/12/comments", {"text": "hi"}), "-o before the verb"),
+    (f"{CC} shortcut /api/v3/stories/12", True, ("shortcut", "GET", "/api/v3/stories/12", None), "a bare read is a GET"),
+    (f"{CC} shortcut /api/v3/stories/12/comments -d '{{\"text\": \"hi\"}}'", True, ("shortcut", "POST", "/api/v3/stories/12/comments", {"text": "hi"}), "a body with no verb is judged as a write"),
+    (f"echo \"{CC} shortcut /api/v3/stories -X POST -d '{{}}'\"", False, None, "echo of a cc_api write is prose"),
+    (f"echo \"$({CC} shortcut /api/v3/stories -X POST -d '{{}}')\"", True, ("shortcut", "POST", "/api/v3/stories", {}), "a substitution inside echo still runs"),
+    (f"bash -c \"{CC} shortcut /api/v3/stories -X POST -d '{{}}'\"", True, ("shortcut", "POST", "/api/v3/stories", {}), "inside bash -c"),
+    ("grep -rn cc_api src/ | head", False, None, "cc_api as a grep pattern is no call"),
+    (f"{CC} shortcut", False, None, "no path is no call"),
+]
+for command, expected, shape, label in CMD_CASES:
+    got = bc.from_command(command, True)
+    ok = bool(got) == expected and (not expected or tuple(got[0][:4]) == shape)
+    expect(f"cc_api parse: {label}", ok)
+ps = bc.from_command(f"{CC} linear /graphql -d '{{\"query\": \"query {{ me {{ id }} }}\"}}'", False)
+expect("cc_api parse: PowerShell, a Linear call defaults to POST", len(ps) == 1 and ps[0].service == "linear" and ps[0].method == "POST")
+with tempfile.TemporaryDirectory() as tmp:
+    body = Path(tmp) / "b.json"
+    body.write_text(json.dumps({"text": CLAIM}), encoding="utf-8")
+    got = bc.from_command(f"{CC} shortcut /api/v3/stories/12/comments -X POST -d @b.json", True, tmp)
+    expect("cc_api parse: -d @file reads the file, relative to the cwd", len(got) == 1 and got[0].body == {"text": CLAIM})
+    got = bc.from_command(f"{CC} shortcut /api/v3/stories/12/comments -X POST -d @missing.json", True, tmp)
+    expect("cc_api parse: a missing -d file is marked unreadable", len(got) == 1 and got[0].body_unreadable)
+
+# --- outbound-verify-guard: the 3-verifier gate on broker writes ----------------------------
+
+expect("api_write Shortcut comment, no verifier: DENIED", hook(WRITE, sc_comment(), []) == 2)
+expect("api_write Shortcut comment, 3 PASS: allowed", hook(WRITE, sc_comment(), ov.three_inline(CLAIM)) == 0)
+expect("api_write Shortcut comment, another text verified: DENIED", hook(WRITE, sc_comment(), ov.three_inline(OTHER)) == 2)
+expect("api_write Shortcut comment, one FAIL: DENIED", hook(WRITE, sc_comment(), ov.three_inline(CLAIM, ("PASS", "PASS", "FAIL"))) == 2)
+expect("api_write Shortcut comment, 2 PASS: DENIED", hook(WRITE, sc_comment(), ov.three_inline(CLAIM, ("PASS", "PASS"))) == 2)
+expect("api_write Shortcut comment with the text in a string body: DENIED", hook(WRITE, {**sc_comment(), "body": json.dumps({"text": CLAIM})}, []) == 2)
+expect("api_write Shortcut comment, bypass env: allowed", hook(WRITE, sc_comment(), [], {"CLAUDE_OUTBOUND_VERIFY_BYPASS": "1"}) == 0)
+expect("api_write Shortcut comment with no text at all: DENIED", hook(WRITE, {**sc_comment(), "body": {}}, []) == 2)
+expect("api_write Shortcut story create, no verifier: DENIED", hook(WRITE, SC_CREATE, []) == 2)
+expect("api_write Shortcut story create, title and body verified: allowed", hook(WRITE, SC_CREATE, ov.three_inline(TITLE + "\n" + CLAIM)) == 0)
+expect("api_write Shortcut text rewrite (PUT), no verifier: DENIED",
+       hook(WRITE, {"service": "shortcut", "method": "PUT", "path": "/api/v3/stories/12", "body": {"description": CLAIM}}, []) == 2)
+expect("api_write Shortcut state move stays ungated",
+       hook(WRITE, {"service": "shortcut", "method": "PUT", "path": "/api/v3/stories/12", "body": {"workflow_state_id": 500000011}}, []) == 0)
+expect("api_write Shortcut DELETE stays ungated", hook(WRITE, {"service": "shortcut", "method": "DELETE", "path": "/api/v3/stories/12"}, []) == 0)
+expect("api_write Shortcut bulk PUT of states stays ungated",
+       hook(WRITE, {"service": "shortcut", "method": "PUT", "path": "/api/v3/stories/bulk", "body": {"story_ids": [1], "workflow_state_id": 500000011}}, []) == 0)
+expect("api_write Shortcut bulk POST (a create), no verifier: DENIED",
+       hook(WRITE, {"service": "shortcut", "method": "POST", "path": "/api/v3/stories/bulk", "body": {"stories": [{"name": TITLE}]}}, []) == 2)
+expect("api_write Shortcut search POST stays ungated",
+       hook(WRITE, {"service": "shortcut", "method": "POST", "path": "/api/v3/search/stories", "body": {"query": CLAIM}}, []) == 0)
+expect("api_write Linear comment, no verifier: DENIED", hook(WRITE, LIN_COMMENT, []) == 2)
+expect("api_write Linear comment, 3 PASS: allowed", hook(WRITE, LIN_COMMENT, ov.three_inline(CLAIM)) == 0)
+expect("api_write Linear comment, another text verified: DENIED", hook(WRITE, LIN_COMMENT, ov.three_inline(OTHER)) == 2)
+expect("api_write Linear issue create, no verifier: DENIED", hook(WRITE, LIN_CREATE, []) == 2)
+expect("api_write Linear issue create, verified: allowed", hook(WRITE, LIN_CREATE, ov.three_inline(TITLE + "\n" + CLAIM)) == 0)
+expect("api_write Linear text update, no verifier: DENIED", hook(WRITE, LIN_UPDATE_TEXT, []) == 2)
+expect("api_write Linear state-only update stays ungated", hook(WRITE, LIN_UPDATE_STATE, []) == 0)
+expect("api_write Linear query (a read by POST) stays ungated",
+       hook(WRITE, {"service": "linear", "body": {"query": "query { issues { nodes { id } } }"}}, []) == 0)
+expect("api_write to another service has no prose gate",
+       hook(WRITE, {"service": "trello", "method": "POST", "path": "/1/cards/5/actions/comments", "body": {"text": CLAIM}}, []) == 0)
+expect("api_read is never blocked, even carrying prose-shaped text",
+       hook(READ, {"service": "shortcut", "method": "POST", "path": "/api/v3/stories/12/comments", "body": {"text": CLAIM}}, []) == 0)
+expect("api_read of Linear is never blocked", hook(READ, {"service": "linear", "body": LIN_COMMENT["body"]}, []) == 0)
+
+CC_COMMENT = cmd("shortcut", "/api/v3/stories/12/comments", f"-X POST -d '{json.dumps({'text': CLAIM})}'")
+expect("cc_api Shortcut comment, no verifier: DENIED", hook("Bash", CC_COMMENT, []) == 2)
+expect("cc_api Shortcut comment, 3 PASS: allowed", hook("Bash", CC_COMMENT, ov.three_inline(CLAIM)) == 0)
+expect("cc_api Shortcut comment, another text verified: DENIED", hook("Bash", CC_COMMENT, ov.three_inline(OTHER)) == 2)
+expect("cc_api from PowerShell, no verifier: DENIED", hook("PowerShell", CC_COMMENT, []) == 2)
+expect("cc_api from PowerShell, 3 PASS: allowed", hook("PowerShell", CC_COMMENT, ov.three_inline(CLAIM)) == 0)
+expect("cc_api.mjs Shortcut comment, no verifier: DENIED", hook("Bash", {"command": CC_COMMENT["command"].replace(CC, CCNODE)}, []) == 2)
+expect("cc_api Linear comment, no verifier: DENIED",
+       hook("Bash", {"command": f"{CC} linear /graphql -d '{json.dumps(LIN_COMMENT['body'])}'"}, []) == 2)
+expect("cc_api Linear comment, verified: allowed",
+       hook("Bash", {"command": f"{CC} linear /graphql -d '{json.dumps(LIN_COMMENT['body'])}'"}, ov.three_inline(CLAIM)) == 0)
+expect("cc_api GET read is never blocked", hook("Bash", cmd("shortcut", "/api/v3/stories/12"), []) == 0)
+expect("cc_api Shortcut search POST is never blocked",
+       hook("Bash", cmd("shortcut", "/api/v3/search/stories", "-X POST -d '{\"query\": \"x\"}'"), []) == 0)
+expect("cc_api Linear query is never blocked",
+       hook("Bash", {"command": f"{CC} linear /graphql -d '{{\"query\": \"query {{ viewer {{ id }} }}\"}}'"}, []) == 0)
+expect("cc_api with the text in a shell variable: DENIED (text not visible)",
+       hook("Bash", cmd("shortcut", "/api/v3/stories/12/comments", "-X POST -d \"$BODY\""), ov.three_inline(CLAIM)) == 2)
+with tempfile.TemporaryDirectory() as tmp:
+    body = Path(tmp) / "c.json"
+    body.write_text(json.dumps({"text": CLAIM}), encoding="utf-8")
+    from_file = cmd("shortcut", "/api/v3/stories/12/comments", f"-X POST -d @{body.as_posix()}")
+    expect("cc_api -d @file: the file's text is what gets checked, unverified DENIED", hook("Bash", from_file, []) == 2)
+    expect("cc_api -d @file: verified allowed", hook("Bash", from_file, ov.three_inline(CLAIM)) == 0)
+    missing = cmd("shortcut", "/api/v3/stories/12/comments", f"-X POST -d @{tmp}/nope.json")
+    expect("cc_api -d @missing file: DENIED, the text cannot be seen", hook("Bash", missing, ov.three_inline(CLAIM)) == 2)
+expect("a chained cc_api write cannot hide behind a verified one",
+       hook("Bash", {"command": f"{CC_COMMENT['command']} && {CC_COMMENT['command'].replace(CLAIM, OTHER)}"}, ov.three_inline(CLAIM)) == 2)
+expect("echo of a cc_api write is not a write", hook("Bash", {"command": f"echo \"{CC_COMMENT['command']}\""}, []) == 0)
+
+# The old command-string path is unchanged.
+expect("old path: curl comment, no verifier: DENIED",
+       hook("Bash", {"command": f"curl -X POST {ov.SC}/12/comments -d '{json.dumps({'text': CLAIM})}'"}, []) == 2)
+expect("old path: curl comment, verified: allowed",
+       hook("Bash", {"command": f"curl -X POST {ov.SC}/12/comments -d '{json.dumps({'text': CLAIM})}'"}, ov.three_inline(CLAIM)) == 0)
+expect("old path: gh pr comment, no verifier: DENIED", hook("Bash", ov.COMMENT, []) == 2)
+expect("old path: the Shortcut MCP comment still blocks", hook("mcp__shortcut__stories-create-comment", {"storyPublicId": 1, "text": CLAIM}, []) == 2)
+expect("old path: a command with no cc_api and no endpoint is untouched", hook("Bash", {"command": "git status"}, []) == 0)
+
+# --- shortcut-create-guard: the ground check on a broker create ------------------------------
+
+def run_main(guard, payload: dict, marker_dir: Path | None = None) -> tuple:
+    """(exit code, stderr) of the guard's main() for `payload`, its marker folder swapped for a temp one."""
+    guard.read_payload = lambda: payload
+    saved = getattr(guard, "MARKER_DIR", None)
+    if marker_dir is not None:
+        guard.MARKER_DIR = marker_dir
+    err = io.StringIO()
+    env_saved = os.environ.pop(guard.OVERRIDE_ENV, None)
+    try:
+        with contextlib.redirect_stderr(err):
+            try:
+                guard.main()
+                code = 0
+            except SystemExit as e:
+                code = e.code
+    finally:
+        if marker_dir is not None:
+            guard.MARKER_DIR = saved
+        if env_saved is not None:
+            os.environ[guard.OVERRIDE_ENV] = env_saved
+    return code, err.getvalue()
+
+
+def payload(tool_name: str, tool_input: dict, cwd: str = "") -> dict:
+    return {"tool_name": tool_name, "tool_input": tool_input, "cwd": cwd, "session_id": "s-broker"}
+
+
+CREATE_CMD = cmd("shortcut", "/api/v3/stories", "-X POST -d @p.json")
+with tempfile.TemporaryDirectory() as tmp:
+    tmpdir = Path(tmp)
+    for label, tool, tin in (("api_write", WRITE, SC_CREATE), ("cc_api", "Bash", CREATE_CMD),
+                             ("api_write bulk POST", WRITE, {**SC_CREATE, "path": "/api/v3/stories/bulk"})):
+        code, _ = run_main(create_guard, payload(tool, tin, tmp), tmpdir)
+        expect(f"shortcut-create-guard: {label} without a ground-check marker is DENIED", code == 2)
+        marker = tmpdir / ".outbound-marker-x"
+        marker.touch()
+        code, _ = run_main(create_guard, payload(tool, tin, tmp), tmpdir)
+        expect(f"shortcut-create-guard: {label} with a fresh marker passes (and spends it)", code == 0 and not marker.exists())
+    for label, tool, tin in (
+        ("api_write comment", WRITE, sc_comment()),
+        ("api_write update", WRITE, {"service": "shortcut", "method": "PUT", "path": "/api/v3/stories/12", "body": {"description": CLAIM}}),
+        ("api_write bulk PUT", WRITE, {"service": "shortcut", "method": "PUT", "path": "/api/v3/stories/bulk", "body": {}}),
+        ("api_write search POST", WRITE, {"service": "shortcut", "method": "POST", "path": "/api/v3/search/stories", "body": {"query": "x"}}),
+        ("api_write Trello POST", WRITE, {"service": "trello", "method": "POST", "path": "/1/cards", "body": {"name": TITLE}}),
+        ("api_read", READ, {"service": "shortcut", "path": "/api/v3/stories"}),
+        ("cc_api GET of the stories list", "Bash", cmd("shortcut", "/api/v3/stories")),
+        ("cc_api comment", "Bash", cmd("shortcut", "/api/v3/stories/12/comments", "-X POST -d @p.json")),
+    ):
+        code, _ = run_main(create_guard, payload(tool, tin, tmp), tmpdir)
+        expect(f"shortcut-create-guard: {label} is not a creation", code == 0)
+    expect("shortcut-create-guard: the old curl create is still denied",
+           run_main(create_guard, payload("Bash", {"command": f"curl -X POST {ov.SC} -d @p.json"}, tmp), tmpdir)[0] == 2)
+    expect("shortcut-create-guard: the old MCP create is still denied",
+           run_main(create_guard, payload("mcp__shortcut__stories-create", {}, tmp), tmpdir)[0] == 2)
+
+# --- linear guards ---------------------------------------------------------------------------
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmpdir = Path(tmp)
+    expect("linear-create-guard: api_write issue create without a marker is DENIED", run_main(lin_create, payload(WRITE, LIN_CREATE), tmpdir)[0] == 2)
+    expect("linear-create-guard: cc_api issue create without a marker is DENIED",
+           run_main(lin_create, payload("Bash", {"command": f"{CC} linear /graphql -d '{json.dumps(LIN_CREATE['body'])}'"}), tmpdir)[0] == 2)
+    marker = tmpdir / ".outbound-marker-x"
+    marker.touch()
+    expect("linear-create-guard: a fresh marker passes", run_main(lin_create, payload(WRITE, LIN_CREATE), tmpdir)[0] == 0)
+    for label, tin in (("a comment", LIN_COMMENT), ("an update", LIN_UPDATE_TEXT),
+                       ("a query", {"service": "linear", "body": {"query": "query { viewer { id } }"}}),
+                       ("a Shortcut write naming the mutation", {**SC_CREATE, "body": {"name": ISSUE_MUT}})):
+        expect(f"linear-create-guard: {label} is not an issue creation", run_main(lin_create, payload(WRITE, tin), tmpdir)[0] == 0)
+    expect("linear-create-guard: api_read is untouched", run_main(lin_create, payload(READ, {"service": "linear", "body": LIN_CREATE["body"]}), tmpdir)[0] == 0)
+    expect("linear-create-guard: the old curl create is still denied",
+           run_main(lin_create, payload("Bash", {"command": f"curl -X POST https://api.linear.app/graphql -d '{json.dumps(LIN_CREATE['body'])}'"}), tmpdir)[0] == 2)
+
+    expect("linear-update-guard: api_write comment without a marker is DENIED", run_main(lin_update, payload(WRITE, LIN_COMMENT), tmpdir)[0] == 2)
+    expect("linear-update-guard: api_write text update without a marker is DENIED", run_main(lin_update, payload(WRITE, LIN_UPDATE_TEXT), tmpdir)[0] == 2)
+    expect("linear-update-guard: cc_api comment without a marker is DENIED",
+           run_main(lin_update, payload("Bash", {"command": f"{CC} linear /graphql -d '{json.dumps(LIN_COMMENT['body'])}'"}), tmpdir)[0] == 2)
+    marker.touch()
+    expect("linear-update-guard: a fresh marker passes a comment", run_main(lin_update, payload(WRITE, LIN_COMMENT), tmpdir)[0] == 0)
+    expect("linear-update-guard: a state-only update passes with no marker", run_main(lin_update, payload(WRITE, LIN_UPDATE_STATE), tmpdir)[0] == 0)
+    expect("linear-update-guard: api_read is untouched", run_main(lin_update, payload(READ, {"service": "linear", "body": LIN_COMMENT["body"]}), tmpdir)[0] == 0)
+    expect("linear-update-guard: the old curl comment is still denied",
+           run_main(lin_update, payload("Bash", {"command": f"curl -X POST https://api.linear.app/graphql -d '{json.dumps(LIN_COMMENT['body'])}'"}), tmpdir)[0] == 2)
+    # A delete asks (exit 0 with a JSON ask on stdout), it never silently passes as an ordinary call.
+    delete = lin("issue" + "Delete", {"id": "abc"})
+    expect("linear-update-guard: an api_write issue delete is recognised", lin_update.is_issue_delete(WRITE, delete))
+    expect("linear-update-guard: an api_write comment is not a delete", not lin_update.is_issue_delete(WRITE, LIN_COMMENT))
+
+# --- shortcut-raw-write-guard: the Testing ceiling -------------------------------------------
+
+CEILING = int(raw_guard.CEILING_STATE_IDS[0])
+for label, tool, tin, expect_code in (
+    ("api_write PUT to Ready for deploy", WRITE, {"service": "shortcut", "method": "PUT", "path": "/api/v3/stories/12", "body": {"workflow_state_id": CEILING}}, 2),
+    ("api_write PUT to Complete", WRITE, {"service": "shortcut", "method": "PUT", "path": "/api/v3/stories/12", "body": {"workflow_state_id": int(raw_guard.CEILING_STATE_IDS[1])}}, 2),
+    ("cc_api PUT to Ready for deploy", "Bash", cmd("shortcut", "/api/v3/stories/12", f"-X PUT -d '{{\"workflow_state_id\": {CEILING}}}'"), 2),
+    ("api_write PUT to Testing", WRITE, {"service": "shortcut", "method": "PUT", "path": "/api/v3/stories/12", "body": {"workflow_state_id": 500018257}}, 0),
+    ("api_write comment on a story", WRITE, sc_comment(), 0),
+    ("api_write story create", WRITE, SC_CREATE, 0),
+    ("api_write on another service naming the id", WRITE, {"service": "trello", "method": "PUT", "path": "/1/cards/12", "body": {"idList": CEILING}}, 0),
+    ("api_read of a story", READ, {"service": "shortcut", "path": "/api/v3/stories/12"}, 0),
+    ("cc_api GET of a story", "Bash", cmd("shortcut", "/api/v3/stories/12"), 0),
+):
+    raw_guard.read_payload = lambda t=tool, i=tin: {"tool_name": t, "tool_input": i, "cwd": "", "transcript_path": ""}
+    err = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(err):
+            raw_guard.main()
+        code = 0
+    except SystemExit as e:
+        code = e.code
+    expect(f"shortcut-raw-write-guard: {label} -> exit {expect_code}", code == expect_code)
+
+# --- the night window covers a broker write too ----------------------------------------------
+
+cw = _outbound_window.commit_window()
+verify_guard = ov.guard
+with tempfile.TemporaryDirectory() as tmp:
+    tmpdir = Path(tmp)
+    cw.ALLOW_DIR = tmpdir / ".commit-window-ok"
+    import subprocess
+    repo = tmpdir / "zng-app-wt"
+    repo.mkdir()
+    for args in (("init", "-q"), ("remote", "add", "origin", "git@github-work:zirtue-corp/zng-app.git")):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-C", str(repo), *args], check=True, capture_output=True)
+    cw.now_fn = lambda: datetime(2026, 11, 7, 23, 30)
+    for label, guard, tool, tin in (
+        ("outbound-verify-guard, api_write comment", verify_guard, WRITE, sc_comment()),
+        ("outbound-verify-guard, cc_api comment", verify_guard, "Bash", CC_COMMENT),
+        ("shortcut-create-guard, api_write create", create_guard, WRITE, SC_CREATE),
+        ("shortcut-create-guard, cc_api create", create_guard, "Bash", CREATE_CMD),
+    ):
+        code, err = run_main(guard, payload(tool, tin, str(repo)), tmpdir)
+        expect(f"night window: {label} from a client repo at 23:30 is DENIED by the window", code == 2 and "[outbound-window]" in err)
+    code, err = run_main(verify_guard, payload(READ, sc_comment(), str(repo)), tmpdir)
+    expect("night window: api_read is never held", code == 0)
+
+sys.exit(_testlib.summarize(fails))

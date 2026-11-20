@@ -10,6 +10,9 @@ The ground check for an update is also narrower than for a create: per
 claim absent at the tracked branch. "Somebody already did this" is not a reason to stop an
 update, because the ticket exists precisely because the work is live.
 
+A write through the Conductor token broker (the `api_write` tool or a `cc_api` command, see
+`_broker_calls.py`) names its service instead of an endpoint; it is judged on the same mutation names.
+
 Known false positive, shared with the other guards: matching is on the command STRING, so a
 command that merely mentions the endpoint and mutation name is blocked too. Use the bypass
 env var or assemble the string at runtime.
@@ -32,6 +35,7 @@ if str(_HOOKS_DIR) not in sys.path:
 try:
     import _hookboot  # retries a shared module another session is mid-way through writing
     from _hooklib import read_payload, deny, ask, consume_fresh_marker, FRESHNESS_SECONDS, OUTBOUND_MARKER_GLOB, CLAIM_FIELDS
+    from _broker_calls import calls_of as broker_calls_of, body_text, is_write
 except Exception as e:
     sys.stderr.write(f"[linear-update-guard] FATAL: cannot import _hooklib ({e}); blocking to avoid silently disabling this guard.\n")
     sys.exit(2)
@@ -57,22 +61,31 @@ def is_issue_delete(tool_name: str, tool_input: dict) -> bool:
     which a command string cannot prove, so it always asks."""
     if DELETE_TOOL_RE.match(tool_name):
         return True
+    if any(c.service == "linear" and is_write(c) and DELETE_MUTATION_RE.search(body_text(c))
+           for c in broker_calls_of(tool_name, tool_input)):
+        return True
     if tool_name in ("Bash", "PowerShell"):
         command = tool_input.get("command", "") or ""
         return bool(ENDPOINT_RE.search(command)) and bool(DELETE_MUTATION_RE.search(command))
     return False
 
 
-def is_claim_bearing(command: str) -> bool:
-    if not ENDPOINT_RE.search(command):
-        return False
-    if COMMENT_MUTATION_RE.search(command):
+def claim_in(text: str) -> bool:
+    if COMMENT_MUTATION_RE.search(text):
         return True
-    return bool(UPDATE_MUTATION_RE.search(command)) and bool(CLAIM_FIELD_RE.search(command))
+    return bool(UPDATE_MUTATION_RE.search(text)) and bool(CLAIM_FIELD_RE.search(text))
+
+
+def is_claim_bearing(command: str) -> bool:
+    return bool(ENDPOINT_RE.search(command)) and claim_in(command)
 
 
 def needs_ground_check(tool_name: str, tool_input: dict) -> bool:
     if CLAIM_TOOL_RE.match(tool_name):
+        return True
+    # A broker write (api_write, or a cc_api command) has no endpoint in its text: the service says it.
+    if any(c.service == "linear" and is_write(c) and claim_in(body_text(c))
+           for c in broker_calls_of(tool_name, tool_input)):
         return True
     if tool_name in ("Bash", "PowerShell"):
         return is_claim_bearing(tool_input.get("command", "") or "")
