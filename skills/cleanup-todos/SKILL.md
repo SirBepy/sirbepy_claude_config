@@ -1,6 +1,6 @@
 ---
 name: cleanup-todos
-description: Scores todos for staleness/complexity/worth; archives dead ai-origin, never dev-origin. /cleanup-todos, /auto-do-todos.
+description: Scores todos for staleness/complexity/worth; archives dead ai-origin, never dev-origin. /cleanup-todos.
 ---
 
 # /cleanup-todos
@@ -9,8 +9,8 @@ description: Scores todos for staleness/complexity/worth; archives dead ai-origi
 
 Backlog rules (location, format, claims, done/, PLAN.md) live in
 `~/.claude/refs/ai-todos-format.md` - follow that contract for every file operation here.
-Structural conventions (dry-run-confirm report style, EASY/HARD criteria) mirror
-`~/.claude/skills/batch-todos/SKILL.md` - referenced below instead of restated.
+The EASY/HARD/PRODUCT criteria table and the unattended-run semantics live in
+`~/.claude/refs/todo-run-contract.md` - referenced below instead of restated.
 
 This is a maintenance pass, not an execution skill: it never implements or executes a todo.
 
@@ -39,7 +39,7 @@ If empty: output "No todos found." and stop.
 
 Read every file's title + Goal section, flag pairs describing the same underlying task
 (near-identical titles, overlapping file/target references, same skill pointer for
-`skill-improvement` type) - same criteria as `/batch-todos` step 2. For each duplicate pair,
+`skill-improvement` type) - same dedupe criteria as ever. For each duplicate pair,
 identify which one has the more complete Context/Approach (or the lower id if tied) - that one is
 kept. Tag the other as a proposed removal: `origin: dedupe`, with the kept id recorded.
 
@@ -125,7 +125,7 @@ Step 6/7's own field, ignored by `update-markers.ps1`). The main agent concatena
 shared header) straight into Step 5's DataFile - it never retypes a verdict field by hand, the
 transcription step that caused the 2026-08-12 corruption.
 
-- `complexity`: EASY or HARD, same criteria table as `/batch-todos` step 3.
+- `complexity`: EASY or HARD, same criteria table as `refs/todo-run-contract.md` ("Scoring").
 - `still_valid`: does the premise still hold? The check depth depends on the todo's `**Origin:**`:
   - `dev`-origin: a quick read of referenced files/paths, same spot-check as before - the premise
     is the dev's own intent, which cannot go stale the same way a Claude-noticed observation can.
@@ -223,11 +223,10 @@ Step 2's dedupe pairs.
    group where every member is `ai`/absent-origin is eligible for Step 7 Pass A to execute without
    asking. A group containing even one `dev`-origin member goes on Step 6's confirm list and waits -
    this step never merges on its own judgement.
-6. **Execution-run skip.** When this run's caller is `/auto-do-todos` Step 2 - i.e. this `/cleanup-todos` pass is the first
+6. **Execution-run skip.** When this run's caller is `/finish-todos` Phase 1 - i.e. this `/cleanup-todos` pass is the first
    step of an execution run, not a standalone one - drop from Step 7's write queue any group that
    is already origin-gate-eligible (step 5 above) AND whose every member's Step 4 `complexity` is
-   `EASY`: that same execution run's own queue (`/batch-todos`'s EASY batch, or `/auto-do-todos`'s
-   AUTO grind) executes every source together minutes later regardless of whether they were merged
+   `EASY`: that same execution run's own queue (`/finish-todos`'s lane subs) executes every source together minutes later regardless of whether they were merged
    first, so the merge would be written and its sources archived back-to-back for nothing - exactly
    the wasted Pass A write and abandoned `pc-0036-.reserved` marker from the todo 34/35 incident this
    todo was filed over. Report the group in Step 6 as `<ids> - will be executed together, merge
@@ -305,10 +304,10 @@ the run repeat against the real `.claude/todos/`.
 
 **Attended run.** Deliver as the turn's FINAL message - nothing may follow it in the same turn,
 since a same-turn `AskUserQuestion` would swallow the preceding text in this harness, same reasoning
-as `/batch-todos` step 4. On a host where a question card cannot swallow the report, the rule still
+as any report the dev must read before approving. On a host where a question card cannot swallow the report, the rule still
 holds for a different reason: the dev needs the beat to react before more work ships.
 
-**Unattended run** (`/auto-do-todos` Step 2, or any caller with its own auto-decision
+**Unattended run** (`/finish-todos` Phase 1, or any caller with its own auto-decision
 contract). The final-message rule does NOT apply and must not be applied: nobody is reading, so
 ending the turn here strands the caller mid-run with no one left to send the next message. Print the
 report and let the caller's turn continue past it. Same split `/iterate-it`'s Output section
@@ -465,7 +464,7 @@ If this project has opted into tracking `.claude/todos/` in git (per the contrac
 check `git ls-files .claude/todos/`), run `/commit` once at the end of this run if EITHER Step 5
 refreshed any marker OR Step 7 moved/pruned/relocated any file - covers a "keep all" reply where
 only marker comments changed, not just the case where something got archived. This is a single
-batched commit covering the whole run, not one per todo like `/batch-todos`. Most projects don't
+batched commit covering the whole run, not one per todo. Most projects don't
 track this folder by default, in which case there is nothing to commit.
 
 ## Unattended runs
@@ -477,8 +476,6 @@ into the closing summary as still-pending, for confirmation on a later run.
 
 ## Non-goals (v1)
 
-- No coupling with batch-todos (internal-only, invoked via `/auto-do-todos`) - that skill is
-  untouched; a redesign to consume cached complexity/dedupe results is a separate, later effort.
 - No cron/scheduled-trigger wiring - manual invocation only. The staleness threshold is a
   report-time nag, not an enforced re-run mechanism.
 - No auto-drop of a `dev`-origin todo, ever, under any condition. `ai`/absent-origin todos are
@@ -509,12 +506,6 @@ into the closing summary as still-pending, for confirmation on a later run.
   here.
 - `worth` is scored fresh every deep run and overwritten in the marker. Comparing a todo's old and
   new score across runs is not supported - the marker holds one value, the current one.
-- Known residual, not fixed here: Step 4's deep-tier `still_valid` check overlaps with
-  `/batch-todos` step 5's own validity check on the same files, with no cache-sharing between the
-  two skills. Resolving it means touching `/batch-todos`, deferred to a separate later effort.
-- Sibling divergence: `/cleanup-todos` archives duplicate-losers and confirmed drops to `done/`
-  (contract-correct). `/batch-todos`'s own dedupe step currently deletes the loser outright - a
-  pre-existing divergence from the parent contract that is not this skill's to fix.
 - Failure mode this guards against: on a branch behind its trunk, a todo can be DONE or MOOT on
   trunk while its premise still reads valid against the stale checkout - the reference-point check
   in Step 4 exists to stop that from producing a confidently wrong `still_valid: true`.

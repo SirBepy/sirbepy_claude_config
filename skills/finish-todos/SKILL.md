@@ -20,11 +20,10 @@ that mode, stop and tell Joe; there is no in-chat fallback.
 
 ## Adopted, not restated
 
-- `skills/auto-do-todos/SKILL.md` Step 4 (AUTO and DEV triage, lean AUTO), Step 8 (the `## Decided`
-  and `## Open questions` shapes), Step 5's recommendation gate, and its Precedence, Hard Stop and
-  3-strike rules.
-- `skills/cleanup-todos/SKILL.md` (Phase 1 runs it) with `skills/auto-do-todos/SKILL.md` Steps 2-3's
-  unattended semantics.
+- `refs/todo-run-contract.md`: AUTO and DEV triage (lean AUTO), the recommendation gate, the
+  `## Decided` and `## Open questions` shapes, Precedence, and the unattended cleanup semantics.
+  `/autopilot`'s Hard Stop list and 3-strike runaway guard apply as written there.
+- `skills/cleanup-todos/SKILL.md` (Phase 1 runs it) with the contract's unattended cleanup semantics.
 - `refs/ai-todos-format.md` for the backlog, claims and `complete-todo.ps1`.
 - `refs/delegation-doctrine.md`: orchestrator hygiene, report quality tells, fan-out reconciliation
   (a set difference of ids, never a count).
@@ -59,7 +58,7 @@ back over a dirty one. Before any spawn:
 
 Skipped under `--plan-only`. ONE writer sub (`writes: true`, `files: [".claude/todos/**"]`,
 Sonnet, high), `report_back: true`, that follows `skills/cleanup-todos/SKILL.md` with the unattended
-semantics of `skills/auto-do-todos/SKILL.md` Steps 2-3:
+semantics of `refs/todo-run-contract.md`:
 
 - Dead or duplicate `**Origin:** ai` (or absent-origin) todos are archived without asking, each with
   a Notes line giving the reason.
@@ -82,14 +81,14 @@ rather than overrun (scouts have died silently mid-run with no result). It retur
 - **Totals:** all open, AUTO, blocked on Joe. Exclusions that wait on Joe (a Hard Stop, a UI or
   visual judgment call, a live-verify todo that needs him) count as blocked on Joe: listed with their
   reason, no question.
-- **Per todo:** AUTO or DEV (auto-do-todos Step 4, lean AUTO), the file set, the test files that
+- **Per todo:** AUTO or DEV (`refs/todo-run-contract.md` triage, lean AUTO), the file set, the test files that
   read those files, and a one-paragraph spec pack. Also any settled-decision lines it found in the
   todo's Notes.
 - **Lane groups** over the AUTO todos: ids, titles and the verified file set of each group
   (partitioning rule below). Blocked todos are in no group.
 - **Per blocked todo:** its exact question, tagged `[UX]`/`[ARCH]`/`[SEC]`/`[DATA]`/`[TOOLING]`, with
   2-4 options and a recommendation where one exists. Collect every unchecked item in a todo's
-  `## Open questions` block too. Apply auto-do-todos Step 5's recommendation gate: a question with a
+  `## Open questions` block too. Apply the contract's recommendation gate: a question with a
   defensible default is a decision (record it for `## Decided`), not a question; only taste with no
   default, a hard stop (credentials, destructive, physical action) or a large hard-to-reverse blast
   radius is blocked on Joe.

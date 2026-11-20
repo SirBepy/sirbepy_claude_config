@@ -50,7 +50,7 @@ Spec pack: <one paragraph>.
 
 <Joe is away: never call ask_user_question. A fork with a defensible answer: decide it and record it
 in the todo's `## Decided` block. A fork with none: write it to the todo's `## Open questions`
-block (format in `skills/auto-do-todos/SKILL.md` Step 8), leave the todo open, move on.>
+block (format in `refs/todo-run-contract.md`), leave the todo open, move on.>
 ```
 
 ## queue.md
