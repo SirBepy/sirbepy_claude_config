@@ -35,7 +35,7 @@ The run's state is `.for_bepy/finish-<YYYY-MM-DD>/` in the repo (gitignored scra
 `triage.md`, `queue.md`, `review-findings.md` (and `plan-only.md` for `--plan-only`, same shape as `triage.md`). Shapes are in `skills/finish-todos/templates.md`.
 A run is resumed by re-invoking `/finish-todos` after a `/respawn`: `queue.md` is first written in
 Phase 3, after the card, so when the newest `.for_bepy/finish-*/` folder (a run can cross midnight)
-that has a `queue.md` without a `RUN COMPLETE` line in its Log (Phase 7 writes it), skip to Phase 4 and continue from its Log, or to Phase 6 when `review-findings.md`
+that has a `queue.md` with no Log line starting `RUN COMPLETE` (Phase 7 writes it, also after a red stop), skip to Phase 4 and continue from its Log, or to Phase 6 when `review-findings.md`
 also exists; never restart the opening. With no such folder, start over at Phase 0. Re-read the
 main `.claims/` and the live subs (`list_peers`) before spawning anything. The orchestrator
 holds nothing the files do not.

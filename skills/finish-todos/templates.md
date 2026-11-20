@@ -80,7 +80,7 @@ prompt: <see the sub brief below>
 ## Log
 
 - <sub> finished: <ids> archived (<shas>). Master tests: <result>. Left for Joe: <items>.
-- RUN COMPLETE <date>   (Phase 7's last line; resume ignores a folder that has it)
+<!-- Phase 7 ends the Log with a line that starts with RUN COMPLETE; never write it earlier -->
 ```
 
 ## Sub brief (the `prompt` field)
