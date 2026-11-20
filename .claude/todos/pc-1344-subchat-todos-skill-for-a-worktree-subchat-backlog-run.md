@@ -1,6 +1,6 @@
 <!-- Claim before executing: .claude/todos/.claims/ per close/ai-todos-format.md -->
 <!-- duplicate-checked: hits 0205 (multi-phase plan skill), 0347 (auto-do-todos commit cadence) and 1277 (dashboard cards) only share the words skill/backlog/through/conductor; none is about running a backlog through worktree subchats -->
-# A /subchat-todos skill: run the backlog through Conductor worktree subchats
+# A /finish-todos skill: run the backlog through Conductor worktree subchats
 
 **Type:** skill-improvement
 **Origin:** ai
@@ -20,7 +20,7 @@ Memory: `reference_conductor_subchats_orchestration_mechanics`.
 
 ## Goal
 
-`/subchat-todos` (or a `--subchats` mode of `/loop-todos`; pick whichever keeps the Phase 0 question round in one place) runs a backlog through worktree subchats with these steps built in: a clean-tree and tracked-todo preflight; a read-only scout that maps each todo's files into lanes; a queue file the orchestrator follows to spawn each follower when its predecessor reports back; per-merge tests on master; merged-worktree cleanup; and a mandatory review-unpushed pass with fix lanes before the push gate.
+`/finish-todos` (or a `--subchats` mode of `/loop-todos`; pick whichever keeps the Phase 0 question round in one place) runs a backlog through worktree subchats with these steps built in: a clean-tree and tracked-todo preflight; a read-only scout that maps each todo's files into lanes; a queue file the orchestrator follows to spawn each follower when its predecessor reports back; per-merge tests on master; merged-worktree cleanup; and a mandatory review-unpushed pass with fix lanes before the push gate.
 
 ## Approach
 
@@ -38,4 +38,4 @@ Memory: `reference_conductor_subchats_orchestration_mechanics`.
 ## Notes
 
 - Filed by /close on 2026-11-08 from the subchat run's retrospective.
-- 2026-11-19: Joe chose a new `/subchat-todos` that replaces `/loop-todos` outright (deleted; all references repointed). Built `skills/subchat-todos/SKILL.md` and `templates.md`; `check_skill_frontmatter.py` passes (100 skills). Acceptance 1 (a `--plan-only` dry run on a 3-5 todo backlog) is NOT yet run: the skill is slash-only, so the first real invocation is the check. Joe also floated a Backlog-panel button in the Conductor app that starts the run; that is a Conductor-repo todo, not filed here.
+- 2026-11-19: Joe chose a new `/finish-todos` that replaces `/loop-todos` outright (deleted; all references repointed). Built `skills/finish-todos/SKILL.md` and `templates.md`; `check_skill_frontmatter.py` passes (100 skills). Acceptance 1 (a `--plan-only` dry run on a 3-5 todo backlog) is NOT yet run: the skill is slash-only, so the first real invocation is the check. Joe also floated a Backlog-panel button in the Conductor app that starts the run; that is a Conductor-repo todo, not filed here.
