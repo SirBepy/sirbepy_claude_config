@@ -338,7 +338,7 @@ with tempfile.TemporaryDirectory() as tmp:
         fails.append(label)
 
 # --- a dispatched subagent must not commit on its parent's session marker -
-# only the sanctioned /mega-todos per-commit marker can.
+# only a sanctioned per-commit marker can.
 
 with tempfile.TemporaryDirectory() as tmp:
     tmpdir = Path(tmp)
@@ -354,7 +354,7 @@ with tempfile.TemporaryDirectory() as tmp:
     if not _testlib.report(got == 2, f"{label} (got exit={got})"):
         fails.append(label)
 
-    label = "todo 1148: the sanctioned /mega-todos per-commit marker still allows an agent_id payload"
+    label = "todo 1148: a sanctioned per-commit marker still allows an agent_id payload"
     mega_marker = tmpdir / ".commit-marker-mega1"
     mega_marker.touch()
     got = run_main("git commit -m 'x'", session_id=parent_session_id, agent_id="a1234abcd")

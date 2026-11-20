@@ -10,9 +10,9 @@ context describing how the invoking skill should behave.
 If a given pair's chaining is still ambiguous after applying this rule, ask up front - per
 CLAUDE.md's front-load-all-questions rule - rather than picking a reading silently.
 
-Incident this exists for: 2026-08-29, `/cleanup-todos /mega-todos` was read as `/mega-todos` being
-mere context for how to run `/cleanup-todos`, instead of two chained commands. Only the cleanup pass
-ran, reported as complete; the real `/mega-todos` run (44 todos, 48 commits) only started a full
+Incident this exists for: 2026-08-29, `/cleanup-todos` followed by a second todo-run command was read as that
+command being mere context for how to run `/cleanup-todos`, instead of two chained commands. Only the
+cleanup pass ran, reported as complete; the real run (44 todos, 48 commits) only started a full
 cycle later.
 
 Worked example: in `/commit push`, no `/` appears after `/commit`, so `push` is `/commit`'s own arg. In

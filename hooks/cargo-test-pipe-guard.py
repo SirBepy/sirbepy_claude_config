@@ -16,7 +16,7 @@ Cargo incidents, three, same shape:
   daemon_user_todos_e2e ... 2>&1 | tail -40` produced 0 bytes for 2h17m. A
   spawned test child inherits the pipe's write end, so the filter never sees
   EOF even after cargo itself is done.
-- 2026-08-25 (a `/mega-todos` verify barrier): `cargo test --manifest-path
+- 2026-08-25 (a wide-parallel todo run's verify barrier): `cargo test --manifest-path
   src-tauri/Cargo.toml --lib 2>&1 | tail -25` hung ~23 minutes, and killing it
   invalidated the build cache, so the retry rebuilt the whole dep tree.
 - 2026-09-02 (`claude_usage_in_taskbar`, todo 877): `cargo build

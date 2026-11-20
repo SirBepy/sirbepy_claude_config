@@ -11,7 +11,7 @@ last.
 
 **One fresh chat per phase.** The todos were deliberately written so a cold session executes from the
 file alone; carrying harvest context forward buys nothing and costs the context the work needs.
-`/mega-todos` is the proven machinery for a phase (33 todos closed in one pass on 2026-08-19, one
+A wide-parallel todo run (now `/finish-todos`) is the proven machinery for a phase (33 todos closed in one pass on 2026-08-19, one
 commit per todo, zero drops) but note many of these touch the SAME files, so file-ownership lanes
 matter and the marked sequences must stay sequential.
 
@@ -209,7 +209,7 @@ its once-per-session sentinel is a single boolean, not per-file state.
    install. A broken guard is silent. Phase 2 found this is sharper than it reads: a `settings.json`
    hook edit IS picked up mid-session for `Bash`/`PowerShell` matchers, contradicting what phase 1
    recorded, so a guard wired mid-run starts policing the very session that wrote it.
-2. **One commit per todo, never batched**, so a revert is surgical. `/mega-todos` already does this.
+2. **One commit per todo, never batched**, so a revert is surgical. `/finish-todos` already does this.
 3. **Verification cannot be "Joe reviews the diff."** Every phase needs a mechanical check, which is
    the whole reason phase 0 exists.
 
@@ -217,7 +217,7 @@ its once-per-session sentinel is a single boolean, not per-file state.
 
 **63 live todos, 295 in `done/`.** The harvest set above is ordered; the rest below is not.
 
-A `/mega-todos` run on 2026-08-19 closed **33 todos in one pass**, 16 file-ownership lanes, one
+A wide-parallel todo run on 2026-08-19 closed **33 todos in one pass**, 16 file-ownership lanes, one
 commit per todo. Zero silent drops (reconciled as a set difference, not a count), zero barrier
 failures, zero blocked builders. The full record is in each todo's own Notes line under `done/`.
 
@@ -253,7 +253,7 @@ The session's own `/close` then added three more:
 - **404** - nothing mechanically stops a subagent writing into `.claude/todos/`, and one did (391).
   Carries forward the doctrine's own earlier rejection of a write-guard hook, plus the new evidence
   that the report-back channel it relied on was bypassed.
-- **405** - `/mega-todos` Step D places its verify barriers inside the Workflow script, which has no
+- **405** - the retired wide-parallel run's Step D placed its verify barriers inside the Workflow script, which has no
   shell access, so they cannot run there. Same shape as 347, 358 and 369.
 
 Four gaps the run left were fixed immediately rather than filed: the duplicate-guard hook was never

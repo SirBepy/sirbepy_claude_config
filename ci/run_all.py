@@ -173,10 +173,6 @@ def discover_skill_tests(root: Path) -> list:
     run_tool_tests.py and must not be found twice here. This function exists
     so a skill author who writes a sibling test (the skills/commit shape) gets
     picked up without a second hardcoded directory ever being added.
-
-    skills/mega-todos/test-archive-batch.ps1 still isn't discovered here: its
-    name uses a hyphen ("test-"), not the "test_" prefix this glob requires,
-    and its own docstring says it is deliberately not wired into this file.
     """
     skills_dir = root / "skills"
     if not skills_dir.is_dir():

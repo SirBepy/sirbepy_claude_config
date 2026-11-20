@@ -1,7 +1,7 @@
 """Age-based pruning for legacy per-commit markers (todo 917).
 
 Scope: `hooks/.commit-marker-<suffix>` only - one-shot markers a
-`/mega-todos` builder writes for a single commit, consumed (deleted) by
+legacy per-commit builder writes for a single commit, consumed (deleted) by
 `_hooklib.consume_fresh_marker`/`oldest_fresh_marker`, both of which only
 ever consider a marker within FRESHNESS_SECONDS of its own mtime. Once a
 marker ages past that window it is *already* permanently unreachable to the

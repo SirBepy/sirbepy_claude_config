@@ -34,7 +34,7 @@ qualifying turns, and every Hard Stop in `/autopilot`.
   staging line in every dispatch, orchestrator hygiene, report quality tells.
 - `~/.claude/refs/builder-preamble.md` - the literal paste source for every builder dispatch. Read
   it before writing the run's first dispatch, not after one is rejected, or compose the prompt with
-  `skills/mega-todos/build-dispatch.ps1 -NoCommitBlock [-SharedIndex] -Owned ... -OffLimits ... -Task ...`,
+  `skills/auto-do-todos/build-dispatch.ps1 [-Compact] [-SharedIndex] -Owned ... -OffLimits ... -Task ...`,
   which reads the file at run time.
   `hooks/dispatch-preamble-guard.py` string-checks **three** markers, not just the
   staging line named above: (1) `Commit your own work with /commit` (the default) OR `Leave all

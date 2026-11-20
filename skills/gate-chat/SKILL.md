@@ -10,7 +10,7 @@ description: Hands a push's gate (code-check, e2e, push) to a fresh self-closing
 Runs after step 1 (and 1b and 1d under `/release`), once `git rev-list --count '@{u}..HEAD'` says there is something to push. If `@{u}` does not resolve (a branch with no upstream), say so, offer `git push -u origin <branch>` instead, and stop: there is no range to hand over. It does not apply to:
 
 - **A chat under 30% context used, with Subchats mode off**: a Subchats-mode chat (step 2) always hands off, whatever its context level, because the gate then runs as a hidden sub and costs the main chat nothing. Otherwise run `node ~/.claude/skills/context-left/context-left.mjs`, which prints `context left: <n> / <window> (<pct>%)`. 70% or more left means stop here and return: the pipeline continues in this chat. Joe set this threshold on 2026-10-27 ("only when context is heavy, over 30% used"); a 2026-10-29 "Gate chat, always" answer was about `/release` as a runner, not a new threshold.
-- **Unattended runs** (`/autopilot`, `/auto-do-todos`, `/mega-todos`): nobody would answer the gate chat's cards, so the gate stays in place.
+- **Unattended runs** (`/autopilot`, `/auto-do-todos`): nobody would answer the gate chat's cards, so the gate stays in place.
 - **A chat that is itself a gate chat** (its first message quotes a hand-off): it already holds the fresh context, so it skips step 1c and runs the gate where it stands. Without this a gate chat would spawn another forever.
 
 ## Procedure

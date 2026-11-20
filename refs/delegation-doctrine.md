@@ -144,7 +144,7 @@ and the out-of-scope-findings channel below are the only guards.
   builder name its changed files in its report - the orchestrator commits by that list, never by
   `git diff --cached`, which can't tell one parallel builder's staged files from another's (see
   "Parallelism" below, todo 1061). A `READ-ONLY DISPATCH` always takes the unstaged line.
-  `/mega-todos` agents follow their own commit procedure in `~/.claude/skills/mega-todos/SKILL.md`. Include this line even
+  Include this line even
   when the dispatch provably touches zero git-tracked files (e.g. a gitignored scratch dir): the
   line is static boilerplate, not a judgment call, and omitting it on a case-by-case read is
   itself the failure mode - no exception, ever.
@@ -242,7 +242,7 @@ was considered and rejected here: it enforces mechanically, but the report-back 
 same finding without needing a new harness capability.
 
 That rejection was tested, not just theorized, and it broke: on 2026-08-19, during a 33-agent
-`/mega-todos` run, a builder wrote `.claude/todos/391-builders-have-no-sanctioned-way-to-get-a-
+wide-parallel todo run, a builder wrote `.claude/todos/391-builders-have-no-sanctioned-way-to-get-a-
 whole-tree-baseline.md` directly, bypassing the report-back channel even though its dispatch
 carried the "never write into `.claude/todos/` - report findings" line verbatim. It got lucky on
 the id: 391 was free, so no collision happened, unlike the original todo 291 incident where the

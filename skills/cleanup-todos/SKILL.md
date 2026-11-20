@@ -308,7 +308,7 @@ since a same-turn `AskUserQuestion` would swallow the preceding text in this har
 as `/batch-todos` step 4. On a host where a question card cannot swallow the report, the rule still
 holds for a different reason: the dev needs the beat to react before more work ships.
 
-**Unattended run** (`/auto-do-todos` Step 2, `/mega-todos`, or any caller with its own auto-decision
+**Unattended run** (`/auto-do-todos` Step 2, or any caller with its own auto-decision
 contract). The final-message rule does NOT apply and must not be applied: nobody is reading, so
 ending the turn here strands the caller mid-run with no one left to send the next message. Print the
 report and let the caller's turn continue past it. Same split `/iterate-it`'s Output section

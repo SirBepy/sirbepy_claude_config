@@ -25,7 +25,7 @@ Found by the sliced `/review-unpushed` pass in the 2026-11-17 push gate (sonnet 
    - `skills/respawn/SKILL.md` Save step: "an unfinished item that only Joe can unblock is filed as a task todo" conflicts with the CLAUDE.md rule that physical-action blockers get no file; narrow it.
    - /grill archives (`.claude/grill/`) are allow-listed in the PUBLIC repo's `.gitignore` while the skill copies receipt quotes from transcripts and client-repo decision docs: decide whether archives may be committed at all before the first real run is pushed. No archive was in this range (fixtures only).
    Class 2: `hooks/outbound-verify-guard.py` (956 lines) could split its kickoff detector into `hooks/_outbound_verify_kickoff.py`; `skills/grill/grill_dump.py` (1601) and `kickoff.py` (1005) are over 400 lines but run under `python -I` so a sibling import needs a sys.path insert; `grill_dump.py:705 git_outcome` is only called by tests.
-   Class 1 (comment fixes): `outbound-verify-guard.py:80` comment sits above `INTERPRETERS_RE` but describes `SHELL_STRING_PREV_RE`; `shell_string_kind` inlines `SUBSTITUTION_RE`; `grill_dump.py:4` docstring omits `sources.jsonl`; `skills/mega-todos/test-archive-batch.ps1:148` still names `close/_shared.ps1` as off limits; `kickoff.py:3-34` docstring omits `mine`.
+   Class 1 (comment fixes): `outbound-verify-guard.py:80` comment sits above `INTERPRETERS_RE` but describes `SHELL_STRING_PREV_RE`; `shell_string_kind` inlines `SUBSTITUTION_RE`; `grill_dump.py:4` docstring omits `sources.jsonl`; `kickoff.py:3-34` docstring omits `mine`.
    Also: `skills/grill/SKILL.md` step 2 says "sum `human_turns`" but `recall.py activity --json` returns a list (:807), so it should say count.
 
 ## Approach

@@ -42,7 +42,7 @@ double action.
 
 **Evidence:** 245 (`/rate-it`'s post-rating menu and `/rate-it-and-commit`'s threshold logic both
 claim the terminal question), 106 (`/impeccable`'s direction contract mandates a comment block the
-global comment cap forbids), 255 (`/mega-todos`' per-builder commit design is unsafe in a
+global comment cap forbids), 255 (a retired parallel-todo skill's per-builder commit design was unsafe in a
 lint-staged repo).
 
 **Fix:** name the owner explicitly in both places, or in the one that is nested. Precedence stated
@@ -58,7 +58,7 @@ under the instruction does not hold here.
 **Evidence:** 251 (`/rate-it` required a turn with no tool call, but in Conductor the only visible
 channel IS a tool call), 100 (a skill assumed a Playwright MCP that is not in the session), 09 (the
 commit marker cannot be written in the same call as the commit, so every commit costs two), 254
-(`/mega-todos` assumed a Rust/Tauri project).
+(a retired parallel-todo skill assumed a Rust/Tauri project).
 
 **Fix:** state the environment the instruction assumes, and give the alternative for hosts where it
 does not hold. Never delete the rule; the assumption is usually true somewhere.
@@ -71,7 +71,7 @@ does not hold. Never delete the rule; the assumption is usually true somewhere.
 
 **Evidence:** 261 (a run that STARTED interactive and became unattended when the dev walked away is
 neither branch), 222 (`/commit push` with nothing to commit but unpushed commits waiting), 259
-(`/mega-todos`' verify ladder undefined for a run ending below its own threshold), 08 (a day with
+(a retired parallel-todo skill's verify ladder undefined for a run ending below its own threshold), 08 (a day with
 zero Clockify entries).
 
 **Fix:** add the branch. Prefer naming the state in the skill over a rule that says "use judgment",

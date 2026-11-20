@@ -7,7 +7,7 @@
   Dot-sources sv-lib.ps1 directly - never sv.ps1 itself, never a running
   server_supervisor - so these assertions exercise Get-ParamsHash,
   Format-StartedAt and Get-ApiErrorBody in isolation. Exits 0 on pass, 1 on
-  any failed assertion, same contract as test-archive-batch.ps1.
+  any failed assertion.
 #>
 $ErrorActionPreference = 'Stop'
 

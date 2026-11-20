@@ -24,7 +24,7 @@ Two marker styles are honoured:
   fallback to the pre-split location for markers written before this change.
 - Legacy per-commit marker (`.commit-marker-<suffix>` or plain
   `.commit-marker`): fresh-window + oldest-consumed, kept for callers that
-  still write one marker per commit (e.g. `/mega-todos` builder agents).
+  still write one marker per commit (builder agents that authorize their own commit).
 
 Fails open on any hook error so a bug here can never permanently wedge every
 commit in every repo.
@@ -507,8 +507,8 @@ def main() -> None:
 
     # A dispatched subagent (agent_id present) runs under its parent's
     # session_id, so a parent's own /commit session marker must never
-    # authorize a subagent's commit - only the sanctioned /mega-todos
-    # per-commit marker (below) can. The main session's own commits are
+    # authorize a subagent's commit - only a sanctioned per-commit
+    # marker (below) can. The main session's own commits are
     # unaffected: this only strips the session-marker branch for a call
     # that actually carries agent_id.
     is_agent = is_agent_call(payload)
@@ -535,7 +535,7 @@ def main() -> None:
             "main session. A subagent never runs a raw `git commit` on its parent's marker: "
             "a builder whose dispatch says \"Commit your own work with /commit\" loads the "
             "/commit skill and commits through its `skills/commit/commit-pathspec.sh` step, "
-            "and a /mega-todos builder authorizes via its own fresh per-commit "
+            "and a builder with its own commit procedure authorizes via a fresh per-commit "
             "`.commit-marker-*` file. No part of this call ran. If your dispatch did not "
             "ask you to commit, stop and report your changes uncommitted (or unstaged, per "
             "your dispatch instructions) - the main agent runs /commit after your report-back."

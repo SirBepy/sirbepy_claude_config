@@ -43,9 +43,9 @@ CORE_CASES = [
     (
         'Remove-Item -Recurse -Force -Path "C:\\Users\\tecno\\.claude\\.claude\\todos\\.claims\\862.claim",'
         '"C:\\Users\\tecno\\.claude\\.claude\\todos\\.claims\\849.claim" -ErrorAction SilentlyContinue '
-        '-Confirm:$false # archived /mega-todos work',
+        '-Confirm:$false # archived /finish-todos work',
         False,
-        "todo 869 repro: unrelated /mega-todos prose in the same segment as a scoped -Path removal",
+        "todo 869 repro: unrelated /finish-todos prose in the same segment as a scoped -Path removal",
     ),
     (
         "Remove-Item -Recurse -Force -Path $claim1,$claim2 -ErrorAction Stop # backup lives on drive D: too",

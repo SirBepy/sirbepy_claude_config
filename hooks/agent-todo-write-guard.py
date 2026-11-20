@@ -9,7 +9,7 @@ racing a concurrent session, and an out-of-band write bypasses the
 claim/id-allocation guard the backlog contract defines. A PreToolUse guard
 was considered and rejected for this once (todo 291, 2026-08-12) on the
 theory that the report-back channel alone was enough. It was not: on
-2026-08-19, a `/mega-todos` builder wrote `.claude/todos/391-...md` directly
+2026-08-19, a wide-parallel todo-run builder wrote `.claude/todos/391-...md` directly
 mid-dispatch, bypassing the report-back channel even though its own dispatch
 prompt carried the "never write into .claude/todos/" line verbatim. It got
 lucky on the id; the original todo 291 incident's `263-...` write collided

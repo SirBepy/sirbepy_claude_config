@@ -75,7 +75,7 @@ cross-model delegation (ZacheryGlass's `gemini-agent`).
 - **`create-pr`** - `ooloth`'s `write-pr-description` codifies named anti-patterns ("listing every
   file changed", "escaped inline code") and a hard rule that the validation checklist is manual e2e
   only, never citing automated tests since CI already shows those.
-- **`mega-todos`** - `ZacheryGlass`'s `parallel-phases` keeps all state in files outside the repo,
+- **a parallel todo runner** - `ZacheryGlass`'s `parallel-phases` keeps all state in files outside the repo,
   checks explicit hard-exit conditions every invocation, and survives `/clear`.
 
 ### "Good things to add to CLAUDE.md"

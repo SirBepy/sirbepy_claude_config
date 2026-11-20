@@ -20,6 +20,8 @@ REMOVED_NAME = re.compile(
     r"\bpushn?bump\b"
     # A standalone `/close` token: a path such as skills/close/ and `/close_session` do not match.
     r"|(?<![\w/.])/close(?![\w-])"
+    # /mega-todos was retired 2026-11-20 in favor of /finish-todos; a skills/mega-todos/ path does not match.
+    r"|(?<![\w/.])/mega-todos(?![\w-])"
 )
 TOMBSTONE_PREFIX = "> Removed: "
 FRONTMATTER_EXEMPT_FILE = "skills/commit/SKILL.md"
@@ -73,7 +75,8 @@ def main() -> int:
     if hits:
         print(
             f"FAIL: {len(hits)} mention(s) of a removed command: pushbump/pushnbump (use /release), "
-            "/close (use the save step in refs/save-step.md, then close_session)"
+            "/close (use the save step in refs/save-step.md, then close_session), "
+            "/mega-todos (use /finish-todos)"
         )
         return 1
     print(f"OK: {len(paths)} skill markdown files checked, no removed command names")

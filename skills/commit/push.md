@@ -19,11 +19,11 @@ The full ordered sequence for every push (`/commit push`, a plain push request, 
 6. **Post-push ticket move** - every ticket the push shipped goes to Testing.
 7. **Build watch** - `skills/commit/build-watch.md`.
 
-**Client-repo commit window.** In a client repo (`refs/client-repos.txt`), `hooks/commit-window-guard.py` denies every commit and push (step 8 and step 5 alike, including `commit-pathspec.sh` and `/mega-todos` builders' raw `git commit`) from 23:00 to 10:59 local, unless Joe approved it in this session. On a denial, follow its message: ask Joe, or defer to an 11:00 wake-up. Never route around it, and never shift a timestamp out of the window.
+**Client-repo commit window.** In a client repo (`refs/client-repos.txt`), `hooks/commit-window-guard.py` denies every commit and push (step 8 and step 5 alike, including `commit-pathspec.sh` and a builder's raw `git commit`) from 23:00 to 10:59 local, unless Joe approved it in this session. On a denial, follow its message: ask Joe, or defer to an 11:00 wake-up. Never route around it, and never shift a timestamp out of the window.
 
 ## Gate hand-off
 
-Runs after step 1 (and 1b under `/release`), for an attended push or `/release` from a chat that has used 30% or more of its context or is in Subchats mode. Invoke `/gate-chat` through the Skill tool and follow it in full: it measures the context, then runs the transcript check here, spawns the gate chat with the `close_session` instruction as the last sentence of its prompt, and stops this chat. Under 30% with Subchats mode off it returns and the pipeline continues here. Unattended runs (`/autopilot`, `/auto-do-todos`, `/mega-todos`) and a chat that is itself a gate chat skip it and keep the gate in place.
+Runs after step 1 (and 1b under `/release`), for an attended push or `/release` from a chat that has used 30% or more of its context or is in Subchats mode. Invoke `/gate-chat` through the Skill tool and follow it in full: it measures the context, then runs the transcript check here, spawns the gate chat with the `close_session` instruction as the last sentence of its prompt, and stops this chat. Under 30% with Subchats mode off it returns and the pipeline continues here. Unattended runs (`/autopilot`, `/auto-do-todos`) and a chat that is itself a gate chat skip it and keep the gate in place.
 
 ## Pre-push todo sweep
 

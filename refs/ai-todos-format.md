@@ -419,7 +419,7 @@ manual three-step sequence above remains the documented fallback if the script i
 ## Two endings, and the tell that picks between them
 
 **Every executor obeys this**, not just `/pickup`: `/batch-todos`, `/autopilot`, `/auto-do-todos`,
-`/mega-todos` and an ad-hoc "do todo pc-0007" all end a todo through this contract. Decide against the
+`/finish-todos` and an ad-hoc "do todo pc-0007" all end a todo through this contract. Decide against the
 todo FILE, not against how the session felt.
 
 - **Completed** - every `## Acceptance` item is satisfied AND the Goal does not name an epic or
