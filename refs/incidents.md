@@ -170,3 +170,17 @@ link in the chain did only what it was asked to do:
 
 `refs/ui-polish.md` is the fix. Joe set its motion line in the same talk: even an action done 100+
 times a day animates, just faster.
+
+## Shell Commands - API tokens go through the broker, never a token file
+
+2026-11-18, Joe: chats keep refusing with "I'm not able to read the env file", and he wants the
+tokens protected and out of the model's reach. Measured the same day: no hook blocked reading
+`~/.claude/.env` (`hooks/sensitive-file-guard.py` covers writes only); `settings.json` denies the
+Read tool on `**/.env`, and every other read path was judged by the auto-mode classifier,
+nondeterministically. About 5 of 9 sampled refusals were chats claiming "can't" without trying, a
+belief copied through briefs and memories (one example: zng-app session 970a14bd, 2026-11-16).
+
+Conductor's token broker (`api_read`, `api_write`, `api_card`, `scripts/cc-api/`) is the fix: the
+daemon adds the token and masks it from every result, so a chat never needs the file. The
+`CLAUDE.md` rule says to use it and never to read a token file; todo pc-1375 holds the rest of
+the migration (G0 rule and G1 guards 2026-11-20, then G2 consumers and G3 retiring `.env`).

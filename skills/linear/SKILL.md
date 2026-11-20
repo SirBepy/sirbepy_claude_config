@@ -14,9 +14,9 @@ ownership gate below - both stay defined here, not duplicated there.
 
 ## Setup check
 
-Before any API call, read `~/.claude/.env` and confirm `LINEAR_API_KEY` is present.
+**In a Conductor chat, use the broker and never read a token file.** The `api_read` tool (a deferred tool: load its schema with ToolSearch first; service `linear`, path `/graphql`, body `{"query": "...", "variables": {...}}`) makes the call with the stored key, which no chat sees. If it returns `ok:false`, pass the line it names to Joe; never ask him for a key and never read `~/.claude/.env`. Outside Conductor (no `api_read` tool), try `python <conductor repo>/scripts/cc-api/cc_api.py linear /graphql -d '<json>'` (it works only where `CC_BROKER_TOKEN` is set), and otherwise give Joe that exact command to run. The helper below is the last-resort fallback and reads `~/.claude/.env` (the old path, retired once every consumer has moved to the broker).
 
-If missing, stop and tell the dev:
+Fallback only: before the helper's first call, confirm `LINEAR_API_KEY` is present in `~/.claude/.env`. If missing, stop and tell the dev:
 
 > Linear not set up. Add this to `~/.claude/.env`:
 > ```
@@ -31,9 +31,9 @@ If missing, stop and tell the dev:
 - POST, `Content-Type: application/json`, body is `{ "query": "...", "variables": {...} }`.
 - The key is read from env every call, never hardcoded, never printed.
 
-### The request helper - use this for every call
+### The request helper - fallback when no broker tool exists
 
-PowerShell functions do NOT persist between separate tool calls, so paste the whole helper into each call that uses it.
+Use `api_read` in a Conductor chat instead (see Setup check). PowerShell functions do NOT persist between separate tool calls, so paste the whole helper into each call that uses it.
 
 ```powershell
 function Invoke-Linear {

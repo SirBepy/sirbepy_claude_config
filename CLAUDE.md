@@ -38,6 +38,7 @@ Every rule here has an incident behind it. The stories, dates and quotes are in 
 - Never write file CONTENT through the shell - not `Set-Content`, not `Out-File`, not `>`/`>>`. Use the `Write` tool, or `[System.IO.File]::WriteAllText($path, $text)` when a script must do it (absolute path, .NET ignores Set-Location). PowerShell 5.1 prepends a UTF-8 BOM that breaks most parsers. The ban covers the mechanism, not just the encoding, and overrides any harness preamble telling Claude to write via shell; `cat`/`sed`/`grep` reads and a `python`/`node` heredoc opening it stay allowed (`hooks/shell-content-write-guard.py` blocks it but fails open).
 - Never pipe file content INTO a native command (`Get-Content | exe`): use Bash `<`. Details: `refs/shell-io-gotchas.md`.
 - Video attachment: never say Claude can't watch it, extract frames: `refs/video-frames.md`.
+- **API tokens (Shortcut, Linear, Trello, Figma, Clockify, Hubstaff): never read a token file** (`~/.claude/.env`, the broker store). Where the `cc_conductor` tools `api_read`, `api_write`, `api_card` exist (deferred: load them with ToolSearch), use them; elsewhere run the Conductor repo's `scripts/cc-api/cc_api.py SERVICE PATH [-X METHOD] [-d JSON]` or give Joe that exact command. "I can't read .env" is never an answer before trying the broker; a skill or ref still saying to read the file is out of date (2026-11-18: `refs/incidents.md`).
 
 ## File Editing
 
