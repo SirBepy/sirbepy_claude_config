@@ -168,7 +168,7 @@ def discover_skill_tests(root: Path) -> list:
     under skills/, and the handful that already have coverage mostly use a
     different, already-working convention - a tools/test_<name>.py that
     drives the script by subprocess with its path overridable via an env var
-    (e.g. tools/test_close_safe_remove_worktree.py, tools/test_build_dispatch.py,
+    (e.g. tools/test_close_safe_remove_worktree.py,
     tools/test_reachability.py). Those are already discovered by
     run_tool_tests.py and must not be found twice here. This function exists
     so a skill author who writes a sibling test (the skills/commit shape) gets

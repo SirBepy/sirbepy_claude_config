@@ -35,7 +35,7 @@ Read `.claude/todos/PLAN.md`, pruning vanished ids per the contract.
 - Otherwise (no args): the first plan line, top to bottom, whose id has no active (non-stale)
   claim in `.claims/`. Claimed-by-a-live-session lines are skipped with a one-line note.
 - No PLAN.md or an empty lane: say so, list up to 5 unplanned backlog ids + titles, and stop
-  (planning is `/plan-todos`'s job).
+  (ordering is hand-editing PLAN.md or the Conductor Backlog panel).
 
 ## Step 2 - Claim
 

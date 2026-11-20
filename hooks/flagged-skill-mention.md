@@ -32,7 +32,7 @@ session transcripts on this machine, per the hook doctrine in
   - **493 true invocations** (Joe wants the skill run), of which:
     - 300 on line 1 (`first_line` already catches).
     - 74 on a later line but starting that line, e.g.
-      `"lets finish off all of the todos!!!\n/auto-do-todos \nbut first..."`.
+      `"lets finish off all of the todos!!!\n/finish-todos \nbut first..."`.
     - 119 mid-sentence, e.g. `"so basically use /clockify-reconciliator but
       for this fibo project"`.
   - **16 false positives**: Joe discussing or asking about a skill, not

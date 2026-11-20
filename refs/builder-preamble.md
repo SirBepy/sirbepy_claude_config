@@ -195,8 +195,7 @@ verbatim is what makes a dispatch pass, not merely following its intent:
    `run_in_background` sentence in the block above - static, unconditional, never trim it out),
    AND either the auto-background paragraph's opening phrase `The harness auto-backgrounds any
    command past 120 seconds` (a real paste of the block) OR the compact read-the-file shape: the
-   literal `builder-preamble.md` plus the literal `VERBATIM` (what `skills/auto-do-todos/build-dispatch.ps1`
-   emits). A one-line "run_in_background is FORBIDDEN" paraphrase fails this: on 2026-10-13 one such
+   literal `builder-preamble.md` plus the literal `VERBATIM` (the compact read-the-file dispatch shape). A one-line "run_in_background is FORBIDDEN" paraphrase fails this: on 2026-10-13 one such
    paraphrase left a builder parked about 45 minutes and 410k tokens on its own auto-backgrounded
    command, because the paragraph saying what to do then was the part left out. The phrase is the
    first sentence of that paragraph, so keep it stable if the paragraph is reworded.

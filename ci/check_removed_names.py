@@ -27,6 +27,11 @@ REMOVED_NAME = re.compile(
     r"|(?<![\w/.])/isolated-build(?![\w-])"
     # /heal-skill was deleted 2026-11-20 (one use in three months); its taxonomy lives on in refs/skill-confusion-patterns.md.
     r"|(?<![\w/.])/heal-skill(?![\w-])"
+    # /plan-todos, /batch-todos and /auto-do-todos were retired 2026-11-20 in favor of /finish-todos
+    # (rules folded into refs/todo-run-contract.md); skills/<name>/ paths do not match.
+    r"|(?<![\w/.])/plan-todos(?![\w-])"
+    r"|(?<![\w/.])/batch-todos(?![\w-])"
+    r"|(?<![\w/.])/auto-do-todos(?![\w-])"
 )
 TOMBSTONE_PREFIX = "> Removed: "
 FRONTMATTER_EXEMPT_FILE = "skills/commit/SKILL.md"
@@ -81,7 +86,7 @@ def main() -> int:
         print(
             f"FAIL: {len(hits)} mention(s) of a removed command: pushbump/pushnbump (use /release), "
             "/close (use the save step in refs/save-step.md, then close_session), "
-            "/mega-todos (use /finish-todos), "
+            "/mega-todos, /plan-todos, /batch-todos and /auto-do-todos (use /finish-todos), "
             "/asd-ste100, /isolated-build and /heal-skill (deleted, no replacement)"
         )
         return 1

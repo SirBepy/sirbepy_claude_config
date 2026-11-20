@@ -46,7 +46,7 @@ SCREENSHOT_MARKER = ".for_bepy/screenshots/"
 READONLY_MARKER = "READ-ONLY DISPATCH"
 # First sentence of the auto-background paragraph in refs/builder-preamble.md.
 AUTO_BG_PHRASE = "The harness auto-backgrounds any command past 120 seconds"
-# The compact dispatch shape (skills/auto-do-todos/build-dispatch.ps1) tells the
+# The compact dispatch shape tells the
 # builder to read the preamble file and follow it VERBATIM instead of pasting it.
 PREAMBLE_FILE = "builder-preamble.md"
 READ_VERBATIM = "VERBATIM"

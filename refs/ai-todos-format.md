@@ -1,7 +1,7 @@
 # .claude/todos/ - backlog, plan, and claims contract
 
 Single source of truth for the per-project todo system. Every skill that reads or writes todos
-(the save step, `/create-todo`, `/code-check`, `/batch-todos`, `/plan-todos`, `/pickup`, autopilot,
+(the save step, `/create-todo`, `/code-check`, `/finish-todos`, `/pickup`, autopilot,
 ad-hoc "do todo pc-0007" runs) follows this file instead of restating its rules.
 
 ## Layout
@@ -111,7 +111,7 @@ ambiguous id with no disambiguator errors naming both candidate filenames rather
 
 **A backlog file with NO `<label>-<number>-` prefix (and no legacy bare-numeric prefix) is
 malformed.** The prefix IS the id, so a prefix-less file cannot be referenced by the dev, cannot
-appear in PLAN.md, and cannot be ordered by `/plan-todos`. Rename it via `reserve-todo-id.ps1` to
+appear in PLAN.md, and cannot be ordered in PLAN.md. Rename it via `reserve-todo-id.ps1` to
 give it one. Both helper scripts still accept its bare stem
 as `-Id` and emit a warning naming that fix, deliberately: refusing outright would leave the file
 archivable only by hand, and hand-archiving bypasses the claims mutex, which is the exact race the
@@ -268,8 +268,8 @@ clarifying questions:
 
 Then, always: prepend `- [ ] <id> - <short label>` to PLAN.md (create it with a `# Plan` header
 if missing) per this file's CAS edit discipline below. This is the one backlog-creation path that
-auto-plans; deferral-mode todos are NOT auto-planned - ordering the backlog is `/plan-todos`'s
-job. A handoff never edits, replaces, or deletes a prior handoff todo - each call writes a new
+auto-plans; deferral-mode todos are NOT auto-planned - ordering the backlog is hand-editing
+PLAN.md or the Conductor Backlog panel. A handoff never edits, replaces, or deletes a prior handoff todo - each call writes a new
 file with a fresh id and a new PLAN.md line; old handoffs stay as history. This is the fourth
 outcome the Content-duplicate guard above names: a handoff matching a live handoff is exempt from
 fold-in, not blocked by it. Reference the prior handoff's id in the new file, state which of its
@@ -324,7 +324,7 @@ Pointers only - task content lives in the todo files, never copied here.
 
 ## Claims - the mutex every executor obeys
 
-Before ANY execution of a todo (picker, /batch-todos, autopilot, ad-hoc "do todo pc-0007"): claim it.
+Before ANY execution of a todo (picker, /finish-todos, autopilot, ad-hoc "do todo pc-0007"): claim it.
 Reading/browsing todos needs no claim - only execution does. Creation needs no claim either
 (the filename race guard covers it), and neither does archiving one when nothing was executed to
 reach that outcome: a dev-instructed archival ("archive pc-0005 and pc-0012") or a verdict-only close with no
@@ -335,7 +335,7 @@ first, no matter how it ends (settled 2026-09-01, todo 484, after `hubbub-game-s
 showed two of four unclaimed completions were exactly this case, not a violation).
 
 **Claiming is a side effect of the call that starts the work, never a separate remembered step.**
-Every executor below (`/pickup`, `/batch-todos`, `/auto-do-todos`) claims in the same tool call that
+Every executor below (`/pickup`, `/finish-todos`) claims in the same tool call that
 begins reading or acting on the todo(s) - chained (`claim-todo.ps1 -Id pc-0007; Get-Content <path>`), not
 a preceding standalone call the model has to recall on its own. **Handling N todos in one pass costs
 one remembered claim call, the same as handling one:** claim every id in the batch up front, in a
@@ -418,7 +418,7 @@ manual three-step sequence above remains the documented fallback if the script i
 
 ## Two endings, and the tell that picks between them
 
-**Every executor obeys this**, not just `/pickup`: `/batch-todos`, `/autopilot`, `/auto-do-todos`,
+**Every executor obeys this**, not just `/pickup`: `/autopilot`,
 `/finish-todos` and an ad-hoc "do todo pc-0007" all end a todo through this contract. Decide against the
 todo FILE, not against how the session felt.
 
@@ -466,7 +466,7 @@ written into.
 
 ## Triggering execution
 
-Claude does NOT auto-act on this folder. The dev triggers via `/pickup`, `/batch-todos`,
+Claude does NOT auto-act on this folder. The dev triggers via `/pickup`, `/finish-todos`,
 "do the AI todos", or naming an id.
 
 ## Off-limits content
