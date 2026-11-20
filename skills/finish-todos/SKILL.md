@@ -32,11 +32,11 @@ that mode, stop and tell Joe; there is no in-chat fallback.
 ## State lives on disk
 
 The run's state is `.for_bepy/finish-<YYYY-MM-DD>/` in the repo (gitignored scratch):
-`triage.md`, `queue.md`, `review-findings.md`. Shapes are in `skills/finish-todos/templates.md`.
+`triage.md`, `queue.md`, `review-findings.md` (and `plan-only.md` for `--plan-only`, same shape as `triage.md`). Shapes are in `skills/finish-todos/templates.md`.
 A run is resumed by re-invoking `/finish-todos` after a `/respawn`: `queue.md` is first written in
 Phase 3, after the card, so when the newest `.for_bepy/finish-*/` folder (a run can cross midnight)
 that has a `queue.md` without a `RUN COMPLETE` line in its Log (Phase 7 writes it), skip to Phase 4 and continue from its Log, or to Phase 6 when `review-findings.md`
-also exists; never restart the opening. Without a `queue.md`, start over at Phase 0. Re-read the
+also exists; never restart the opening. With no such folder, start over at Phase 0. Re-read the
 main `.claims/` and the live subs (`list_peers`) before spawning anything. The orchestrator
 holds nothing the files do not.
 
@@ -181,7 +181,7 @@ neither heading. Answering or autopiloting a todo's deferred question also delet
 <date> -->` comment, so it no longer matches the skip list. Approved dev-origin archives or merges are done by the orchestrator per
 `skills/cleanup-todos/SKILL.md` (a Notes line, the move to `done/`). The skip list is every todo matching `loop-skip`, plus Joe's named exclusions: it
 never reaches a lane. Commit the write-back (Phase 0 step 1: worktree subs branch from HEAD), then
-write `queue.md` (copying `START_SHA` and `EXPECTED_BRANCH` from `triage.md`) with every ticked lane's chain and each follower's FULL brief, up front. Conductor
+delete any stale `review-findings.md` from an earlier run that day, write `queue.md` (copying `START_SHA` and `EXPECTED_BRANCH` from `triage.md`) with every ticked lane's chain and each follower's FULL brief, up front. Conductor
 caps a chat at 5 subs counting queued ones and refuses `after=` for a sub not yet registered, so a
 follower is spawned only when its predecessor reports back, from the stored brief, verbatim.
 
@@ -247,11 +247,11 @@ unpushed and say so.
 Final report, one bubble: todos closed with count, **todos still blocked on Joe (a count, then each
 id and its question)**, lanes and subs used, groups left unticked, what is parked and why, every
 exclusion with its reason, every decision auto-made, review findings fixed and filed, the `/test`
-result, and what only Joe can do. Append a `RUN COMPLETE` line to `queue.md`'s Log, then the save step in `~/.claude/refs/save-step.md`.
+result, and what only Joe can do. Append the line `RUN COMPLETE <date>` to `queue.md`'s Log, then the save step in `~/.claude/refs/save-step.md`.
 
 ## Notes
 
-- The orchestrator never edits files itself except `queue.md`, `triage.md`, `review-findings.md`,
+- The orchestrator never edits files itself except `queue.md`, `triage.md`, `plan-only.md`, `review-findings.md`,
   Phase 3's todo write-back and the dev-origin archives Joe approved.
 - Never commits directly; `/commit` owns that, in the orchestrator and in every sub.
 - Backlog source of truth: `.claude/todos/` per `refs/ai-todos-format.md`, of the session's repo.
