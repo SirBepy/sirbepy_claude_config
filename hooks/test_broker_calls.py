@@ -191,6 +191,47 @@ expect("old path: gh pr comment, no verifier: DENIED", hook("Bash", ov.COMMENT, 
 expect("old path: the Shortcut MCP comment still blocks", hook("mcp__shortcut__stories-create-comment", {"storyPublicId": 1, "text": CLAIM}, []) == 2)
 expect("old path: a command with no cc_api and no endpoint is untouched", hook("Bash", {"command": "git status"}, []) == 0)
 
+# Spellings argparse accepts that a naive flag reader would miss.
+BODY_JSON = json.dumps({"text": CLAIM})
+expect("cc_api -X=POST is a POST: unverified DENIED",
+       hook("Bash", cmd("shortcut", "/api/v3/stories/12/comments", f"-X=POST -d '{BODY_JSON}'"), []) == 2)
+expect("cc_api -X=POST, verified: allowed",
+       hook("Bash", cmd("shortcut", "/api/v3/stories/12/comments", f"-X=POST -d '{BODY_JSON}'"), ov.three_inline(CLAIM)) == 0)
+with tempfile.TemporaryDirectory() as tmp:
+    body = Path(tmp) / "eq.json"
+    body.write_text(BODY_JSON, encoding="utf-8")
+    eq_file = cmd("shortcut", "/api/v3/stories/12/comments", f"-X POST -d=@{body.as_posix()}")
+    expect("cc_api -d=@file reads the file: unverified DENIED", hook("Bash", eq_file, []) == 2)
+    expect("cc_api -d=@file reads the file: verified allowed", hook("Bash", eq_file, ov.three_inline(CLAIM)) == 0)
+
+    # A body file that is not UTF-8 (PowerShell 5.1 `>` writes UTF-16) cannot be read, so it cannot pass.
+    utf16 = Path(tmp) / "u16.json"
+    utf16.write_bytes(BODY_JSON.encode("utf-16"))
+    got = bc.from_command(f"{CC} shortcut /api/v3/stories/12/comments -X POST -d @{utf16.as_posix()}", True, tmp)
+    expect("cc_api -d @utf16 file: parsed as unreadable, no crash", len(got) == 1 and got[0].body_unreadable)
+    expect("cc_api -d @utf16 file: DENIED even with a verified text",
+           hook("Bash", cmd("shortcut", "/api/v3/stories/12/comments", f"-X POST -d @{utf16.as_posix()}"), ov.three_inline(CLAIM)) == 2)
+    expect("an unreadable cc_api body cannot hide a chained curl create",
+           hook("Bash", {"command": f"{CC} shortcut /api/v3/stories/12/comments -X POST -d @{utf16.as_posix()} && curl -X POST {ov.SC} -d '{json.dumps({'name': TITLE})}'"}, []) == 2)
+
+# A script path with a space in it is one quoted token, not an unparsable one.
+SPACED = 'python "C:/My Tools/cc-api/cc_api.py"'
+expect("a quoted cc_api path with a space still parses",
+       [tuple(c[:3]) for c in bc.from_command(f"{SPACED} shortcut /api/v3/stories/12/comments -X POST -d '{{}}'", True)] == [("shortcut", "POST", "/api/v3/stories/12/comments")])
+expect("a quoted cc_api path with a space: unverified comment DENIED",
+       hook("Bash", {"command": f"{SPACED} shortcut /api/v3/stories/12/comments -X POST -d '{BODY_JSON}'"}, []) == 2)
+
+# Text that merely mentions a cc_api command is prose, not a call.
+expect("a gh PR body quoting a cc_api command is no call",
+       bc.from_command(f"gh pr create --title t --body \"Run {CC} shortcut /api/v3/stories -X POST -d x to file it\"", True) == [])
+expect("a git commit message quoting a cc_api command is no call",
+       bc.from_command(f"git commit -m \"docs: {CC} shortcut /api/v3/stories/12/comments -X POST -d x\"", True) == [])
+expect("a pipe into a shell still runs the quoted cc_api command",
+       len(bc.from_command(f"echo \"{CC} shortcut /api/v3/stories -X POST -d '{{}}'\" | bash", True)) == 1)
+
+# Services with no prose gate are not read for their body, even when it comes from stdin.
+expect("cc_api trello -d @- is not denied", hook("Bash", cmd("trello", "/1/cards", "-X POST -d @-"), []) == 0)
+
 # --- shortcut-create-guard: the ground check on a broker create ------------------------------
 
 def run_main(guard, payload: dict, marker_dir: Path | None = None) -> tuple:

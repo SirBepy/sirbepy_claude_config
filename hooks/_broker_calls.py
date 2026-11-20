@@ -33,6 +33,9 @@ WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 _MAX_NESTING = 3
 _MSYS_DRIVE_RE = re.compile(r"^/([A-Za-z])/")
 _SUBSTITUTION_RE = re.compile(r"\$\(|`")
+# What precedes a string that a shell then runs: `bash -c`, `-ec`, `/c`, eval, iex, -ArgumentList.
+_SHELL_STRING_PREV_RE = re.compile(r"-[a-z]*c|-command|-encodedcommand|-argumentlist|/c|/k|eval|iex|invoke-expression")
+_PIPE_TO_SHELL_RE = re.compile(r"\|\s*&?\s*(?:\S*[\/])?(?:bash|sh|zsh|pwsh|powershell|iex|invoke-expression)(?:\.exe)?\b", re.IGNORECASE)
 _LONG_OPTIONS = ("--method", "--data", "--out-file", "--download")
 # Shortcut story creation: a POST to the collection itself or to its bulk form.
 _SHORTCUT_CREATE_PATHS = {"/api/v3/stories", "/api/v3/stories/bulk"}
@@ -122,7 +125,7 @@ def _read_body_file(path: str, cwd: str | None) -> str | None:
         p = Path(cwd) / p
     try:
         return p.read_text(encoding="utf-8-sig")
-    except OSError:
+    except (OSError, ValueError):  # ValueError: not UTF-8 (a UTF-16 file from PowerShell 5.1 `>`)
         return None
 
 
@@ -150,6 +153,8 @@ def _parse_args(args: list, cwd: str | None) -> BrokerCall | None:
         elif a.startswith("-") and len(a) >= 2 and a[1] in "Xdo":
             flag = {"X": "--method", "d": "--data", "o": "--out-file"}[a[1]]
             value = a[2:] or None  # `-XPOST`, `-d@file`
+            if value and value.startswith("="):
+                value = value[1:] or None  # argparse reads `-X=POST` as POST
         elif a.startswith("-") and a != "-":
             i += 1  # a flag this hook does not know
             continue
@@ -192,17 +197,22 @@ def _parse_args(args: list, cwd: str | None) -> BrokerCall | None:
 def _scan(text: str, posix: bool, cwd, substitutions_only: bool, depth: int, calls: list) -> None:
     if depth > _MAX_NESTING:
         return
+    shell_fed = bool(_PIPE_TO_SHELL_RE.search(text))
     for segment in split_command_segments(text):
         tokens = _split(segment, posix)
         for i, tok in enumerate(tokens):
-            if re.search(r"\s", tok) and "cc_api" in tok.lower():
-                # A string handed to a shell (`bash -c "..."`, `eval`) or a `$(...)` span.
-                if not substitutions_only or _SUBSTITUTION_RE.search(tok):
-                    _scan(tok, posix, cwd, False, depth + 1, calls)
-            elif not substitutions_only and basename(command_word(tok)) in CC_API_SCRIPTS:
+            if not substitutions_only and basename(command_word(tok)) in CC_API_SCRIPTS:
+                # Also a quoted script path holding a space (`python "C:/My Tools/cc_api.py" ...`).
                 call = _parse_args(tokens[i + 1:], cwd)
                 if call is not None and call not in calls:
                     calls.append(call)
+            elif re.search(r"\s", tok) and "cc_api" in tok.lower():
+                # Only a string a shell runs (`bash -c "..."`, `eval`, a pipe into a shell) or a `$(...)`
+                # span is a call: the same words in a `--body` or a message are prose.
+                prev = tokens[i - 1].lower() if i else ""
+                runs = shell_fed or _SHELL_STRING_PREV_RE.fullmatch(prev) or _SUBSTITUTION_RE.search(tok)
+                if runs and (not substitutions_only or _SUBSTITUTION_RE.search(tok)):
+                    _scan(tok, posix, cwd, False, depth + 1, calls)
 
 
 def from_command(command: str, posix: bool = True, cwd: str | None = None) -> list:
@@ -226,7 +236,3 @@ def calls_of(tool_name: str, tool_input, cwd: str | None = None) -> list:
     if tool_name in ("Bash", "PowerShell") and isinstance(tool_input, dict):
         return from_command(tool_input.get("command", "") or "", tool_name == "Bash", cwd)
     return []
-
-
-# Keep this the LAST statement; see _hookboot.py for why a module ends with a completion marker.
-_BROKER_CALLS_COMPLETE = True

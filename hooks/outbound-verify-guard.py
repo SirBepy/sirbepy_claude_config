@@ -586,7 +586,7 @@ def detect_broker(call, via: str) -> Outbound | None:
     """A write through the token broker, judged like its curl twin: Shortcut stories (create, comment,
     text rewrite) and Linear's issueCreate/commentCreate/issueUpdate/commentUpdate. Other services and
     state-only updates say nothing to verify. `via` names the entry point in the denial."""
-    if call.method not in ("POST", "PUT", "PATCH"):
+    if call.method not in ("POST", "PUT", "PATCH") or call.service not in ("shortcut", "linear"):
         return None
     if call.body_unreadable:
         raise Unverifiable("the cc_api -d @file body file cannot be read")
