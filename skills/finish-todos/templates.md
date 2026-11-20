@@ -8,6 +8,8 @@ the 2026-11-07 run's files.
 ```md
 # /finish-todos <date> - triage and decisions (orchestrator scratch)
 
+START_SHA: <sha>   EXPECTED_BRANCH: <branch>
+
 Read-only scout read every open todo (after the Phase 1 cleanup) on <date> against the tree
 at <START_SHA>. Every sub gets this file. Your lane's todos are in your brief; use this for their scout notes, the settled decisions,
 and which files other lanes own.

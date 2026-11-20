@@ -33,8 +33,9 @@ that mode, stop and tell Joe; there is no in-chat fallback.
 
 The run's state is `.for_bepy/finish-<YYYY-MM-DD>/` in the repo (gitignored scratch):
 `triage.md`, `queue.md`, `review-findings.md`. Shapes are in `skills/finish-todos/templates.md`.
-A run is resumed by re-invoking `/finish-todos` after a `/respawn`: when today's `queue.md` already
-exists, skip to Phase 4 and continue from its Log; never restart the opening. The orchestrator
+A run is resumed by re-invoking `/finish-todos` after a `/respawn`: `queue.md` is first written in
+Phase 3, after the card, so when today's `queue.md` already exists skip to Phase 4 and continue from
+its Log; never restart the opening. Without one, start over at Phase 0 (`triage.md` is rewritten). The orchestrator
 holds nothing the files do not.
 
 ## Phase 0 - Preflight
@@ -46,7 +47,7 @@ back over a dirty one. Before any spawn:
    `/commit`. A dirty file that is not this run's to commit becomes a question on Phase 3's card
    (so the dev is asked once, before work starts): leave it uncommitted, never sweep it in, and name
    it in the final report. A worktree sub never sees it.
-2. Record `START_SHA` and `EXPECTED_BRANCH` in `queue.md`.
+2. Record `START_SHA` and `EXPECTED_BRANCH` in `triage.md`'s header (Phase 3 copies them into `queue.md`).
 3. Run `/test` on master at `START_SHA` and write each failing check into `triage.md`'s "Known
    baseline failures". Phase 4 compares a merged lane's failures against that list by identity, so
    a suite that was already red never parks a lane it did not break.
@@ -62,6 +63,8 @@ semantics of `skills/auto-do-todos/SKILL.md` Steps 2-3:
   a Notes line giving the reason.
 - `**Origin:** dev` drop or merge candidates are NOT acted on. The sub returns them, each with its
   reason, and they go to Phase 3's card.
+- Its brief lists the todo ids claimed in the MAIN checkout's `.claims/` (a worktree sub cannot
+  see them): leave those untouched.
 - It commits via `/commit` and finishes with one line: ids archived with reasons, dev-origin
   candidates with reasons.
 
@@ -74,11 +77,14 @@ ONE read-only sub (`writes: false`, Sonnet, high), `report_back: true`, over the
 open todo, with an explicit tool-call and wall-clock budget and the order to report partial work
 rather than overrun (scouts have died silently mid-run with no result). It returns:
 
-- **Totals:** all open, AUTO, blocked on Joe.
+- **Totals:** all open, AUTO, blocked on Joe. Exclusions that wait on Joe (a Hard Stop, a UI or
+  visual judgment call, a live-verify todo that needs him) count as blocked on Joe: listed with their
+  reason, no question.
 - **Per todo:** AUTO or DEV (auto-do-todos Step 4, lean AUTO), the file set, the test files that
   read those files, and a one-paragraph spec pack. Also any settled-decision lines it found in the
   todo's Notes.
-- **Lane groups:** ids, titles and the verified file set of each group (partitioning rule below).
+- **Lane groups** over the AUTO todos: ids, titles and the verified file set of each group
+  (partitioning rule below). Blocked todos are in no group.
 - **Per blocked todo:** its exact question, tagged `[UX]`/`[ARCH]`/`[SEC]`/`[DATA]`/`[TOOLING]`, with
   2-4 options and a recommendation where one exists. Collect every unchecked item in a todo's
   `## Open questions` block too. Apply auto-do-todos Step 5's recommendation gate: a question with a
@@ -86,8 +92,8 @@ rather than overrun (scouts have died silently mid-run with no result). It retur
   default, a hard stop (credentials, destructive, physical action) or a large hard-to-reverse blast
   radius is blocked on Joe.
 - **Deferred:** every todo with a `<!-- loop-skip: dev deferred <date> -->` comment over a
-  `## Deferred questions` block, listed apart. They join the skip list unless Joe's card answer
-  resolves them.
+  `## Deferred questions` block is treated as blocked on Joe, its deferred question as the exact
+  question. It stays on the skip list unless the card answers it (not "skip this todo").
 
 The scout's checks, which the orchestrator re-verifies:
 
@@ -107,8 +113,9 @@ The scout's checks, which the orchestrator re-verifies:
   input guard (2026-08-12). For a todo that adds an entry to a remote-callable allowlist, the review
   diffs its input validation against the sibling entries.
 
-The orchestrator writes the result into `triage.md` (the scout is read-only) and applies the
-exclusions below.
+The orchestrator appends the result to `triage.md` (the scout is read-only; keep the baseline
+section) and applies the exclusions below. Ids the scout did not report (a partial result) get ONE
+re-scout; any still missing are parked and listed in the report.
 
 ### Exclusions
 
@@ -139,7 +146,8 @@ whose file set the scout could not pin down gets its own lane, alone, and a todo
 reconciliation: the union of ids across lanes, excluded todos and blocked todos, diffed against the
 open set. Cut each lane into subs of 3-5 todos, sized to fit about half a sub's context window.
 
-**`--plan-only` stops here:** print the totals (all open, AUTO, blocked on Joe), the lane groups with
+**`--plan-only` stops here.** Under it Phase 0 is skipped (nothing is committed, tested or written
+to `queue.md`) and the scout just reads the current tree. Print the totals (all open, AUTO, blocked on Joe), the lane groups with
 ids, titles and file sets, and the blocked-on-Joe list with each exact question. Spawn nothing else
 (no cleanup writer, no card, no sub), and write nothing but `triage.md`.
 
@@ -154,17 +162,23 @@ ONE `ask_user_question` call, with these parts:
    unticked stay untouched in the backlog and are named in the final report.
 3. **One question per blocked todo's open question,** each with 2-4 options, a recommendation, and
    two standing options: "you decide - autopilot it" and "skip this todo".
-4. **One question for the dev-origin cleanup candidates** from Phase 1 (archive or merge, per
-   candidate, with the reason). Omit when there are none. A dirty file from Phase 0 is asked here too.
+4. **One question for the dev-origin cleanup candidates** from Phase 1, and for any dirty file
+   from Phase 0 that is not this run's: per candidate "archive" or "merge into <id>" with the
+   reason, or "keep" (recommended). No standing autopilot option: a dev-origin todo is never
+   archived without Joe's answer, so an unanswered candidate stays and a dirty file stays
+   uncommitted. Omit when there is nothing to ask.
 
-No answer after about 30 minutes means Joe left: all groups, and autopilot for every question.
+No answer after about 30 minutes means Joe left: all groups, autopilot for every question in
+part 3, and part 4 left at "keep".
 
 Write back per todo: answered or autopiloted becomes a dated bullet under `## Notes` and the
-checkbox goes (a todo whose answer unblocks it joins its lane and the queue); skipped renames the
+checkbox goes (a todo whose answer unblocks it is picked up by Phase 5's second pass, since it is
+in no scouted group); skipped renames the
 heading to `## Deferred questions` with the `loop-skip` comment; a todo resolved this round keeps
-neither heading. The skip list is every todo matching `loop-skip`, plus Joe's named exclusions: it
+neither heading. Approved dev-origin archives or merges are done by the orchestrator per
+`skills/cleanup-todos/SKILL.md` (a Notes line, the move to `done/`). The skip list is every todo matching `loop-skip`, plus Joe's named exclusions: it
 never reaches a lane. Commit the write-back (Phase 0 step 1: worktree subs branch from HEAD), then
-write `queue.md` with every ticked lane's chain and each follower's FULL brief, up front. Conductor
+write `queue.md` (copying `START_SHA` and `EXPECTED_BRANCH` from `triage.md`) with every ticked lane's chain and each follower's FULL brief, up front. Conductor
 caps a chat at 5 subs counting queued ones and refuses `after=` for a sub not yet registered, so a
 follower is spawned only when its predecessor reports back, from the stored brief, verbatim.
 
@@ -198,15 +212,16 @@ follower is spawned only when its predecessor reports back, from the stored brie
    orchestrator. Re-read the main `.claims/` at each wake-up and drop a todo a peer claimed from
    lanes not yet started.
 
-## Phase 5 - Closing question round
+## Phase 5 - Closing question round and second pass
 
-When every lane is done, apply Phase 3's write-back and recommendation gate over the
+When every lane is done, apply Phase 2's recommendation gate and Phase 3's write-back over the
 `## Open questions` blocks the subs wrote, as ONE more `ask_user_question` call (same standing
-options, same 30-minute rule). If an answer moved a todo into the AUTO queue, commit the write-back
-and any other dirty todo files (Phase 0 step 1, since worktree subs branch from HEAD), then run
-the scout, the lane queue and Phase 4 once more over only those todos (no cleanup, no card), appending their lanes and
-Log lines to the same `queue.md` and setting `START_SHA` for the review to the ORIGINAL value. After
-that second pass, leave anything still open for the next run.
+options, same 30-minute rule). The todos the Phase 3 card unblocked are in no scouted group, so they
+join this pass too. If any todo is now AUTO, commit the write-back and any other dirty todo files
+(Phase 0 step 1, since worktree subs branch from HEAD), then run the scout, the lane queue and
+Phase 4 once more over only those todos (no cleanup, no card), appending their lanes and Log lines
+to the same `queue.md` and keeping the ORIGINAL `START_SHA` for the review. After that second pass,
+leave anything still open for the next run.
 
 ## Phase 6 - Independent review
 
@@ -233,7 +248,7 @@ result, and what only Joe can do. Then the save step in `~/.claude/refs/save-ste
 
 ## Notes
 
-- The orchestrator never edits files itself except `queue.md`, `triage.md`, `review-findings.md`
-  and Phase 3's todo write-back.
+- The orchestrator never edits files itself except `queue.md`, `triage.md`, `review-findings.md`,
+  Phase 3's todo write-back and the dev-origin archives Joe approved.
 - Never commits directly; `/commit` owns that, in the orchestrator and in every sub.
 - Backlog source of truth: `.claude/todos/` per `refs/ai-todos-format.md`, of the session's repo.
