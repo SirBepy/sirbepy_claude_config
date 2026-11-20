@@ -1,15 +1,15 @@
-# /subchat-todos templates
+# /finish-todos templates
 
-Copy these into `.for_bepy/subchat-<YYYY-MM-DD>/` at the start of a run. They are derived from
+Copy these into `.for_bepy/finish-<YYYY-MM-DD>/` at the start of a run. They are derived from
 the 2026-11-07 run's files.
 
 ## triage.md
 
 ```md
-# /subchat-todos <date> - triage and decisions (orchestrator scratch)
+# /finish-todos <date> - triage and decisions (orchestrator scratch)
 
-Read-only scout read every AUTO todo on <date> against the tree at <START_SHA>. Every sub gets this
-file. Your lane's todos are in your brief; use this for their scout notes, the settled decisions,
+Read-only scout read every open todo (after the Phase 1 cleanup) on <date> against the tree
+at <START_SHA>. Every sub gets this file. Your lane's todos are in your brief; use this for their scout notes, the settled decisions,
 and which files other lanes own.
 
 ## Settled decisions (Joe, or decided by the orchestrator) - do not revisit
@@ -19,6 +19,24 @@ and which files other lanes own.
 ## Known baseline failures at <START_SHA> (not yours to fix unless your lane says so)
 
 - <check>: <failure>. Compare failures by identity against this list.
+
+## Totals
+
+Open: <n>. AUTO: <n>. Blocked on Joe: <n>. Excluded: <n> (reasons below).
+
+## Lane groups
+
+### <group title> (<n> todos)
+Ids: <ids with titles>. Files (verified / NEW): <paths>.
+
+## Blocked on Joe
+
+### <id> <title>
+[<DOMAIN>] <exact question>. Options: <a> / <b> / <c>. Recommended: <x> (<reason>).
+
+## Excluded
+
+- <id>: <reason>.
 
 ## Per-todo scout notes
 
@@ -65,8 +83,8 @@ prompt: <see the sub brief below>
 ## Sub brief (the `prompt` field)
 
 ```text
-You are one lane of a /subchat-todos run. Repo: <repo>, main checkout <main checkout path>. Read
-<main checkout path>/.for_bepy/subchat-<date>/triage.md first (an absolute path: that folder is
+You are one lane of a /finish-todos run. Repo: <repo>, main checkout <main checkout path>. Read
+<main checkout path>/.for_bepy/finish-<date>/triage.md first (an absolute path: that folder is
 gitignored, so your worktree does not have it): it has the settled decisions, the baseline failures
 and which files other lanes own.
 
@@ -90,7 +108,7 @@ Finish with one line: ids archived with shas, ids parked and why, the checks you
 ```
 
 A fix-lane sub (Phase 6) gets the same brief with "Your todos" replaced by "Your findings:
-<numbers> in <main checkout path>/.for_bepy/subchat-<date>/review-findings.md", with no claim,
+<numbers> in <main checkout path>/.for_bepy/finish-<date>/review-findings.md", with no claim,
 `complete-todo` or `--todo` step. It commits each fix via /commit, sets that finding's Status line in
 the file to `fixed <sha>` (or `filed <todo id>` for a residual it files as an `**Origin:** ai` todo),
 and finishes with one line: finding numbers fixed with shas, numbers filed, the checks it ran.
@@ -98,7 +116,7 @@ and finishes with one line: finding numbers fixed with shas, numbers filed, the 
 ## review-findings.md
 
 ```md
-# /subchat-todos <date> - independent review findings (orchestrator scratch)
+# /finish-todos <date> - independent review findings (orchestrator scratch)
 
 Range: <START_SHA>..<HEAD>. Reviewed by /review-unpushed on <date>: <N> commits, <S> slices.
 
