@@ -174,9 +174,9 @@ Also scan every todo for an existing `## Open questions` block written by a prev
 pre-crystallized DEV questions and they feed Step 5 directly, no re-derivation.
 
 `## Deferred questions` is NOT scanned here. That heading, and its `loop-skip` comment, are
-`/subchat-todos` Phase 0's own state - a bare `/auto-do-todos` run leaves it untouched, and reading it
-back is Phase 0's job alone, so there is one source of truth for when a deferred question
-resurfaces.
+`/finish-todos` Phases 2 and 3's own state - a bare `/auto-do-todos` run leaves it untouched, and
+reading it back is that skill's job alone, so there is one source of truth for when a deferred
+question resurfaces.
 
 ## Step 5 - The one question round
 

@@ -1,10 +1,10 @@
 <!-- Claim before executing: .claude/todos/.claims/ per refs/ai-todos-format.md -->
 <!-- duplicate-checked: grepped todos for subchat-todos; only pc-1344 (the build todo) covers the skill, neither of these gaps -->
-# /subchat-todos resume rule and dirty-file criterion are underspecified
+# /finish-todos resume rule and dirty-file criterion are underspecified
 
 **Type:** task
 **Origin:** ai
-**Summary:** `skills/subchat-todos/SKILL.md` resumes from any existing `queue.md` regardless of phase, never stores the first-sub briefs of lanes past the fifth, and never says what makes a dirty file "this run's to commit" or what happens when a lane touches a file left dirty.
+**Summary:** `skills/finish-todos/SKILL.md` resumes from any existing `queue.md` regardless of phase, never stores the first-sub briefs of lanes past the fifth, and never says what makes a dirty file "this run's to commit" or what happens when a lane touches a file left dirty.
 
 ## Context
 
