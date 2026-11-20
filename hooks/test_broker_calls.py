@@ -229,6 +229,15 @@ expect("a git commit message quoting a cc_api command is no call",
 expect("a pipe into a shell still runs the quoted cc_api command",
        len(bc.from_command(f"echo \"{CC} shortcut /api/v3/stories -X POST -d '{{}}'\" | bash", True)) == 1)
 
+# `/stories/search` is a read by POST: its body names a story, it writes none.
+SEARCH_BODY = {"name": "some long enough story title", "query": 'title:"login page broken"'}
+expect("api_write Shortcut /stories/search POST stays ungated",
+       hook(WRITE, {"service": "shortcut", "method": "POST", "path": "/api/v3/stories/search", "body": SEARCH_BODY}, []) == 0)
+expect("cc_api Shortcut /stories/search POST stays ungated",
+       hook("Bash", cmd("shortcut", "/api/v3/stories/search", f"-X POST -d '{json.dumps(SEARCH_BODY)}'"), []) == 0)
+expect("cc_api Shortcut search with an unreadable body file stays ungated",
+       hook("Bash", cmd("shortcut", "/api/v3/search/stories", "-X POST -d @/nonexistent/q.json"), []) == 0)
+
 # Services with no prose gate are not read for their body, even when it comes from stdin.
 expect("cc_api trello -d @- is not denied", hook("Bash", cmd("trello", "/1/cards", "-X POST -d @-"), []) == 0)
 

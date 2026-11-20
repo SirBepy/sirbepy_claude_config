@@ -588,6 +588,13 @@ def detect_broker(call, via: str) -> Outbound | None:
     state-only updates say nothing to verify. `via` names the entry point in the denial."""
     if call.method not in ("POST", "PUT", "PATCH") or call.service not in ("shortcut", "linear"):
         return None
+    url = match = None
+    if call.service == "shortcut":
+        url = "api.app.shortcut.com" + shortcut_path(call)
+        match = SHORTCUT_URL_RE.search(url)
+        # `/stories/search` is a read by POST (the broker seeds it as one); its body names a story, it does not write one.
+        if not match or match.group("rest").lower() == "/search":
+            return None
     if call.body_unreadable:
         raise Unverifiable("the cc_api -d @file body file cannot be read")
     values: list = []
@@ -597,10 +604,6 @@ def detect_broker(call, via: str) -> Outbound | None:
     elif isinstance(call.body, str):
         found = prose_from_body(call.body, values)
     if call.service == "shortcut":
-        url = "api.app.shortcut.com" + shortcut_path(call)
-        match = SHORTCUT_URL_RE.search(url)
-        if not match:
-            return None
         # `/stories/bulk` creates when POSTed; a bulk PUT or DELETE is a state move with no prose of its own.
         if match.group("rest").lower() == "/bulk":
             requires = call.method == "POST"

@@ -72,8 +72,7 @@ def from_tool(tool_name: str, tool_input) -> BrokerCall | None:
     """The call an `api_write` tool use makes, or None for any other tool (`api_read` included)."""
     if tool_name != BROKER_WRITE_TOOL or not isinstance(tool_input, dict):
         return None
-    call = _make(tool_input.get("service"), tool_input.get("method") or "POST", tool_input.get("path"), tool_input.get("body"))
-    return call
+    return _make(tool_input.get("service"), tool_input.get("method") or "POST", tool_input.get("path"), tool_input.get("body"))
 
 
 def body_text(call: BrokerCall) -> str:
