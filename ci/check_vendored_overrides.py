@@ -1,8 +1,7 @@
 """Verifies (and with --apply, re-applies) the local frontmatter tweaks on vendored skills.
 
 skills/VENDORED.overrides.json lists, per vendored SKILL.md, the top-level frontmatter lines that
-differ from upstream on purpose (the Cloudflare pack's `disable-model-invocation: true`, asd-ste100's
-trimmed description). A vendor update (`npx impeccable update`, a fresh copy of a pack) silently
+differ from upstream on purpose (the Cloudflare pack's `disable-model-invocation: true`). A vendor update (`npx impeccable update`, a fresh copy of a pack) silently
 overwrites them, and nothing else notices: the always-on skill listing just grows back. Run as
 `python ci/check_vendored_overrides.py` (exit 1 names every drifted file) and, after a vendor update,
 `python ci/check_vendored_overrides.py --apply` to put the lines back.

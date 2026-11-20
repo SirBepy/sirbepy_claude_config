@@ -28,7 +28,7 @@ function sanitizeCwd(p) {
 }
 
 // Sanitized folder names of the configured repos' registered git worktrees. A sibling worktree
-// (isolated-build's `../<repo>-<name>`) sanitizes to a name that no prefix rule can tell from an
+// (`../<repo>-<name>`) sanitizes to a name that no prefix rule can tell from an
 // unrelated sibling repo like `zng-app-x`, so git is asked instead. A worktree already removed is
 // not listed and shows up as an ordinary other folder.
 function gitWorktreeFolders(repos) {

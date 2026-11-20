@@ -39,14 +39,13 @@ frontmatter carries one (`impeccable` does; the Cloudflare skills don't).
 | workers-best-practices | github.com/cloudflare/skills | unknown upstream commit (frozen copy, see SOURCE notes) | 2026-08-12 (commit 4cc2977) | **Yes** - flag only |
 | wrangler | github.com/cloudflare/skills | unknown upstream commit (frozen copy, see SOURCE notes) | 2026-08-12 (commit 4cc2977) | **Yes** - flag only |
 | impeccable | github.com/pbakaus/impeccable (npm package `impeccable`, author Paul Bakaus) | 4.5.2 (SKILL.md frontmatter `version`; updated in place by `npx impeccable update`, re-vendored in commit 1a066d6) | 2026-10-08 (commit 80dd5a5), re-vendored 2026-11-07 | **None.** The 118-word upstream `description` is kept verbatim and exempted in `ci/check_skill_frontmatter.py` (`LEGACY_OVER_BUDGET_DEBT`, reason "vendored upstream description"), because `npx impeccable update` overwrites SKILL.md in place and would undo any trim. Earlier local patches (`540c946`, `1f9eb1d`, the trimmed description) are all gone with the re-vendor and none is needed |
-| asd-ste100 | github.com/danyuchn/asd-ste100-skill | 0.4.0 (frontmatter `version`) | 2026-10-15 (commit 6813a5a) | **Only the trimmed `description`** - upstream's 67-word, 465-char description fails `ci/check_skill_frontmatter.py`'s 25w/120c budget for a model-invocable skill. The trim is recorded in `skills/VENDORED.overrides.json` and re-applied by `python ci/check_vendored_overrides.py --apply` |
 
 ## Re-applying local overrides after a vendor update
 
 `skills/VENDORED.overrides.json` lists every local frontmatter line that differs from upstream
-(the 11 Cloudflare `disable-model-invocation: true` flags and asd-ste100's trimmed description).
+(the 11 Cloudflare `disable-model-invocation: true` flags).
 `python ci/check_vendored_overrides.py` fails CI when one has drifted; after ANY vendor update
-(`npx impeccable update`, a fresh copy of the Cloudflare pack, a new asd-ste100 release) run
+(`npx impeccable update`, a fresh copy of the Cloudflare pack) run
 `python ci/check_vendored_overrides.py --apply`, then `python ci/run_all.py`. impeccable has no
 override: its description is exempted in `ci/check_skill_frontmatter.py` instead.
 
@@ -65,7 +64,6 @@ override: its description is exempted in `ci/check_skill_frontmatter.py` instead
   is not configured here, so expect it to be unusable until one is.
 - **impeccable:** `github.com/pbakaus/impeccable`, npm package `impeccable`. Update with
   `npx impeccable update`; `~/.impeccable/update-check.json` announces newer versions.
-- **asd-ste100:** `github.com/danyuchn/asd-ste100-skill`, copied by hand at 0.4.0.
 
 ## The "flag only" patch, 2026-08-18
 
