@@ -25,6 +25,8 @@ REMOVED_NAME = re.compile(
     # /asd-ste100 and /isolated-build were deleted 2026-11-20 (never needed); skills/<name>/ paths do not match.
     r"|(?<![\w/.])/asd-ste100(?![\w-])"
     r"|(?<![\w/.])/isolated-build(?![\w-])"
+    # /heal-skill was deleted 2026-11-20 (one use in three months); its taxonomy lives on in refs/skill-confusion-patterns.md.
+    r"|(?<![\w/.])/heal-skill(?![\w-])"
 )
 TOMBSTONE_PREFIX = "> Removed: "
 FRONTMATTER_EXEMPT_FILE = "skills/commit/SKILL.md"
@@ -80,7 +82,7 @@ def main() -> int:
             f"FAIL: {len(hits)} mention(s) of a removed command: pushbump/pushnbump (use /release), "
             "/close (use the save step in refs/save-step.md, then close_session), "
             "/mega-todos (use /finish-todos), "
-            "/asd-ste100 and /isolated-build (deleted, no replacement)"
+            "/asd-ste100, /isolated-build and /heal-skill (deleted, no replacement)"
         )
         return 1
     print(f"OK: {len(paths)} skill markdown files checked, no removed command names")
