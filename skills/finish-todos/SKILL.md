@@ -34,8 +34,10 @@ that mode, stop and tell Joe; there is no in-chat fallback.
 The run's state is `.for_bepy/finish-<YYYY-MM-DD>/` in the repo (gitignored scratch):
 `triage.md`, `queue.md`, `review-findings.md`. Shapes are in `skills/finish-todos/templates.md`.
 A run is resumed by re-invoking `/finish-todos` after a `/respawn`: `queue.md` is first written in
-Phase 3, after the card, so when today's `queue.md` already exists skip to Phase 4 and continue from
-its Log; never restart the opening. Without one, start over at Phase 0 (`triage.md` is rewritten). The orchestrator
+Phase 3, after the card, so when the newest `.for_bepy/finish-*/` folder (a run can cross midnight)
+has a `queue.md`, skip to Phase 4 and continue from its Log, or to Phase 6 when `review-findings.md`
+also exists; never restart the opening. Without a `queue.md`, start over at Phase 0. Re-read the
+main `.claims/` and the live subs (`list_peers`) before spawning anything. The orchestrator
 holds nothing the files do not.
 
 ## Phase 0 - Preflight
@@ -149,7 +151,8 @@ open set. Cut each lane into subs of 3-5 todos, sized to fit about half a sub's 
 **`--plan-only` stops here.** Under it Phase 0 is skipped (nothing is committed, tested or written
 to `queue.md`) and the scout just reads the current tree. Print the totals (all open, AUTO, blocked on Joe), the lane groups with
 ids, titles and file sets, and the blocked-on-Joe list with each exact question. Spawn nothing else
-(no cleanup writer, no card, no sub), and write nothing but `triage.md`.
+(no cleanup writer, no card, no sub), and write nothing but `plan-only.md` in the run folder (never `triage.md` or `queue.md`, which a live run's subs read). The scout reads the working tree, so it also sees
+uncommitted todos.
 
 ## Phase 3 - The one card
 
@@ -175,7 +178,8 @@ Write back per todo: answered or autopiloted becomes a dated bullet under `## No
 checkbox goes (a todo whose answer unblocks it is picked up by Phase 5's second pass, since it is
 in no scouted group); skipped renames the
 heading to `## Deferred questions` with the `loop-skip` comment; a todo resolved this round keeps
-neither heading. Approved dev-origin archives or merges are done by the orchestrator per
+neither heading. Answering a todo's deferred question also deletes its `<!-- loop-skip: dev deferred
+<date> -->` comment, so it no longer matches the skip list. Approved dev-origin archives or merges are done by the orchestrator per
 `skills/cleanup-todos/SKILL.md` (a Notes line, the move to `done/`). The skip list is every todo matching `loop-skip`, plus Joe's named exclusions: it
 never reaches a lane. Commit the write-back (Phase 0 step 1: worktree subs branch from HEAD), then
 write `queue.md` (copying `START_SHA` and `EXPECTED_BRANCH` from `triage.md`) with every ticked lane's chain and each follower's FULL brief, up front. Conductor
