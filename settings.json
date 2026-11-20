@@ -256,7 +256,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "^(mcp__shortcut__stories-create|Bash|PowerShell)$",
+        "matcher": "^(mcp__shortcut__stories-create|mcp__cc_conductor__api_write|Bash|PowerShell)$",
         "hooks": [
           {
             "type": "command",
@@ -265,7 +265,7 @@
         ]
       },
       {
-        "matcher": "^(Bash|PowerShell|mcp__.*[Ll]inear.*)$",
+        "matcher": "^(Bash|PowerShell|mcp__.*[Ll]inear.*|mcp__cc_conductor__api_write)$",
         "hooks": [
           {
             "type": "command",
@@ -287,7 +287,7 @@
         ]
       },
       {
-        "matcher": "^(Bash|PowerShell|mcp__shortcut__.*|mcp__.*[Ll]inear.*|mcp__.*[Gg]it[Hh]ub.*)$",
+        "matcher": "^(Bash|PowerShell|mcp__shortcut__.*|mcp__.*[Ll]inear.*|mcp__.*[Gg]it[Hh]ub.*|mcp__cc_conductor__api_write)$",
         "hooks": [
           {
             "type": "command",
@@ -535,7 +535,7 @@
         ]
       },
       {
-        "matcher": "Bash|PowerShell",
+        "matcher": "Bash|PowerShell|mcp__cc_conductor__api_write",
         "hooks": [
           {
             "type": "command",
