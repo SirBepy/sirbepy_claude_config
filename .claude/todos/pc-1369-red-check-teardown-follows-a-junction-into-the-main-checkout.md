@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per close/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=EASY, worth=9, reconfirm-count=1, content-hash=ff8b268f -->
 <!-- duplicate-checked: pc-1352 is the same tool but a different failure (a setup error read as RED); this one deletes files outside the temp worktree -->
 # red-check's teardown follows a junction into the main checkout and deletes files there
 

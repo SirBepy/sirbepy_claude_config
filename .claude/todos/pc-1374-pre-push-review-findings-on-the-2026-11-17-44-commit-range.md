@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per refs/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=6, reconfirm-count=1, content-hash=f6288c75 -->
 <!-- duplicate-checked: the hits share only the words push/review/commit; none covers these defects -->
 # Pre-push review findings on the 2026-11-17 44-commit range
 

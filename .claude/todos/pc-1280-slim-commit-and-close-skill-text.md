@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per close/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=5, reconfirm-count=1, content-hash=4b440be4 -->
 <!-- duplicate-checked: audit bundle 3; pc-1245/pc-1247 are own-range tooling, pc-1266 is close --light steps -->
 # Slim /commit and /close: move rare modes to sidecars and strip incident history from the hot path
 

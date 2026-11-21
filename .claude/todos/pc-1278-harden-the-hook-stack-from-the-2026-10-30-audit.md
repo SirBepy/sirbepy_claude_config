@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per close/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=6, reconfirm-count=1, content-hash=30ee6322 -->
 <!-- duplicate-checked: audit bundle 1; pc-1160 and pc-1257 are different hook defects -->
 # Harden the hook stack: recoverable import failures, dev-server-guard false denies, commit-guard heredoc bypass, per-call cost
 

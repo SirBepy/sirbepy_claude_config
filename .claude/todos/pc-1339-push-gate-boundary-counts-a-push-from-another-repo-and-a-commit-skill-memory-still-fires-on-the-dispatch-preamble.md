@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claims/ per close/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=5, reconfirm-count=1, content-hash=4a35ad53 -->
 <!-- duplicate-checked: pc-1338 is testing-floor-guard, a different surface -->
 # Push-gate boundary counts a push from another repo; a commit-skill memory still fires on the dispatch preamble's /commit
 

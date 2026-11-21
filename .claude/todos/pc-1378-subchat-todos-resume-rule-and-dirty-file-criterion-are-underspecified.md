@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per refs/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=5, reconfirm-count=1, content-hash=9b79190e -->
 <!-- duplicate-checked: grepped todos for subchat-todos; only pc-1344 (the build todo) covers the skill, neither of these gaps -->
 # /finish-todos resume rule and dirty-file criterion are underspecified
 

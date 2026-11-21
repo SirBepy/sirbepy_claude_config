@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per close/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=6, reconfirm-count=1, content-hash=76c2a889 -->
 <!-- duplicate-checked -->
 # Every HTML preview Claude writes defaults to dark mode
 

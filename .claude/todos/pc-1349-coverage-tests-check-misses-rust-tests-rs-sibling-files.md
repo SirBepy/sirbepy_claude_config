@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per close/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=EASY, worth=7, reconfirm-count=1, content-hash=ff75fbe5 -->
 <!-- duplicate-checked -->
 # coverage-tests check does not recognise Rust `*_tests.rs` sibling files
 

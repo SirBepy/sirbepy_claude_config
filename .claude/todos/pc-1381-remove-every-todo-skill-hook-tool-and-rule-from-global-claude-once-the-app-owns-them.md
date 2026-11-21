@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claims/ per refs/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=6, reconfirm-count=1, content-hash=3f0854e9 -->
 <!-- duplicate-checked: grepped todos for conductor owns todos, remove todo skills; none cover deleting the global todo workflow -->
 # Remove every todo skill, hook, tool and rule from global ~/.claude once the Conductor app owns them
 

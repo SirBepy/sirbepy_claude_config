@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per close/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=7, reconfirm-count=1, content-hash=13fb2f52 -->
 <!-- duplicate-checked -->
 # red-check reports RED when the pre-fix worktree cannot even build
 

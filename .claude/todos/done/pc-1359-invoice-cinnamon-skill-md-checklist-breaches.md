@@ -24,3 +24,7 @@ Read `skills/bepy-skill-creator/SKILL.md`'s checklist, then for 1 and 2 most lik
 ## Acceptance
 
 `python ci/check_skill_frontmatter.py` passes and each item is resolved or exempted in writing.
+
+## Notes
+
+- Archived by /cleanup-todos 2026-11-21 (unattended, worth 3): invoice-cinnamon is a local-only untracked skill (commit bba8f69), other personal skills also name Joe, so the checklist breaches are largely moot; the one substantive item (split step 6) is not worth a backlog slot.

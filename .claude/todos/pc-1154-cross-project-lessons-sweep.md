@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per close/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=5, reconfirm-count=1, content-hash=e6e8918e -->
 # Cross-project lessons: promote feedback memories learned in one repo to all of them
 
 **Type:** task

@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per close/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=EASY, worth=7, reconfirm-count=1, content-hash=287f17fc -->
 <!-- duplicate-checked: pc-1276 (done, cb4a880) built the IDLE-ON-CARD detection; this is a bug in it found 2026-11-09. pc-1210 and pc-0491 share vocabulary only. -->
 # other_folders.cjs flags IDLE-ON-CARD while sibling chats in the same folder are working
 

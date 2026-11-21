@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per close/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=5, reconfirm-count=1, content-hash=67710a94 -->
 <!-- duplicate-checked: grepped the backlog and done/ for retire/abandon/stale/prune/inactive project and repo; no hit -->
 # Prune finished and dormant projects from the PC and from Claude Conductor
 

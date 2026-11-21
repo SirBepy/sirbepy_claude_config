@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per close/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=7, reconfirm-count=1, content-hash=9413cffc -->
 <!-- duplicate-checked: no existing todo mentions invoice-cinnamon or eposlovanje (grep 2026-11-10). -->
 # invoice-cinnamon: run it on its own on the first Saturday of each month
 

@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per refs/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=6, reconfirm-count=1, content-hash=33f9dbb3 -->
 # Run Playwright e2e browsers on the Mac via mac-pw when the Mac is awake
 
 **Type:** skill-improvement

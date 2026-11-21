@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per refs/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=EASY, worth=8, reconfirm-count=1, content-hash=e3b0c442 -->
 <!-- duplicate-checked: grepped todos for red-check; pc-1337..1342 mention it only in passing, none covers untracked dirs -->
 # red-check.ps1 overlay copies an untracked directory as an empty folder
 

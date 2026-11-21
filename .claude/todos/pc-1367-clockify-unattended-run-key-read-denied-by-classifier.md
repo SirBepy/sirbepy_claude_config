@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per close/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=6, reconfirm-count=1, content-hash=7d5e74de -->
 <!-- duplicate-checked: grep of backlog and done/ clockify todos for "classifier" found only done/pc-1189 (render_week denied as Real-World Transactions), a different call. -->
 # Clockify reconciliator: unattended run cannot read its API key, the auto-mode classifier denies it
 

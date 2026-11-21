@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per close/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=5, reconfirm-count=1, content-hash=166edf1e -->
 # Design a Hubstaff-verify-then-notify-Hrvoje workflow
 
 **Type:** task

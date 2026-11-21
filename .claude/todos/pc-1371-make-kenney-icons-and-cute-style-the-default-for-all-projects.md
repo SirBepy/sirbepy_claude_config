@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per refs/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=5, reconfirm-count=1, content-hash=e3b0c442 -->
 <!-- duplicate-checked: hits only mention Phosphor in passing (pc-1048 stylesheet bug, pc-0969 mockup branch); none changes the default icon set -->
 # Make Kenney's CC0 icons and "cute" style the default for Joe's apps, games and UI
 

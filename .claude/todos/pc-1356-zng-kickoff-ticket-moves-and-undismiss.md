@@ -1,3 +1,4 @@
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=6, reconfirm-count=1, content-hash=8e8f2415 -->
 # zng-kickoff: let chats move tickets themselves, add an un-dismiss command
 
 <!-- duplicate-checked: hits cover unsent drafts, a story subcommand, and peer relays; none covers ticket state moves or undismiss -->

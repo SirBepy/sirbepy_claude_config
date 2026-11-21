@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per refs/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=5, reconfirm-count=1, content-hash=e3b0c442 -->
 <!-- duplicate-checked: pc-1265 (done) built find-assets itself; nothing covers a local-library lookup -->
 # find-assets skill: check Joe's local Asset Vault before searching the web
 

@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claims/ per refs/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=7, reconfirm-count=1, content-hash=f7508523 -->
 <!-- duplicate-checked: grepped todos for 3000000 and run_all timeout; no existing todo covers the gate's CI launch budget -->
 # Push gate: a full `python ci/run_all.py` outlasts the 50-minute background timeout when peers share the machine
 

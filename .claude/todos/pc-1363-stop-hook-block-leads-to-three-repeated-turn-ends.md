@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per close/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=5, reconfirm-count=1, content-hash=54c75d07 -->
 <!-- duplicate-checked: hits are other hooks (auto-commit, chained shell, em dash, disconnected MCP tools, devnull false positives); none is a block answered by repeated turn ends -->
 # A blocking Stop hook makes the model end the turn three times, repeating its status call and message
 

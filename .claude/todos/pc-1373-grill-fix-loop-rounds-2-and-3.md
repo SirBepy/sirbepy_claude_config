@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per refs/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=5, reconfirm-count=1, content-hash=7b5ebc0f -->
 # /grill fix loop: run rounds 2 and 3 (judge scored round 1 at 6/10)
 
 **Type:** skill-improvement

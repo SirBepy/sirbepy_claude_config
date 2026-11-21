@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per close/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=EASY, worth=7, reconfirm-count=1, content-hash=ae4b25ee -->
 <!-- duplicate-checked: no other todo touches refs/conductor-mcp-constraint.md -->
 # conductor-mcp-constraint ref is stale after project MCP servers
 

@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per close/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=6, reconfirm-count=1, content-hash=3443f1f2 -->
 <!-- duplicate-checked -->
 # Copy-paste text goes in fenced code, not blockquotes
 

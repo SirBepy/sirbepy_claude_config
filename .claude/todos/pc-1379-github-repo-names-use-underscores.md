@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per refs/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=4, reconfirm-count=1, content-hash=f3c5b224 -->
 <!-- duplicate-checked: pc-0247 repairs README/og-image/PWA on shipped web projects, unrelated to naming -->
 # GitHub repo and project folder names use underscores
 

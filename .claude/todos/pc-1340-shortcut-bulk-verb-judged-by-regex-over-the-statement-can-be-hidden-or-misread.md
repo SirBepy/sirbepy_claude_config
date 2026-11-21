@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claims/ per close/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=5, reconfirm-count=1, content-hash=507e5cb5 -->
 <!-- duplicate-checked: pc-1339 is the push-gate boundary and the commit-memory residual, a different surface -->
 # Shortcut guards: the verb of a /stories/bulk URL is read by regex over its statement and can still be hidden or misread
 

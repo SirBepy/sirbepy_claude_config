@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per close/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=5, reconfirm-count=1, content-hash=fe2c3359 -->
 <!-- duplicate-checked: grep of backlog and done/ for by-hand.md, sidecar duplication and the plumbing commit path found nothing live; pc-1280 (the slimming itself) is the origin. -->
 # /commit and /close sidecars repeat SKILL.md text, and the plumbing commit path skipping hooks is undocumented
 

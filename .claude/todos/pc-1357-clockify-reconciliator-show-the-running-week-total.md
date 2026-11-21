@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per close/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=EASY, worth=6, reconfirm-count=1, content-hash=3ea28e0a -->
 <!-- duplicate-checked: hits pc-0008/0034/0073/0082/0085 are all done/ and cover zero-entry days, audit mode, HubStaff scope, memory check, Playwright orphans, not plan totals -->
 # clockify-reconciliator: show the running week total on every proposal
 

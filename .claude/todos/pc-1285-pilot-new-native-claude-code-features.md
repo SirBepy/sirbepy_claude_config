@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per close/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=5, reconfirm-count=1, content-hash=ceb4784e -->
 <!-- duplicate-checked: audit bundle 9 -->
 # Pilot new native Claude Code features against the custom setup
 

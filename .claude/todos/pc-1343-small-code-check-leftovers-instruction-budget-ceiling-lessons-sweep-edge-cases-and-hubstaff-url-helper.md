@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per close/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=4, reconfirm-count=1, content-hash=e63f788e -->
 <!-- duplicate-checked: grep of backlog and done/ for CEILING_TOKENS, lessons_sweep, dailyUrl found only done/pc-1281 (the CLAUDE.md trim that shrank the file) and nothing for the others. -->
 # Small /code-check leftovers: budget ceiling, lessons sweep edge cases, HubStaff URL helper
 

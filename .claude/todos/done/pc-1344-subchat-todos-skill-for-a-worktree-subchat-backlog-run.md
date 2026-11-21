@@ -39,3 +39,4 @@ Memory: `reference_conductor_subchats_orchestration_mechanics`.
 
 - Filed by /close on 2026-11-08 from the subchat run's retrospective.
 - 2026-11-19: Joe chose a new `/finish-todos` that replaces `/loop-todos` outright (deleted; all references repointed). Built `skills/finish-todos/SKILL.md` and `templates.md`; `check_skill_frontmatter.py` passes (100 skills). Acceptance 1 (a `--plan-only` dry run on a 3-5 todo backlog) is NOT yet run: the skill is slash-only, so the first real invocation is the check. Joe also floated a Backlog-panel button in the Conductor app that starts the run; that is a Conductor-repo todo, not filed here.
+- Archived by /cleanup-todos 2026-11-21 (unattended /finish-todos Phase 1): goal delivered. skills/finish-todos/SKILL.md and templates.md exist with the preflight, lane split, queue.md, --plan-only and review-unpushed steps; this run is its first real use, and pc-1381 moves the todo workflow into the Conductor app.

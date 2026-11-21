@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per close/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=EASY, worth=6, reconfirm-count=1, content-hash=dd92cffe -->
 <!-- duplicate-checked: pc-0012 (never set Complete), pc-0203 (bundled ids, all-SHAs-tagged), pc-0888 (Release rule at create time), pc-1052 (no-commit tickets, 1.1.0 tags), pc-1103 (4b preamble) are all done and none touches the owner-based scope rule. -->
 # release-backfill scope rule excludes FE tickets another dev owns
 

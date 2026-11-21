@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per close/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=6, reconfirm-count=1, content-hash=ce6072fe -->
 <!-- duplicate-checked: grep of backlog and done/ for VALUE_FLAGS, _hooklib split, test scaffolding found only pc-1111 (commit-window-guard tokenize, done) and pc-1297/1300 (quote splitting, done); none covers the flag tables or the test helpers. -->
 # Hook guards copy the git global-flag table and test scaffolding instead of sharing them
 

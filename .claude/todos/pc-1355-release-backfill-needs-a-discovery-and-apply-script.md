@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per close/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=5, reconfirm-count=1, content-hash=adcfa7cc -->
 <!-- duplicate-checked: pc-0203 added bundled-id discovery and the all-SHAs-tagged rule as prose; no done todo adds scan/apply scripts. Other hits share only release/backfill vocabulary. -->
 # release-backfill needs a scripted discovery and apply pass
 

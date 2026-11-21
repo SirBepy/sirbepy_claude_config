@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per close/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=EASY, worth=6, reconfirm-count=1, content-hash=678e3661 -->
 <!-- duplicate-checked: new API in the Conductor preview panel, no existing todo covers the skill text -->
 # /preview skill mentions the page state API
 

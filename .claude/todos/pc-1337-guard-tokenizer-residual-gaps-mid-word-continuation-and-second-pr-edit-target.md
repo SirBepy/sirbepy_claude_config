@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claims/ per close/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=6, reconfirm-count=1, content-hash=ca1921f9 -->
 <!-- duplicate-checked: pc-1170 is the remove-item guard, a different surface -->
 # Guard tokenizer residual gaps: mid-word continuation and second `gh pr edit` target
 

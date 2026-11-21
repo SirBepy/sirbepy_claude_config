@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per refs/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=7, reconfirm-count=1, content-hash=681cc807 -->
 <!-- duplicate-checked: done/pc-0821, pc-0825, pc-0487 and pc-0875 fixed other gaps of the same hook (later edits, peer files, old dirt, repo scoping); none covers "was the frame shown to Joe" -->
 # The screenshot reminder hook passes when a test harness wrote PNGs that Joe never saw
 

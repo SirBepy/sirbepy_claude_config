@@ -20,3 +20,7 @@ Cut along the existing section comments (`# ---- pure helpers`, `# ---- IO`, `# 
 ## Acceptance
 
 `python -I test_invoice.py` passes (19 tests); `python -I invoice.py history` still lists the sent invoices.
+
+## Notes
+
+- Archived by /cleanup-todos 2026-11-21 (unattended, worth 4): invoice.py is a local-only gitignored skill (commit bba8f69) with no commit path in this repo, its 19 tests pass, and the pure/IO split is marginal structural churn for a one-person tool.

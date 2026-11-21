@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claims/ per close/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=5, reconfirm-count=1, content-hash=58a38f37 -->
 <!-- duplicate-checked: pc-1337 is the commit-guard tokenizer family, a different surface -->
 # Testing-floor guard: environment-failure markers match echoed output, close_session counts on the tool_use alone
 

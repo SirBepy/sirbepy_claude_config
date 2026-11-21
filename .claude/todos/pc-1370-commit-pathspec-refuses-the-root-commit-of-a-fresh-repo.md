@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per close/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=EASY, worth=7, reconfirm-count=1, content-hash=e3b0c442 -->
 <!-- duplicate-checked: hits cover mv sources, lint-staged, coverage and foreign hunks; none covers an unborn HEAD -->
 # commit-pathspec refuses the root commit of a freshly initialised repo
 

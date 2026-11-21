@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per close/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=HARD, worth=5, reconfirm-count=1, content-hash=3833b708 -->
 <!-- duplicate-checked -->
 # /commit: an orchestrator committing its builders' work pastes hunk-ranges output wholesale as --own-range
 

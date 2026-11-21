@@ -1,4 +1,5 @@
 <!-- Claim before executing: .claude/todos/.claims/ per refs/ai-todos-format.md -->
+<!-- cleanup: last-checked 2026-11-21, complexity=EASY, worth=8, reconfirm-count=1, content-hash=8b193023 -->
 <!-- duplicate-checked: grepped the backlog for pathspec and rename; only pc-1342 (sidecar repeats, plumbing path) which is a different fix -->
 # commit-pathspec.sh drops a brand-new file that sits at the old path of a staged `git mv`
 
