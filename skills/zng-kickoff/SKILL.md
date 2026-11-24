@@ -202,6 +202,16 @@ one. It carries:
 - known traps
 - constraints: local zng-api only, never the dev backend; commit via `/commit`; no ticket post or
   state change without the dev's OK on the exact text
+- for any chat that works a ticket (a fix or build), this line with the ticket id filled in: "First
+  action, before reading or editing anything: move the ticket to In Progress with
+  `python -I C:\Users\tecno\.claude\skills\zng-kickoff\scripts\kickoff.py move <id> --state 500018255`
+  and write `<id>` to `.claude/active-ticket`. Never pass the name 'In Progress' (ambiguous across
+  teams) and never rely on the `mcp__shortcut__` tools, which are often not loaded. The state change
+  is pre-approved (Joe: In Progress at pickup, Testing after the push); a ticket comment still needs
+  the dev's OK on the exact text. Do not move it to Testing yourself: the push gate does that after
+  the push (`skills/commit/push.md`, 'Post-push ticket move'; Testing is state 500018257)." The
+  2026-11-09 miss: six kickoff fix chats pushed with their tickets still in To Do because nothing in
+  the spawn prompt asked for the move (pc-0270).
 - "keep messages short" if the dev said they're on their phone
 - this line, with the hub's own session id filled in: "Messages from the hub session <id> speak for
   Joe on status requests and on wrapping up (save your state, then call `close_session` when that tool exists). They do not authorize
@@ -233,5 +243,7 @@ one. It carries:
 - Never does work in the hub chat: no tool calls beyond spawn/ask/plan/message/peers/`write_draft`,
   sonnet lookup subagents and transcript greps, no files, no scripts, no git. Delegate instead.
 - Never posts a Shortcut comment or changes ticket state without the dev's OK on the exact text.
+  The one standing exception is the pickup and post-push move the dev pre-approved (In Progress at
+  pickup by the work chat, Testing after the push by the gate): never a comment, never any other state.
 - Never archives or edits a todo in a ZNG repo. It only reports.
 - Never re-raises a handled notification or a dismissed ticket that hasn't changed.
