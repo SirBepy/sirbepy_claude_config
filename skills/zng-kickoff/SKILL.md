@@ -208,9 +208,10 @@ one. It carries:
   and write `<id>` to `.claude/active-ticket`. Never pass the name 'In Progress' (ambiguous across
   teams) and never rely on the `mcp__shortcut__` tools, which are often not loaded. The state change
   is pre-approved (Joe: In Progress at pickup, Testing after the push); a ticket comment still needs
-  the dev's OK on the exact text. Do not move it to Testing yourself: the push gate does that after
-  the push, from the ticket id in your commit subjects, so every commit subject carries `<id>`
-  (`skills/commit/push.md`, 'Post-push ticket move'; Testing is state 500018257)." The 2026-11-09
+  the dev's OK on the exact text. Do not move it to Testing yourself: the post-push step of the push
+  (`skills/commit/push.md`, 'Post-push ticket move'; Testing is state 500018257) does that from the
+  ticket id in your commit subjects, so every commit subject carries `<id>`. That step moves only
+  tickets Joe owns: for another owner's ticket, tell the dev it is pushed and still In Progress." The 2026-11-09
   miss: six kickoff fix chats pushed with their tickets still in To Do because nothing in the spawn
   prompt asked for the move (zng-app todo pc-0270).
 - "keep messages short" if the dev said they're on their phone
@@ -245,6 +246,6 @@ one. It carries:
   sonnet lookup subagents and transcript greps, no files, no scripts, no git. Delegate instead.
 - Never posts a Shortcut comment or changes ticket state without the dev's OK on the exact text.
   The one standing exception is the pickup and post-push move the dev pre-approved (In Progress at
-  pickup by the work chat, Testing after the push by the gate): never a comment, never any other state.
+  pickup by the work chat, Testing by the push's post-push step): never a comment, never any other state.
 - Never archives or edits a todo in a ZNG repo. It only reports.
 - Never re-raises a handled notification or a dismissed ticket that hasn't changed.
