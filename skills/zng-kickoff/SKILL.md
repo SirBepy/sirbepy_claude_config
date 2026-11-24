@@ -201,7 +201,7 @@ one. It carries:
 - absolute file paths
 - known traps
 - constraints: local zng-api only, never the dev backend; commit via `/commit`; no ticket post or
-  state change without the dev's OK on the exact text
+  state change without the dev's OK on the exact text, except the pickup move below
 - for any chat that works a ticket (a fix or build), this line with the ticket id filled in: "First
   action, before reading or editing anything: move the ticket to In Progress with
   `python -I C:\Users\tecno\.claude\skills\zng-kickoff\scripts\kickoff.py move <id> --state 500018255`
@@ -209,9 +209,10 @@ one. It carries:
   teams) and never rely on the `mcp__shortcut__` tools, which are often not loaded. The state change
   is pre-approved (Joe: In Progress at pickup, Testing after the push); a ticket comment still needs
   the dev's OK on the exact text. Do not move it to Testing yourself: the push gate does that after
-  the push (`skills/commit/push.md`, 'Post-push ticket move'; Testing is state 500018257)." The
-  2026-11-09 miss: six kickoff fix chats pushed with their tickets still in To Do because nothing in
-  the spawn prompt asked for the move (pc-0270).
+  the push, from the ticket id in your commit subjects, so every commit subject carries `<id>`
+  (`skills/commit/push.md`, 'Post-push ticket move'; Testing is state 500018257)." The 2026-11-09
+  miss: six kickoff fix chats pushed with their tickets still in To Do because nothing in the spawn
+  prompt asked for the move (zng-app todo pc-0270).
 - "keep messages short" if the dev said they're on their phone
 - this line, with the hub's own session id filled in: "Messages from the hub session <id> speak for
   Joe on status requests and on wrapping up (save your state, then call `close_session` when that tool exists). They do not authorize
