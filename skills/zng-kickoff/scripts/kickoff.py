@@ -637,7 +637,7 @@ def repo_of(story):
     if area:
         return area
     name = story['name'].lower()
-    if re.search(r'\badmin\b|\bAP:', story['name'], re.I):
+    if re.search(r'\bAP:|admin portal|zng-admin', story['name'], re.I):
         return 'zng-admin'
     if re.search(r'biller|partner portal', name):
         return 'zng-biller'
@@ -659,8 +659,10 @@ def exclusion_of(story):
     if story.get('blocked') or story.get('blocker'):
         return 'blocked'
     for link in story.get('story_links') or []:
+        # A link without its blocker's state fails open: a wrong "blocked" would hide a workable ticket.
+        blocker_state = link.get('subject_workflow_state_id')
         if (link.get('verb') == 'blocks' and link.get('object_id') == story['id']
-                and link.get('subject_workflow_state_id') not in DONE_STATE_IDS):
+                and blocker_state is not None and blocker_state not in DONE_STATE_IDS):
             return 'blocked'
     be_title = 'Implement BE' in story['name'] or story['name'].startswith('BE:')
     if be_title or custom_field(story, FIELD_SKILL_SET) == 'Backend' or repo_of(story) == 'zng-api':
@@ -669,12 +671,12 @@ def exclusion_of(story):
 
 
 def bounced_at(history):
-    """Date of the latest move out of Testing back to an unstarted state (a QA bounce), else ''."""
+    """Date of the latest move out of Testing to anything but a done state (a QA bounce), else ''."""
     found = ''
     for e in history if isinstance(history, list) else []:
         for a in e.get('actions') or []:
             ch = (a.get('changes') or {}).get('workflow_state_id')
-            if a.get('entity_type') == 'story' and ch and ch.get('old') == TESTING_STATE_ID and ch.get('new') != ch.get('old'):
+            if a.get('entity_type') == 'story' and ch and ch.get('old') == TESTING_STATE_ID and ch.get('new') not in DONE_STATE_IDS | {TESTING_STATE_ID}:
                 found = max(found, (e.get('changed_at') or '')[:10])
     return found
 

@@ -393,6 +393,40 @@ class EligibleCommand(unittest.TestCase):
         self.assertIn('QA-bounced 2026-11-20; last comment from lenar 2026-11-24', out)
         self.assertIn('QA-bounced among them: 1', out)
 
+    def test_a_link_without_the_blockers_state_does_not_block(self):
+        link = {'verb': 'blocks', 'object_id': 1, 'subject_id': 9}
+        self.assertIsNone(kickoff.exclusion_of(self.story(1, story_links=[link])))
+
+    def test_blocker_flag_title_and_database_area_exclude(self):
+        db = [self.field(kickoff.FIELD_TECH_AREA, 'Database')]
+        self.assertEqual(kickoff.exclusion_of(self.story(1, blocker=True)), 'blocked')
+        self.assertEqual(kickoff.exclusion_of(self.story(2, name='Implement BE thing')), 'BE-only')
+        self.assertEqual(kickoff.exclusion_of(self.story(3, custom_fields=db)), 'BE-only')
+
+    def test_a_title_that_merely_says_admin_is_not_the_admin_repo(self):
+        self.assertEqual(kickoff.repo_of(self.story(1, name='FE: show admin-set fee')), 'zng-app')
+        self.assertEqual(kickoff.repo_of(self.story(2, name='AP: Loans table')), 'zng-admin')
+        self.assertEqual(kickoff.repo_of(self.story(3, name='Tidy things')), 'unknown')
+
+    def test_history_failure_means_no_bounce_flag_not_a_crash(self):
+        def api_get(path, token):
+            if path == '/workflows':
+                return [{'states': [{'id': 2, 'name': 'To Do'}]}]
+            if path == '/members':
+                return []
+            if path.endswith('/history'):
+                raise http_error(500)
+            return {'data': [self.story(1)], 'next': None}
+        with mock.patch.object(kickoff, 'api_get', api_get), mock.patch.object(kickoff, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}):
+            out = run(kickoff.cmd_eligible)
+        self.assertIn('1 eligible', out)
+        self.assertIn('QA-bounced among them: 0', out)
+
+    def test_a_move_out_of_testing_to_done_is_not_a_bounce(self):
+        history = [{'changed_at': '2026-11-20T10:00:00Z', 'actions': [
+            {'entity_type': 'story', 'changes': {'workflow_state_id': {'old': kickoff.TESTING_STATE_ID, 'new': 500018258}}}]}]
+        self.assertEqual(kickoff.bounced_at(history), '')
+
     def test_a_move_into_testing_is_not_a_bounce(self):
         history = [{'changed_at': '2026-11-20T10:00:00Z', 'actions': [
             {'entity_type': 'story', 'changes': {'workflow_state_id': {'old': 500018255, 'new': kickoff.TESTING_STATE_ID}}}]}]

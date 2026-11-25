@@ -45,8 +45,11 @@ Commands: `leftovers`, `feed`, `todos`, `eligible`, `tickets`, `story <id>...` a
 reads the token, never Claude): `comment <id> --body-file <abs path> [--parent <comment-id>]`,
 `describe <id> --body-file <abs path>`, `move <id>... --state <id or exact name>`, and `create`
 (flags in the script header). `comment`, `describe` and `create` need 3/3 verified text first
-(`refs/outbound-verify.md`); a post the dev asks for goes out that same turn, and the script refuses
-when anyone but the dev touched the ticket after the approval, so re-read it first.
+(`refs/outbound-verify.md`); a post the dev asks for goes out that same turn, a verifier FAIL is
+fixed and re-verified at once, and one that still cannot post gets a blocker message to the dev,
+never a silent park. The script refuses when anyone but the dev touched the ticket after the
+approval, so re-read it first. It sets its own UTF-8 stdout; `create` takes `--title`, `--body-file`,
+`--owner`, `--state`, `--epic`, `--type`, `--label`, `--relates` (title and body need one verified draft).
 
 **Answered outside Shortcut.** Claude cannot see Slack. `feed` hides a ticket when a copied draft
 (Drafts panel state `copied`) names its id in the message text and is newer than the last activity
@@ -77,18 +80,20 @@ story for Stevan, filed only after Joe says so.
      dropping legacy-flow-only (`lib/ui/loan_application/`), BE-waiting and already-implemented ones
      with `ticket-dismiss`.
    - **Repo reader:** `kickoff.py leftovers` (unpushed commits, dirty files, claims per repo, then the
-     unsent drafts from every chat; a `no drafts store` line means unreadable, never report zero),
-     `list_peers` with `scope: "all"` (chats still running or ended with work unpushed), and
+     unsent drafts from every chat; a `no drafts store` line means unreadable, never report zero) and
      `kickoff.py todos` (open, claimed and stale todos per repo; read each TRIAGE file and record
      `todo-verdict`: urgent if dev-origin and recent, a stated precondition is now met per git, top of
      PLAN.md, or it blocks a push; else not-urgent; a done todo is reported "archive it", never
-     archived from here). Unpushed commits are the top item: name each by subject.
+     archived from here). Unpushed commits are the top item: name each by subject. The hub itself
+     calls `list_peers` with `scope: "all"` (chats still running or ended with work unpushed).
    - **Outside reader:** Figma comments newer than 3 days from anyone but the dev, unresolved, on the
      Figma files linked from eligible tickets and their epics (`api_read` service `figma`,
      `/v1/files/<key>/comments`; never a token file); Clockify carry-over (`api_read` service
      `clockify`: a running timer or yesterday's unlogged gap; ids in the vault `Clockify.md`); anything
-     the dev pasted from Slack into this chat; Amplitude only for a ticket whose fix or event needs it
-     (count events first, `reference_amplitude_mcp_query_zng_prod_ids`).
+     the dev pasted from Slack into this chat (the hub passes it in the prompt); Amplitude only for a ticket whose fix or event needs it
+     (count events first, `reference_amplitude_mcp_query_zng_prod_ids`). A reader that lacks a tool
+     (`api_read` is deferred, load it with `ToolSearch`) returns `UNREAD: <source>`; the hub names
+     every unread source in the strike card text, never skips it silently.
 3. **Count what is pickable.** `kickoff.py eligible` prints the dev's stories in Backlog / To Do that
    are not blocked and not BE-only, with repo, Shortcut priority, bucket and QA-bounce flag, then
    counts by repo and by bucket. Report the total and both splits. Buckets (Airion's notes,
@@ -108,7 +113,8 @@ story for Stevan, filed only after Joe says so.
 5. **Strike card.** ONE `ask_user_question` call. Question 1 is a `multiSelect` whose options are
    the ranked items; the dev picks what we should NOT work on, and unpicked items are done (say so in
    the question text). Badges only where they apply. If `UNANSWERED` tickets exist, question 2 is
-   a `multiSelect` "answered outside Shortcut already?" with those tickets; run `answered` for each pick.
+   a `multiSelect` "answered outside Shortcut already?" with those tickets; a one-off sonnet
+   subagent runs `answered` for each pick (the hub runs no scripts).
    No other question, no free-form text.
 6. **Hand over the plan.** Drop the struck items, then record the rest with `write_plan`, one row
    per sub, and keep the same list as the spawn input. Each row carries: ticket id (or `none`),
