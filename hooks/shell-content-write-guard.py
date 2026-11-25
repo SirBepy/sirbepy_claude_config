@@ -17,6 +17,14 @@ hit; iex/Invoke-Expression is special-cased since it evaluates its masked-
 out string argument as real code. The /commit skill's own marker write is
 allowlisted explicitly. Fails open on error.
 
+Scratch targets (a temp dir, `.for_bepy/`, cargo scratch/target dirs) are exempt
+for redirects, tee and the write cmdlets: they capture a command's output for
+the session to read back, never deliverable content (see is_scratch_target for
+the exact rules and why laundering through `cp`/`mv` stays blocked). Under the
+Bash tool the PowerShell quoting pass is skipped unless the command launches
+powershell/pwsh. Both changes came from a week of transcripts (2026-11-18..25):
+~600 scratch-log denials and ~50 `>` inside `python -c "..."` strings.
+
 `git show <ref>:<path> > <scratch>` writes git's own blob bytes, not
 shell-authored content, so the BOM rationale above never reaches it
 (todo 792). Corpus check against 62,270 unique commands harvested from
@@ -89,7 +97,72 @@ def strip_heredocs(command: str) -> str:
     return QUOTED_HEREDOC_BODY_RE.sub("HEREDOC_BODY", command)
 
 
-NULL_TARGETS = {"$null", "/dev/null", "nul", "null", ""}
+NULL_TARGETS = {"$null", "/dev/null", "nul", "null", "", "/dev/stdout", "/dev/stderr", "/dev/tty"}
+
+# Scratch targets: a redirect or write cmdlet whose target is a temp dir or the
+# project's `.for_bepy/` scratch folder is capturing a command's output for the
+# session to read back, never deliverable content, so the BOM incidents above
+# (a secret, a settings file, a mockup that shipped) cannot reach it. A week of
+# transcripts (2026-11-18..25) held ~600 of these denials, each one a wasted call
+# followed by the same command retried through the Write tool. Anchored at the
+# start of the target so `repo/tmp/x` and `x/.for_bepy` lookalikes stay denied;
+# `..` segments and substitutions are rejected so a scratch prefix cannot be
+# walked out of. A quoted target is masked to QSTR before this runs, so it stays
+# denied (the unquoted form is the common one for a log capture).
+_SCRATCH_PREFIX = (
+    r"(?:[a-z]:|/[a-z])?/tmp/"
+    r"|/var/tmp/"
+    r"|(?:\$env:temp|\$env:tmp|\$tmp|\$temp|\$tmpdir|\$\{tmpdir\}|%temp%|%tmp%)/"
+    r"|(?:[a-z]:|/[a-z])?/users/[^/]+/appdata/local/temp/"
+    r"|~/appdata/local/temp/"
+    r"|(?:[a-z]:|/[a-z])?/users/[^/]+/cargo-scratch/"
+    r"|(?:[a-z]:|/[a-z])?/cargo-target/"
+)
+SCRATCH_RE = re.compile(r"^(?:" + _SCRATCH_PREFIX + r")")
+FOR_BEPY_RE = re.compile(r"(?:^|/)\.for_bepy/")
+DOTDOT_RE = re.compile(r"(?:^|/)\.\.(?:/|$)")
+
+
+def is_scratch_target(raw: str) -> bool:
+    t = (raw or "").strip("\"'").replace("\\", "/").lower()
+    t = re.sub(r"/{2,}", "/", t)
+    if not t or DOTDOT_RE.search(t) or "$(" in t or "`" in t:
+        return False
+    return bool(SCRATCH_RE.match(t) or FOR_BEPY_RE.search(t))
+
+
+# Value-taking flags of Out-File/Add-Content/Set-Content, so the positional path
+# is not mistaken for the flag's value (`Out-File -Encoding utf8 C:\tmp\x`).
+_CMDLET_VALUE_FLAGS = {"-encoding", "-width", "-value", "-inputobject", "-delimiter", "-stream"}
+_CMDLET_PATH_FLAGS = {"-filepath", "-path", "-literalpath"}
+_CMDLET_END_RE = re.compile(r"[;|\n)]|&&")
+
+
+def cmdlet_target(masked: str, end_idx: int) -> str:
+    """The path argument of the write cmdlet whose name ends at `end_idx`, or
+    "" when none is found (which then reads as not-scratch, so it stays denied)."""
+    m = _CMDLET_END_RE.search(masked, end_idx)
+    tokens = masked[end_idx : m.start() if m else len(masked)].split()
+    first_positional = ""
+    i = 0
+    while i < len(tokens):
+        tok = tokens[i]
+        low = tok.lower()
+        if low in _CMDLET_PATH_FLAGS and i + 1 < len(tokens):
+            return tokens[i + 1]
+        if low in _CMDLET_VALUE_FLAGS:
+            i += 2
+            continue
+        if not tok.startswith("-") and not first_positional:
+            first_positional = tok
+        i += 1
+    return first_positional
+
+
+def tee_targets(masked: str, end_idx: int) -> list[str]:
+    m = STATEMENT_BOUNDARY_RE.search(masked, end_idx)
+    tokens = masked[end_idx : m.start() if m else len(masked)].split()
+    return [clean_target(t) for t in tokens if not t.startswith("-")]
 
 HERESTRING_RE = re.compile(r"@'.*?'@|@\".*?\"@", re.DOTALL)
 # Bash escapes " with \; PowerShell never does (backtick or doubled "" instead). One
@@ -104,6 +177,22 @@ BASH_FAMILY_START_RE = re.compile(
     r"""^\s*(?:(?:bash|sh|git)(?:\.exe)?\s|["']?[^\s"']*commit-pathspec\.sh["']?(?:\s|$))""",
     re.IGNORECASE,
 )
+# A file-moving verb at command position, optionally behind sudo/xargs/env-style
+# wrappers (`sudo cp`, `x | xargs install`), or `git mv` / `git apply`. Anchored on
+# command position so `npm install > /tmp/x.log` and `grep -rn install src > /tmp/x`
+# keep their scratch exemption: there `install` is an argument, not the verb.
+# This guards a habit (a model reaching for `cp` after a scratch capture), not a
+# hostile caller: `bash -c 'cp ...'`, `python -c` and `sh` pipes are accepted holes.
+MOVE_CMD_RE = re.compile(
+    r"(?:^|[;&|({\n]|\b(?:then|do|else)\b)\s*"
+    r"(?:(?:(?:sudo|xargs|env|nohup|time|command|exec|nice|timeout|doas|stdbuf|setsid)\s+"
+    r"(?:-\S+\s+(?:\{\}\s+)?)*|\w+=\S*\s+))*"
+    r"\\?(?:\S*[/\\])?"
+    r"(?:git\s+(?:mv|apply)|cp|mv|copy|move|rsync|ln|rename-item|copy-item|move-item|ren|install|dd|tar|"
+    r"xcopy|robocopy|ditto|unzip|patch)(?![\w./\\-])",
+    re.IGNORECASE,
+)
+PWSH_LAUNCH_RE = re.compile(r"\b(?:powershell|pwsh)(?:\.exe)?\b", re.IGNORECASE)
 IEX_RE = re.compile(r"\b(iex|Invoke-Expression)\b", re.IGNORECASE)
 
 # \S* in REDIRECT_RE/TEE_RE swallows trailing shell separators glued to the
@@ -230,13 +319,27 @@ def _has_iex(masked: str) -> bool:
     return any(is_command_position(masked, m.start()) for m in IEX_RE.finditer(masked))
 
 
+def _moves_files(masked: str) -> bool:
+    return MOVE_CMD_RE.search(masked) is not None
+
+
 def _check_masked(masked: str, cwd: str, redirects: bool = True) -> str | None:
+    # A scratch carve-out only holds while nothing in the same command moves a file
+    # out of it: `printf ... > /tmp/x && cp /tmp/x MEMORY.md` is the same content
+    # write laundered through the scratch dir.
+    scratch_ok = not _moves_files(masked)
+
+    def scratch(target: str) -> bool:
+        return scratch_ok and is_scratch_target(target)
+
     for m in CONTENT_CMDLET_RE.finditer(masked):
-        if is_command_position(masked, m.start()):
+        if is_command_position(masked, m.start()) and not scratch(cmdlet_target(masked, m.end())):
             return f"PowerShell content-write cmdlet `{m.group(1)}` writes file content through the shell."
 
     tee = TEE_RE.search(masked)
-    if tee and clean_target(tee.group(1)).lower() not in NULL_TARGETS:
+    if tee and any(
+        t.lower() not in NULL_TARGETS and not scratch(t) for t in tee_targets(masked, tee.start(1))
+    ):
         return "`tee` writes file content through the shell."
 
     for m in INPLACE_CMD_RE.finditer(masked):
@@ -252,7 +355,7 @@ def _check_masked(masked: str, cwd: str, redirects: bool = True) -> str | None:
         if amp:
             continue  # fd duplication like 2>&1, not a file write
         target_clean = clean_target(target)
-        if target_clean.lower() in NULL_TARGETS:
+        if target_clean.lower() in NULL_TARGETS or scratch(target_clean):
             continue
         if is_git_blob_redirect(masked, m.start(), fd, op, target_clean, cwd):
             continue
@@ -288,7 +391,13 @@ def find_violation(command: str, cwd: str = "", tool_name: str = "") -> str | No
     # runs the Set-Content. Redirects stay skipped there, because that is the
     # `</body>` false-deny shape the skip exists for.
     bash_reading_holds = _is_bash_family_invocation(command) and '"' not in masked_bash
-    skip_pwsh = tool_name != "PowerShell" and bash_reading_holds
+    # The Bash tool's shell is bash, so PowerShell quoting only matters when the
+    # command itself launches powershell/pwsh. Without that, the pwsh pass just
+    # mis-pairs a `\"` inside `python -c "..."`/`cd x && ...` and exposes a `>` or
+    # `<` that is string content (~50 false denials a week). An unnamed tool_name
+    # (direct find_violation calls) keeps the dual pass.
+    bash_tool_without_pwsh = tool_name == "Bash" and not PWSH_LAUNCH_RE.search(command)
+    skip_pwsh = (tool_name != "PowerShell" and bash_reading_holds) or bash_tool_without_pwsh
     masked_pwsh = masked_bash if skip_pwsh else mask_quoted(command, DQUOTE_RE_PWSH)
 
     # iex/Invoke-Expression evaluates its string argument as real code, so a

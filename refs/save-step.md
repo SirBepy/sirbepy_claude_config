@@ -8,7 +8,8 @@ Read once per session, at the first checkpoint that calls for it.
 
 ## When it runs
 
-- After every `/commit` (the commit skill's last step).
+- After every `/commit` (the commit skill's last step). A sub or builder on the commit skill's
+  fast path runs it once when the whole job finishes, not after each commit.
 - Before a Conductor sub calls `finish_subchat`. Its `learned` rows are the receipt.
 - In `/respawn` and `/handoff`, before the handoff is written.
 - Before an ordinary chat ends itself (`CLAUDE.md`, Process Hygiene).
@@ -39,7 +40,9 @@ where corrections go missing. Ground on the transcript first, per `refs/transcri
    non-obvious fact confirmed against the live system. Route every candidate through
    `refs/memory-rubric.md` (ADD / UPDATE / DELETE / NONE) and write it to the store `CLAUDE.md`'s
    Global Knowledge Vault section names. A candidate already written live in this chat is NONE.
-   NONE is the normal outcome; never write a memory to look productive.
+   NONE is the normal outcome; never write a memory to look productive. Add the `MEMORY.md`
+   index line with the Edit tool, never `printf >>` or `cat >>` (the shell-write guard denies
+   those and the retry costs a call).
 2. **Todos.** Write one file per item yourself, per `refs/ai-todos-format.md`: its
    content-duplicate guard first, then an id from `tools/reserve-todo-id.ps1`, then the template
    with its `**Type:**`, `**Origin:**` and `**Summary:**` lines. An item whose fix lives in another

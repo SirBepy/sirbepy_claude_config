@@ -2,6 +2,10 @@
 tail/head/grep/Select-Object, and piping commit-pathspec.sh output into the
 same filters without pipefail.
 
+Under the Bash tool the second case is not denied but rewritten with a
+`set -o pipefail;` prefix (the denial's own remedy, ~250 retries a week);
+PowerShell, which has no such prefix, is still denied.
+
 The second case is a different mechanism with the same fix (run unpiped):
 the filter's exit status replaces the script's, so a refused commit reads as
 success (2026-10-22, skills/commit/SKILL.md step 8). `set -o pipefail` (or
@@ -53,6 +57,7 @@ of statement, or right after `|`/`;`/`&`/`(`/`{`/newline, mod whitespace) -
 naive `|` split, same day 780 shipped (todo 881).
 """
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -325,6 +330,24 @@ def _commit_pathspec_unquoted(command: str) -> str | None:
     return None
 
 
+def rewrite_with_pipefail(tool_input: dict) -> None:
+    """Bash tool only: allow the call with `set -o pipefail;` prepended instead of
+    denying it. The denial's own advice is exactly this prefix, so the model would
+    only retype the same command with it (~250 wasted calls a week, each filtering
+    the script's output through tail). With pipefail the script's non-zero exit
+    survives the filter, which is the whole reason the pipe is refused. PowerShell
+    has no equivalent prefix, so that tool still gets the denial."""
+    print(json.dumps({
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            # updatedInput replaces the whole input: keep timeout, description and
+            # run_in_background or a slow pathspec run falls back to the 120s default.
+            "updatedInput": {**tool_input, "command": "set -o pipefail; " + (tool_input.get("command") or "")},
+        }
+    }))
+    sys.exit(0)
+
+
 def main() -> None:
     payload = read_payload()
     command = (payload.get("tool_input") or {}).get("command", "") or ""
@@ -336,6 +359,8 @@ def main() -> None:
         deny(*violation)
     filter_name = find_commit_pathspec_violation(command)
     if filter_name:
+        if payload.get("tool_name") == "Bash":
+            rewrite_with_pipefail(payload.get("tool_input") or {})
         deny_commit_pathspec(filter_name)
     sys.exit(0)
 

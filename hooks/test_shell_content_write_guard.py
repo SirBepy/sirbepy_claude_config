@@ -161,6 +161,48 @@ CASES = [
         "1203 negative: unbalanced bash quoting after a bash-first token keeps the pwsh pass",
     ),
     ("cat > file.txt", True, "1203: plain cat > file stays blocked"),
+    # Scratch carve-out: capturing command output into a temp dir or .for_bepy is
+    # never deliverable content (a week of transcripts held ~600 of these denials).
+    ("cargo test > /tmp/run.log 2>&1", False, "scratch: /tmp redirect allowed"),
+    ("cargo test > /c/tmp/run.log 2>&1; echo exit=$? >> /c/tmp/run.log", False, "scratch: /c/tmp redirect and append allowed"),
+    ("cargo test > C:/tmp/run.log 2>&1", False, "scratch: C:/tmp redirect allowed"),
+    ("node t.js > .for_bepy/run.log 2>&1", False, "scratch: .for_bepy relative redirect allowed"),
+    ("node t.js > /c/Users/x/proj/.for_bepy/tmp/run.txt", False, "scratch: absolute .for_bepy path allowed"),
+    ("x > $TMPDIR/out.txt", False, "scratch: $TMPDIR target allowed"),
+    ("x > /c/Users/tecno/AppData/Local/Temp/o.txt", False, "scratch: AppData Local Temp allowed"),
+    ("x > /tmp/../repo/f.txt", True, "scratch: .. walks out of the scratch dir, still blocked"),
+    ("x > repo/tmp/f.txt", True, "scratch: a repo-relative tmp dir is not scratch"),
+    ("x > mytmp/.for_bepy_old/f.txt", True, "scratch: lookalike dir names are not scratch"),
+    ("x > /tmp/$(whoami)/f.txt", True, "scratch: substitution in the target is not provable scratch"),
+    ("printf '%s\\n' 'line' > /tmp/m.new && cp /tmp/m.new MEMORY.md", True, "scratch: laundering through cp into a real file stays blocked"),
+    ("printf 'x' > /tmp/a && install /tmp/a src/real.txt", True, "scratch: laundering through install stays blocked"),
+    ("printf 'x' > /tmp/a && dd if=/tmp/a of=src/real.txt", True, "scratch: laundering through dd stays blocked"),
+    ("printf 'x' > /tmp/a; sudo cp /tmp/a src/r", True, "scratch: laundering through sudo cp stays blocked"),
+    ("printf 'x' > /tmp/a; xargs cp /tmp/a src/r", True, "scratch: laundering through xargs cp stays blocked"),
+    ("git diff > /tmp/p.patch && git apply /tmp/p.patch", True, "scratch: laundering through git apply stays blocked"),
+    ("cargo test > /tmp/cp.log 2>&1", False, "scratch: a scratch file named cp.log is not a move verb"),
+    ("x > /tmp/a && /bin/cp /tmp/a src/r", True, "scratch: a path-qualified cp still launders"),
+    ("x > /tmp/a && \\cp /tmp/a src/r", True, "scratch: a backslash-escaped cp still launders"),
+    ("x > /tmp/a && FOO=1 cp /tmp/a src/r", True, "scratch: an env-assignment prefix does not hide cp"),
+    ("x > /tmp/a && nice cp /tmp/a src/r", True, "scratch: nice cp still launders"),
+    ("x > /tmp/a && if true; then cp /tmp/a src/r; fi", True, "scratch: cp after then still launders"),
+    ("npm install > /tmp/x.log 2>&1", False, "scratch: npm install capture keeps the exemption"),
+    ("pip install -r r.txt > /tmp/i.log", False, "scratch: pip install capture keeps the exemption"),
+    ("grep -rn install src > /tmp/x.txt", False, "scratch: a search word install is not a move verb"),
+    ("git mv a b; echo hi > /tmp/x", True, "scratch: git mv in the same command disables the exemption"),
+    ("x > /tmp/a.txt && mv /tmp/a.txt src/real.txt", True, "scratch: laundering through mv stays blocked"),
+    ("x | tee /tmp/o.txt", False, "scratch: tee into /tmp allowed"),
+    ("x | tee /dev/stdout | wc -l", False, "tee to /dev/stdout is not a file write"),
+    ("x | tee /tmp/o.txt src/real.txt", True, "scratch: tee with a second, real target stays blocked"),
+    ('echo x | Out-File -Encoding utf8 C:\\tmp\\o.txt', False, "scratch: Out-File -Encoding to C:\\tmp allowed"),
+    ("x | Out-File -FilePath $env:TEMP\\o.txt", False, "scratch: Out-File -FilePath to $env:TEMP allowed"),
+    ("x *> C:\\tmp\\o.log", False, "scratch: PowerShell *> redirect to C:\\tmp allowed"),
+    ('"exit 1" | Add-Content C:\\tmp\\o.log', False, "scratch: Add-Content into C:\\tmp allowed"),
+    ("Set-Content -Path C:\\tmp\\a.txt -Value hi", False, "scratch: Set-Content -Path into C:\\tmp allowed"),
+    ("x | Out-File src\\real.txt", True, "scratch: Out-File into a real path stays blocked"),
+    ("Set-Content -Path src\\real.txt -Value C:\\tmp\\a.txt", True, "scratch: a scratch VALUE does not make the path scratch"),
+    ("x | Out-File C:\\tmp\\o.txt; Set-Content src\\real.txt y", True, "scratch: a later real write cmdlet in the same line still blocks"),
+    ("x | Out-File C:\\tmp\\o.txt; Copy-Item C:\\tmp\\o.txt src\\real.txt", True, "scratch: Copy-Item laundering stays blocked"),
 ]
 
 
@@ -186,7 +228,20 @@ def run_git_blob_redirect_cases(fails: list) -> None:
     """todo 792: `git show`/`git cat-file` redirects reading a committed
     blob verbatim into a path outside the repo bypass the guard; the same
     read into a tracked path inside the repo (an in-place revert) does not.
+
+    The cases target a tempfile dir, which the scratch carve-out would now allow
+    outright, so the carve-out is switched off to keep testing the git-blob rule
+    on its own.
     """
+    real_is_scratch = guard.is_scratch_target
+    guard.is_scratch_target = lambda _target: False
+    try:
+        _run_git_blob_redirect_cases(fails)
+    finally:
+        guard.is_scratch_target = real_is_scratch
+
+
+def _run_git_blob_redirect_cases(fails: list) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         repo = Path(tmp) / "repo"
         repo.mkdir()
@@ -237,6 +292,27 @@ def run_tool_name_cases(fails: list) -> None:
             print(f"[{'PASS' if ok else 'FAIL'}] {label}: rc={rc}")
             if not ok:
                 fails.append(label)
+
+    # A `>` inside a string of a python -c script is not a redirect. Under the Bash
+    # tool bash's quoting is the only one in play, so the PowerShell pass that
+    # mis-paired the escaped quotes is skipped unless the command launches pwsh.
+    pyquote = 'python -c "print(c.execute(\\"select 1 where n>10e6\\"))"'
+    for tool, want_rc, label in (
+        ("Bash", 0, "a > inside a python -c string passes under Bash"),
+        ("PowerShell", 2, "the same text is still scanned under PowerShell rules"),
+    ):
+        payload = json.dumps({"tool_name": tool, "tool_input": {"command": pyquote}, "cwd": ""})
+        rc = subprocess.run([sys.executable, script], input=payload, text=True, capture_output=True).returncode
+        ok = rc == want_rc
+        print(f"[{'PASS' if ok else 'FAIL'}] {label}: rc={rc}")
+        if not ok:
+            fails.append(label)
+    launches_pwsh = 'powershell -Command "a\\" > f.txt \\"b"'
+    payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": launches_pwsh}, "cwd": ""})
+    rc = subprocess.run([sys.executable, script], input=payload, text=True, capture_output=True).returncode
+    print(f"[{'PASS' if rc == 2 else 'FAIL'}] a powershell launch under the Bash tool keeps the pwsh pass: rc={rc}")
+    if rc != 2:
+        fails.append("powershell launch under Bash")
 
     # Under the PowerShell tool the whole line parses by PowerShell rules, so the
     # `\"` closes the string and the Set-Content after it really runs; under the

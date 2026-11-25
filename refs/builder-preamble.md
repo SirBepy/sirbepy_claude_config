@@ -79,8 +79,10 @@ Before ending this dispatch, run an orphan check for anything you started that c
 tool call - Node, `find`, `grep -r`, `adb`, a watcher, a database, any backgrounded process. Paste
 the actual command output proving it's gone (`Get-Process`/`Get-CimInstance`/`taskkill /F /PID` on
 Windows, `pgrep`/`ps` on Unix); a bare claim like "it's already cleaned up" or "no longer needed"
-does not satisfy this. Never run an unbounded `find` or `grep -r` from `/`, `C:/`, or `$HOME` -
-scope to the narrowest known path instead (repo root, pub cache, node_modules).
+does not satisfy this. If every command you ran was foreground and returned, nothing can have
+outlived it: write `orphan check: none started` and make no tool call for it. Never run an
+unbounded `find` or `grep -r` from `/`, `C:/`, or `$HOME` - scope to the narrowest known path
+instead (repo root, pub cache, node_modules).
 
 Before reporting, run the commit prefilters over your own changed files. This is part of your
 verify floor, not a step after it, and it is separate from whatever build/test/lint the task
@@ -184,9 +186,15 @@ promise a `READ-ONLY DISPATCH`-marked scout that its own Write call will succeed
 
 ## What the guard actually enforces
 
-`hooks/dispatch-preamble-guard.py` blocks any `Agent`/`Task` dispatch whose prompt is missing one of
-three literal checks - it is a pure string check, not a semantic one, so pasting the block above
-verbatim is what makes a dispatch pass, not merely following its intent:
+`hooks/dispatch-preamble-guard.py` checks every `Agent`/`Task` dispatch for three literal markers (plus
+a non-empty `model`). A dispatch missing some is not denied: the hook appends the missing lines
+(the never-commit staging line, the canonical auto-background paragraphs read from the fenced block
+above, a truthful screenshot-id instruction, `model: sonnet`) and lets it through, because the
+denial's only remedy was pasting those same lines and retrying (about 450 wasted calls in the week
+of 2026-11-18). It never invents `READ-ONLY DISPATCH` (that marker also changes what the harness
+lets the subagent write), and a read-only dispatch combined with a stage or commit line is still
+denied. Pasting the block yourself stays the better dispatch, since the staging line you choose is
+the one that applies. The check itself is a pure string check, not a semantic one:
 
 1. `Commit your own work with /commit` OR `Stage your changes but do NOT commit` OR `Leave all
    changes unstaged` (the three `<STAGING_LINE>` variants above). The first combined with

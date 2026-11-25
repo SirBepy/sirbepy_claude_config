@@ -4,6 +4,8 @@ Run directly: python hooks/test_dispatch_preamble_guard.py
 Exits 0 on all-pass, 1 on any failure, printing a PASS/FAIL line per case.
 """
 
+import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -207,5 +209,60 @@ if not _testlib.report(
     "code-check template without the auto-background sentence is denied",
 ):
     fails.append("template negative")
+
+# Autofill: a dispatch missing markers is completed rather than denied, except a
+# read-only dispatch that contradicts itself.
+AUTOFILL_CASES = [
+    ({"prompt": "Review this diff.", "model": "sonnet"}, True, "bare prompt gets every marker"),
+    ({"prompt": "Review this diff."}, True, "bare prompt with no model gets sonnet too"),
+    ({"prompt": f"{STAGING}\n\n{BACKGROUND}\n\n{SCREENSHOT}", "model": "sonnet"}, None, "complete dispatch needs no fill"),
+    ({"prompt": f"{UNSTAGED}\n\n{PARAPHRASE}\n\nREAD-ONLY DISPATCH", "model": "sonnet"}, True, "paraphrase-only gets the real paragraph"),
+    ({"prompt": f"READ-ONLY DISPATCH\n\n{STAGING}\n\n{BACKGROUND}", "model": "sonnet"}, False, "read-only + stage line stays denied"),
+    ({"prompt": f"READ-ONLY DISPATCH\n\n{COMMIT_OWN}\n\n{BACKGROUND}", "model": "sonnet"}, False, "read-only + commit line stays denied"),
+    ({"prompt": "x", "subagent_type": "fork"}, True, "fork dispatch gets markers but no model"),
+]
+for tool_input, want, label in AUTOFILL_CASES:
+    fixed = guard.autofill(tool_input)
+    if want is None:
+        ok = fixed is not None and fixed["prompt"] == tool_input["prompt"]
+    elif want:
+        ok = fixed is not None and not guard.missing_markers(fixed["prompt"]) and not guard.model_missing(fixed)
+        if tool_input.get("subagent_type") == "fork":
+            ok = ok and "model" not in fixed
+        if "model" not in tool_input and tool_input.get("subagent_type") != "fork":
+            ok = ok and fixed.get("model") == "sonnet"
+        # The original prompt text is kept intact, only appended to.
+        ok = ok and fixed["prompt"].startswith(tool_input["prompt"].rstrip())
+    else:
+        ok = fixed is None
+    if not _testlib.report(ok, f"autofill: {label}"):
+        fails.append(f"autofill: {label}")
+
+# The auto-background paragraph is read from the shipped preamble file, so the
+# autofilled text is the canonical wording and not a drifted copy.
+_bg = guard.canonical_background_paragraphs()
+if not _testlib.report(
+    guard.AUTO_BG_PHRASE in _bg and "FORBIDDEN" in _bg and _bg != guard.FALLBACK_BACKGROUND_PARAGRAPHS,
+    "autofill: background paragraphs come from refs/builder-preamble.md",
+):
+    fails.append("autofill: canonical paragraphs")
+
+# End to end through the hook script: exit 0 with updatedInput for a fillable
+# dispatch, exit 2 with the old denial for a contradictory one.
+_script = str(Path(__file__).resolve().parent / "dispatch-preamble-guard.py")
+for _prompt, _want_rc, _label in (
+    ("Review this diff.", 0, "e2e: bare dispatch is rewritten, not denied"),
+    (f"READ-ONLY DISPATCH\n\n{STAGING}\n\n{BACKGROUND}", 2, "e2e: contradictory read-only dispatch is still denied"),
+):
+    _payload = json.dumps({"tool_name": "Agent", "tool_input": {"prompt": _prompt, "model": "sonnet"}})
+    _done = subprocess.run([sys.executable, _script], input=_payload, text=True, capture_output=True)
+    _ok = _done.returncode == _want_rc
+    if _want_rc == 0:
+        _new = json.loads(_done.stdout)["hookSpecificOutput"]["updatedInput"]
+        _ok = _ok and not guard.missing_markers(_new["prompt"]) and _new["model"] == "sonnet"
+    else:
+        _ok = _ok and "dispatch-preamble-guard" in _done.stderr
+    if not _testlib.report(_ok, _label):
+        fails.append(_label)
 
 sys.exit(_testlib.summarize(fails, style="count"))

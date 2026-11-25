@@ -72,6 +72,14 @@ def is_root(tok: str) -> bool:
     return bool(_DRIVE_RE.match(t)) or t in _HOME_ALIASES
 
 
+def _is_pattern_fragment(tok: str) -> bool:
+    """A lone backslash is what the tokenizer leaves behind when a grep/rg pattern holds
+    an escaped quote (`grep -rn "env(\\"\\|x" src`): a pattern fragment, never a root.
+    Only the grep/rg checks use this: for find/Get-ChildItem a bare `\\` IS the drive
+    root, so is_root itself must keep matching it."""
+    return tok.strip().strip("\"'") in ("\\", "\\\\")
+
+
 def _positionals(args: list[str], value_flags: set[str]) -> list[str]:
     out, skip, opts_done = [], False, False
     for a in args:
@@ -114,14 +122,14 @@ def _grep_root(args: list[str]) -> str | None:
     paths = _positionals(args, _GREP_VALUE_FLAGS)
     if not any(a in _GREP_PATTERN_FLAGS or a.startswith("--regexp=") for a in args):
         paths = paths[1:]
-    return next((p for p in paths if is_root(p)), None)
+    return next((p for p in paths if not _is_pattern_fragment(p) and is_root(p)), None)
 
 
 def _rg_root(args: list[str]) -> str | None:
     paths = _positionals(args, _RG_VALUE_FLAGS)
     if not any(a in _RG_PATTERN_FLAGS or a.startswith("--regexp=") for a in args):
         paths = paths[1:]
-    return next((p for p in paths if is_root(p)), None)
+    return next((p for p in paths if not _is_pattern_fragment(p) and is_root(p)), None)
 
 
 def _list_root(args: list[str]) -> str | None:

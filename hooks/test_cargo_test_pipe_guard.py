@@ -5,6 +5,8 @@ Run directly: python hooks/test_cargo_test_pipe_guard.py
 Exits 0 on all-pass, 1 on any failure, printing a PASS/FAIL line per case.
 """
 
+import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -226,8 +228,39 @@ def check(case) -> bool:
     return ok
 
 
+def run_end_to_end(fails: list) -> None:
+    """A piped commit-pathspec.sh under the Bash tool is rewritten with a
+    `set -o pipefail;` prefix instead of denied; PowerShell has no such prefix, so
+    it is still denied, and a cargo pipe is denied under both tools."""
+    script = str(Path(__file__).resolve().parent / "cargo-test-pipe-guard.py")
+    piped = "bash ~/.claude/skills/commit/commit-pathspec.sh -m x -- f 2>&1 | tail -6"
+    cargo = "cargo test --lib 2>&1 | tail -25"
+    for tool, cmd, want_rc, want_rewrite, label in (
+        ("Bash", piped, 0, "set -o pipefail; " + piped, "e2e: Bash piped commit-pathspec is rewritten with pipefail"),
+        ("PowerShell", piped, 2, None, "e2e: PowerShell piped commit-pathspec is still denied"),
+        ("Bash", cargo, 2, None, "e2e: Bash cargo pipe is still denied"),
+        ("Bash", "bash ~/.claude/skills/commit/commit-pathspec.sh -m x -- f", 0, None, "e2e: unpiped commit-pathspec passes untouched"),
+    ):
+        extras = {"timeout": 600000, "description": "commit"}
+        payload = json.dumps({"tool_name": tool, "tool_input": {"command": cmd, **extras}, "cwd": ""})
+        done = subprocess.run([sys.executable, script], input=payload, text=True, capture_output=True)
+        out = done.stdout.strip()
+        rewritten = None
+        extras_kept = True
+        if out:
+            updated = json.loads(out)["hookSpecificOutput"]["updatedInput"]
+            rewritten = updated["command"]
+            # updatedInput replaces the whole input, so every other key must ride along.
+            extras_kept = all(updated.get(k) == v for k, v in extras.items())
+        ok = done.returncode == want_rc and rewritten == want_rewrite and extras_kept
+        print(f"[{'PASS' if ok else 'FAIL'}] {label}: rc={done.returncode} rewrite={rewritten!r}")
+        if not ok:
+            fails.append(label)
+
+
 def run() -> int:
     fails = _testlib.run_cases(CASES, check)
+    run_end_to_end(fails)
     return _testlib.summarize(fails)
 
 

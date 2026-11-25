@@ -16,7 +16,7 @@ Mandatory final step in the prompt:
 
 ### Layer 2: main-agent rule
 
-After every subagent that ran Node commands completes, the main agent runs the same orphan check itself. If orphans are found, dispatch a one-shot cleanup subagent or kill them inline.
+After every subagent that ran Node commands completes, the main agent runs the same orphan check itself, but only when something could have outlived its tool call: a backgrounded or auto-backgrounded command, a server, a watcher, or a test that spawned children. A subagent that reports `orphan check: none started` (every command foreground and returned) needs no check call; a foreground command that returned has exited. If orphans are found, dispatch a one-shot cleanup subagent or kill them inline.
 
 ### Layer 3: optional Stop hook (recommended)
 

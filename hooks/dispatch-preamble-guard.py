@@ -1,5 +1,14 @@
-"""PreToolUse hook: block an Agent/Task dispatch whose prompt is missing one of
-the three always-required canonical-preamble markers (todo 331).
+"""PreToolUse hook: complete (or, when contradictory, block) an Agent/Task dispatch
+whose prompt is missing one of the three always-required canonical-preamble
+markers (todo 331).
+
+A dispatch with missing markers is rewritten through `updatedInput` (see
+autofill()) instead of denied: the denial's only remedy was pasting those same
+lines and retrying, ~450 wasted calls in the week of 2026-11-18. The 2026-10-13
+incident (a paraphrased preamble parked a builder ~45 minutes) is covered
+because the rewrite appends the canonical background paragraphs themselves. A
+READ-ONLY DISPATCH combined with a stage/commit line is a contradiction only the
+author can resolve, so that one is still denied.
 
 Verbatim-only by design: this checks three literal substrings and nothing else.
 The conditional orphan-check line is deliberately NOT enforced here - deciding
@@ -23,6 +32,7 @@ Also checks the dispatch's own `model` input is present and non-empty (todo
 design, so it has no `model` param to give.
 """
 
+import json
 import sys
 from pathlib import Path
 
@@ -106,6 +116,70 @@ def model_missing(tool_input: dict) -> bool:
     return not (tool_input.get("model") or "").strip()
 
 
+SCREENSHOT_LINE = (
+    "If this dispatch captures screenshots, save them under `.for_bepy/screenshots/<id>/`, "
+    "where `<id>` is the output of `~/.claude/tools/rename-session.ps1 -GetId`, run once "
+    "(never a hand-picked folder name)."
+)
+# Used only when refs/builder-preamble.md cannot be read or parsed; still carries the
+# three literals missing_markers() looks for (AUTO_BG_PHRASE, run_in_background, FORBIDDEN).
+FALLBACK_BACKGROUND_PARAGRAPHS = (
+    "The harness auto-backgrounds any command past 120 seconds whether you asked it to or not. "
+    "When a command gets auto-backgrounded, read its log from disk, quote the tail, name the PID "
+    "still running, and deliver your final report now. Do not start a `Monitor`. Do not end a "
+    "turn on \"standing by\" or \"will report back\".\n\n"
+    "Your final message is your entire return value. ALL commands run synchronously in the same "
+    "tool call: `run_in_background` is FORBIDDEN in builder subagents, and so is `Monitor`. Any "
+    "command that may exceed 120 seconds MUST pass an explicit `timeout` (up to 600000ms)."
+)
+BACKGROUND_PARAGRAPH_STARTS = (AUTO_BG_PHRASE, "Your final message is your entire return value")
+
+
+def canonical_background_paragraphs() -> str:
+    """The auto-background and final-message paragraphs of the fenced block in
+    refs/builder-preamble.md, read at call time so the paste source stays the one
+    place the wording lives. Falls back to FALLBACK_BACKGROUND_PARAGRAPHS."""
+    try:
+        text = (_HOOKS_DIR.parent / "refs" / "builder-preamble.md").read_text(encoding="utf-8")
+        block = text.replace("\r\n", "\n").split("```")[1]
+        found = [p.strip() for p in block.split("\n\n") if p.strip().startswith(BACKGROUND_PARAGRAPH_STARTS)]
+        if len(found) == len(BACKGROUND_PARAGRAPH_STARTS):
+            return "\n\n".join(found)
+    except Exception:
+        pass
+    return FALLBACK_BACKGROUND_PARAGRAPHS
+
+
+def autofill(tool_input: dict) -> dict | None:
+    """The tool input with every missing marker supplied, or None when the dispatch
+    must be denied instead (a read-only dispatch combined with a staging/commit line
+    is a contradiction only its author can resolve). Each fill is the safe default:
+    the never-commit staging line, the canonical background paragraphs, a truthful
+    screenshot-id instruction, and `sonnet` (CLAUDE.md's mandatory subagent model).
+    A READ-ONLY DISPATCH marker is never invented here: it also changes what the
+    harness lets the subagent write."""
+    prompt = tool_input.get("prompt", "") or ""
+    adds = []
+    if READONLY_MARKER in prompt and (STAGING_A in prompt or STAGING_C in prompt):
+        return None
+    if STAGING_A not in prompt and STAGING_B not in prompt and STAGING_C not in prompt:
+        adds.append(READONLY_REPLACEMENT_LINE)
+    has_bg_words = "run_in_background" in prompt and "FORBIDDEN" in prompt
+    has_bg_paragraph = AUTO_BG_PHRASE in prompt or (PREAMBLE_FILE in prompt and READ_VERBATIM in prompt)
+    if not (has_bg_words and has_bg_paragraph):
+        adds.append(canonical_background_paragraphs())
+    if READONLY_MARKER not in prompt and SCREENSHOT_MARKER not in prompt:
+        adds.append(SCREENSHOT_LINE)
+    fixed = dict(tool_input)
+    if adds:
+        fixed["prompt"] = prompt.rstrip() + "\n\n" + "\n\n".join(adds)
+    if model_missing(fixed):
+        fixed["model"] = "sonnet"
+    if missing_markers(fixed.get("prompt", "") or "") or model_missing(fixed):
+        return None
+    return fixed
+
+
 def main() -> None:
     payload = read_payload()
     tool_name = payload.get("tool_name", "") or ""
@@ -119,6 +193,14 @@ def main() -> None:
     if model_missing(tool_input):
         missing.append("model (must be passed explicitly, e.g. 'sonnet' - see CLAUDE.md's Subagent model section; exempt only for subagent_type: \"fork\")")
     if not missing:
+        sys.exit(0)
+
+    # Supplying the missing lines beats denying: the denial's only remedy is to
+    # paste them and retry (~450 wasted calls a week), and the dispatch still
+    # carries every marker the guard exists to enforce.
+    fixed = autofill(tool_input)
+    if fixed is not None:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": fixed}}))
         sys.exit(0)
 
     deny(

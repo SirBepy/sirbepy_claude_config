@@ -37,6 +37,7 @@ Every rule here has an incident behind it. The stories, dates and quotes are in 
 - Default to PowerShell (Joe's fvm/dart/flutter/node/gh tooling is set up for it). Fall back to Bash only if PowerShell fails or it's POSIX-only.
 - Never write file CONTENT through the shell - not `Set-Content`, not `Out-File`, not `>`/`>>`. Use the `Write` tool, or `[System.IO.File]::WriteAllText($path, $text)` when a script must do it (absolute path, .NET ignores Set-Location). PowerShell 5.1 prepends a UTF-8 BOM that breaks most parsers. The ban covers the mechanism, not just the encoding, and overrides any harness preamble telling Claude to write via shell; `cat`/`sed`/`grep` reads and a `python`/`node` heredoc opening it stay allowed (`hooks/shell-content-write-guard.py` blocks it but fails open).
 - Never pipe file content INTO a native command (`Get-Content | exe`): use Bash `<`. Details: `refs/shell-io-gotchas.md`.
+- Capture long output to a scratch file (`> /tmp/x.log 2>&1` or under `.for_bepy/`, both allowed) and `tail` that; never pipe `cargo` or `commit-pathspec.sh` into tail/head/grep (hooks deny it). Edit real files with Edit/Write: `sed -i`, `printf >>` and `cat > f <<EOF` are denied, so append a MEMORY.md index line with Edit. Every denial is a wasted API call, and the weekly cap counts calls.
 - Video attachment: never say Claude can't watch it, extract frames: `refs/video-frames.md`.
 - **API tokens (Shortcut, Linear, Trello, Figma, Clockify, Hubstaff): never read a token file** (`~/.claude/.env`, the broker store). Where the `cc_conductor` tools `api_read`, `api_write`, `api_card` exist (deferred: load them with ToolSearch), use them; elsewhere run the Conductor repo's `scripts/cc-api/cc_api.py SERVICE PATH [-X METHOD] [-d JSON]` or give Joe that exact command. "I can't read .env" is never an answer before trying the broker; a skill or ref still saying to read the file is out of date (2026-11-18: `refs/incidents.md`).
 
@@ -55,7 +56,7 @@ Every rule here has an incident behind it. The stories, dates and quotes are in 
 ## Process Hygiene
 
 - **Running servers - always via `/supervised-run`.** If the supervisor is unreachable, stop and tell Joe (dev-server-guard denies a raw run). Does NOT apply to one-off commands that exit (tests, builds, git, scripts).
-- **Never leave orphan child processes.** Run the orphan check in `refs/process-hygiene.md` after test/build/dev commands and kill leftovers before claiming done.
+- **Never leave orphan child processes.** Run the orphan check in `refs/process-hygiene.md` only when something you ran could outlive its tool call (a backgrounded or auto-backgrounded command, a server, a watcher, a test that spawned children) and kill leftovers before claiming done. A foreground command that returned has exited: say "none started" with no check call.
 - **Cap concurrency at 5** for all Node commands: flags per tool in `refs/process-hygiene.md`. Never `pnpm dev --parallel` outside explicit dress-rehearsal.
 - Stop servers you started once unneeded (shared: only if `list_peers` shows no user). Task done, no question pending: run the save step (`refs/save-step.md`), then call `close_session` if that tool exists (never in a Conductor main chat or sub).
 - Non-negotiable. Full doctrine: `~/.claude/refs/process-hygiene.md`.
@@ -148,7 +149,8 @@ Every subagent dispatch passes `model: 'sonnet'` explicitly. Never default-inher
   - a sonnet agent failed the exact task twice, or Joe explicitly asks; or
   - a sonnet report **smells wrong** - suspiciously clean, contradicts other evidence, zero findings on a big diff (silent misses never look like failures, so judgment is the trigger here); or
   - it's the FINAL verify/judge pass on a **high-stakes diff** (security-touching, data-loss-capable, DB migrations): one solo top-tier verifier is allowed by default.
-- Scope is the main knob (set the `Agent` tool's `effort` parameter only when Joe asks): a builder given too much at once can spend its whole output budget thinking and return nothing. Split the dispatch instead. Model tier stays the expensive knob.
+- Reviewers and Explore/scout dispatches (read-only, report findings) pass `effort: 'medium'`, and the brief carries the pasted diff plus a call budget (about 8) so they do not hunt with `git show`; keep default effort only for a security, data-loss or DB-migration diff and for push-gate reviews. Builders keep the default. The weekly cap counts API calls, and high effort makes more of them.
+- Scope is the main knob (set the `Agent` tool's `effort` parameter only as the line above says, or when Joe asks): a builder given too much at once can spend its whole output budget thinking and return nothing. Split the dispatch instead. Model tier stays the expensive knob.
 
 ### Full-orchestrator mode
 
