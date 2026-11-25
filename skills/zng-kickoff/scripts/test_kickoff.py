@@ -337,6 +337,71 @@ class MineCommand(unittest.TestCase):
         self.assertEqual(out.strip(), '0 stories owned by josipmui in In Progress')
 
 
+class EligibleCommand(unittest.TestCase):
+    def story(self, sid, name='FE: thing', state=2, **kw):
+        base = {'id': sid, 'name': name, 'workflow_state_id': state, 'owner_ids': [kickoff.DEV_UUID], 'updated_at': '2026-11-10T09:00:00Z',
+                'story_type': 'feature', 'custom_fields': [], 'comments': [], 'story_links': []}
+        base.update(kw)
+        return base
+
+    def field(self, field_id, value):
+        return {'field_id': field_id, 'value': value}
+
+    def run_eligible(self, hits, histories=None):
+        def api_get(path, token):
+            if path == '/workflows':
+                return [{'states': [{'id': 1, 'name': 'Backlog'}, {'id': 2, 'name': 'To Do'}, {'id': 3, 'name': 'In Progress'}]}]
+            if path == '/members':
+                return [{'id': 'qa', 'profile': {'mention_name': 'lenar'}}]
+            if path.endswith('/history'):
+                return (histories or {}).get(int(path.split('/')[2]), [])
+            return {'data': hits, 'next': None}
+        with mock.patch.object(kickoff, 'api_get', api_get), mock.patch.object(kickoff, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}):
+            return run(kickoff.cmd_eligible)
+
+    def test_counts_only_the_devs_unblocked_fe_stories_in_backlog_or_to_do(self):
+        hits = [self.story(1), self.story(2, state=1), self.story(3, state=3), self.story(4, owner_ids=['someone']),
+                self.story(5, blocked=True), self.story(6, name='BE: endpoint'),
+                self.story(7, custom_fields=[self.field(kickoff.FIELD_SKILL_SET, 'Backend')])]
+        out = self.run_eligible(hits)
+        self.assertIn('2 eligible', out)
+        self.assertIn('excluded blocked: 1 (#5)', out)
+        self.assertIn('excluded BE-only: 2 (#6, #7)', out)
+        for gone in ('#3 ', '#4 '):
+            self.assertNotIn(gone, out)
+
+    def test_a_story_blocked_by_an_open_story_is_excluded_but_not_by_a_done_one(self):
+        link = lambda state: {'verb': 'blocks', 'object_id': 1, 'subject_id': 9, 'subject_workflow_state_id': state}
+        self.assertEqual(kickoff.exclusion_of(self.story(1, story_links=[link(500018254)])), 'blocked')
+        self.assertIsNone(kickoff.exclusion_of(self.story(1, story_links=[link(500018258)])))
+
+    def test_splits_counts_by_repo_from_the_technical_area_and_by_bucket(self):
+        area = lambda v: [self.field(kickoff.FIELD_TECH_AREA, v)]
+        hits = [self.story(1, name='Biller group page', custom_fields=area('Biller Portal')),
+                self.story(2, name='Add page-viewed event', custom_fields=area('Web App')),
+                self.story(3, name='Fix padding', story_type='bug', custom_fields=area('Web App') + [self.field(kickoff.FIELD_PRIORITY, 'Low')]),
+                self.story(4, name='Fix crash', story_type='bug', custom_fields=area('Admin Portal') + [self.field(kickoff.FIELD_PRIORITY, 'High')])]
+        out = self.run_eligible(hits)
+        self.assertIn('by repo: zng-admin 1, zng-app 2, zng-biller 1', out)
+        self.assertIn('HP bugs 1, MP/LP bugs 1, Partner/Biller Enablement 1, events 1', out)
+
+    def test_flags_a_qa_bounce_from_history_and_a_comment_waiting_on_the_dev(self):
+        history = [{'changed_at': '2026-11-20T10:00:00Z', 'actions': [
+            {'entity_type': 'story', 'changes': {'workflow_state_id': {'old': kickoff.TESTING_STATE_ID, 'new': 500018254}}}]}]
+        comment = {'author_id': 'qa', 'created_at': '2026-11-24T17:00:00Z', 'text': 'still broken'}
+        out = self.run_eligible([self.story(1, comments=[comment]), self.story(2)], {1: history})
+        self.assertIn('QA-bounced 2026-11-20; last comment from lenar 2026-11-24', out)
+        self.assertIn('QA-bounced among them: 1', out)
+
+    def test_a_move_into_testing_is_not_a_bounce(self):
+        history = [{'changed_at': '2026-11-20T10:00:00Z', 'actions': [
+            {'entity_type': 'story', 'changes': {'workflow_state_id': {'old': 500018255, 'new': kickoff.TESTING_STATE_ID}}}]}]
+        self.assertEqual(kickoff.bounced_at(history), '')
+
+    def test_prints_a_zero_count_when_nothing_matches(self):
+        self.assertIn('0 eligible', self.run_eligible([]))
+
+
 class StoryCommand(unittest.TestCase):
     ALICE, BOB = 'uuid-alice', 'uuid-bob'
 

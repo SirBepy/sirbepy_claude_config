@@ -14,6 +14,8 @@ Subcommands:
   todo-verdict <repo> <file> <urgent|not-urgent> [--reason T]
   tickets                           pickable unstarted FE tickets, minus dismissed-and-unchanged ones
   ticket-dismiss <story_id>... --reason T
+  eligible                          read-only: the dev's pickable stories (Backlog / To Do, not blocked, not BE-only) with
+                                    repo, priority, bucket and QA-bounce flags, then counts by repo and bucket
   story <story_id>...               read-only: print each ticket with named state, owners, requester,
                                     epic, links, description and every comment with author and date
   comment <story_id> --body-file P [--parent <comment_id>] [--approved-at ISO]
@@ -605,6 +607,117 @@ def cmd_mine(args):
     print(f'{len(hits)} stories owned by {DEV_MENTION} in {wanted}')
 
 
+# ---------------------------------------------------------------- eligible
+
+# Custom field ids from GET /custom-fields (2026-11-25). The search payload carries the value names inline.
+FIELD_PRIORITY = '6260361c-cc5f-475f-9758-ea5b740e5b81'
+FIELD_SKILL_SET = '6216069e-0b41-45b7-8f1f-7d5e8b9b5983'
+FIELD_TECH_AREA = '6216069e-ae53-4892-a4f2-d9cc796f1484'
+TECH_AREA_REPO = {'Web App': 'zng-app', 'Admin Portal': 'zng-admin', 'Biller Portal': 'zng-biller', 'Database': 'zng-api'}
+TESTING_STATE_ID = 500018257
+DONE_STATE_IDS = {500018258, 500019415}
+ELIGIBLE_STATES = ('Backlog', 'To Do')
+# Airion's priority notes (2026-11-24) as keyword buckets, first hit wins. A guess from the title and area:
+# the triage reader corrects it from the ticket text.
+BUCKETS = [
+    ('events', r'amplitude|\bevents?\b|analytics'),
+    ('Partner/Biller Enablement', r'biller|partner|\bsales\b|enable'),
+    ('Revenue & Funnel', r'lender|funnel|why zirtue|accept|\bfund|onboarding|sign.?up|landing'),
+    ('notifications', r'notification|\bemail|\bsms\b|\bpush\b'),
+    ('repayment UX', r'repay'),
+]
+
+
+def custom_field(story, field_id):
+    return next((f.get('value') or '' for f in story.get('custom_fields') or [] if f.get('field_id') == field_id), '')
+
+
+def repo_of(story):
+    area = TECH_AREA_REPO.get(custom_field(story, FIELD_TECH_AREA).strip())
+    if area:
+        return area
+    name = story['name'].lower()
+    if re.search(r'\badmin\b|\bAP:', story['name'], re.I):
+        return 'zng-admin'
+    if re.search(r'biller|partner portal', name):
+        return 'zng-biller'
+    return 'zng-app' if FE_TITLE.search(story['name']) else 'unknown'
+
+
+def bucket_of(story):
+    text = f"{story['name']} {custom_field(story, FIELD_TECH_AREA)}".lower()
+    for label, pattern in BUCKETS:
+        if re.search(pattern, text):
+            return label
+    if story.get('story_type') == 'bug':
+        return 'HP bugs' if custom_field(story, FIELD_PRIORITY) in ('Highest', 'High') else 'MP/LP bugs'
+    return 'other'
+
+
+def exclusion_of(story):
+    """Why a story is not pickable now, or None."""
+    if story.get('blocked') or story.get('blocker'):
+        return 'blocked'
+    for link in story.get('story_links') or []:
+        if (link.get('verb') == 'blocks' and link.get('object_id') == story['id']
+                and link.get('subject_workflow_state_id') not in DONE_STATE_IDS):
+            return 'blocked'
+    be_title = 'Implement BE' in story['name'] or story['name'].startswith('BE:')
+    if be_title or custom_field(story, FIELD_SKILL_SET) == 'Backend' or repo_of(story) == 'zng-api':
+        return 'BE-only'
+    return None
+
+
+def bounced_at(history):
+    """Date of the latest move out of Testing back to an unstarted state (a QA bounce), else ''."""
+    found = ''
+    for e in history if isinstance(history, list) else []:
+        for a in e.get('actions') or []:
+            ch = (a.get('changes') or {}).get('workflow_state_id')
+            if a.get('entity_type') == 'story' and ch and ch.get('old') == TESTING_STATE_ID and ch.get('new') != ch.get('old'):
+                found = max(found, (e.get('changed_at') or '')[:10])
+    return found
+
+
+def cmd_eligible(_):
+    """Read-only: the dev's pickable stories (Backlog / To Do, not blocked, not BE-only), counted by repo and bucket."""
+    token = env()['SHORTCUT_API_TOKEN']
+    states, members = state_names(token), member_names(token)
+    hits = [s for s in search(token, f'owner:{DEV_MENTION} !is:archived is:unstarted', cap=500)
+            if DEV_UUID in s['owner_ids'] and states.get(s['workflow_state_id']) in ELIGIBLE_STATES]
+    rows, excluded = [], {}
+    for s in sorted(hits, key=lambda s: s['updated_at'], reverse=True):
+        why = exclusion_of(s)
+        if why:
+            excluded.setdefault(why, []).append(s['id'])
+            continue
+        try:
+            bounce = bounced_at(api_get(f"/stories/{s['id']}/history", token))
+        except (urllib.error.HTTPError, OSError):
+            bounce = ''
+        comments = sorted((c for c in s.get('comments') or [] if not c.get('deleted')), key=lambda c: c.get('created_at') or '')
+        last = comments[-1] if comments else None
+        waiting = last and last.get('author_id') != DEV_UUID
+        rows.append({'id': s['id'], 'repo': repo_of(s), 'bucket': bucket_of(s), 'bounce': bounce})
+        flags = []
+        if bounce:
+            flags.append(f'QA-bounced {bounce}')
+        if waiting:
+            flags.append(f"last comment from {members.get(last.get('author_id')) or '?'} {(last.get('created_at') or '')[:10]}")
+        print(f"#{s['id']} {states[s['workflow_state_id']]} | {rows[-1]['repo']} | prio={custom_field(s, FIELD_PRIORITY) or '-'} | "
+              f"{rows[-1]['bucket']} | {s.get('story_type')} | {'; '.join(flags) or '-'} | {s['name']}")
+    print(f'\n{len(rows)} eligible (mine, {"/".join(ELIGIBLE_STATES)}, not blocked, not BE-only)')
+    for label, key in (('by repo', 'repo'), ('by bucket', 'bucket')):
+        tally = {}
+        for r in rows:
+            tally[r[key]] = tally.get(r[key], 0) + 1
+        print(f'{label}: ' + (', '.join(f'{k} {v}' for k, v in sorted(tally.items())) or '-'))
+    print(f"QA-bounced among them: {sum(1 for r in rows if r['bounce'])}")
+    for why, ids in sorted(excluded.items()):
+        print(f"excluded {why}: {len(ids)} (" + ', '.join(f'#{i}' for i in ids) + ')')
+    print('buckets are keyword guesses from the title and area; the reader corrects them from the ticket text')
+
+
 def cmd_ticket_dismiss(args):
     token = env()['SHORTCUT_API_TOKEN']
     dismissed = load('tickets.json', {})
@@ -959,6 +1072,7 @@ def main():
     v.add_argument('--reason')
     v.set_defaults(fn=cmd_todo_verdict)
     sub.add_parser('tickets').set_defaults(fn=cmd_tickets)
+    sub.add_parser('eligible').set_defaults(fn=cmd_eligible)
     mi = sub.add_parser('mine')
     mi.add_argument('--state', required=True, help='exact workflow state name, e.g. "In Progress"')
     mi.set_defaults(fn=cmd_mine)
