@@ -379,4 +379,134 @@ with tempfile.TemporaryDirectory() as tmp:
     code, err = run_main(verify_guard, payload(READ, sc_comment(), str(repo)), tmpdir)
     expect("night window: api_read is never held", code == 0)
 
+# --- review fixes: path normalisation, quoted-string calls, unknown flags, unreadable ceiling body ---
+
+def one(command, posix=True):
+    got = bc.from_command(command, posix)
+    return got[0] if len(got) == 1 else None
+
+POST_BODY = "-X POST -d '{\"name\": \"t\"}'"
+for odd in ("/api/v3//stories", "/api/v3/./stories", "//api//v3/stories//", "api/v3/stories", "/api/v3/x/../stories", "/api/v3/stories/./"):
+    got = one(f"{CC} shortcut {odd} {POST_BODY}")
+    expect(f"path {odd!r} canonicalises to a Shortcut create", got is not None and bc.is_shortcut_creation(got))
+    tool = bc.from_tool(WRITE, {"service": "shortcut", "method": "POST", "path": odd, "body": {"name": "t"}})
+    expect(f"api_write path {odd!r} canonicalises to a Shortcut create", tool is not None and bc.is_shortcut_creation(tool))
+expect("a doubled-slash create is DENIED by the create guard",
+       run_main(create_guard, payload("Bash", cmd("shortcut", "/api/v3//stories", "-X POST -d @p.json"), ""), Path(tempfile.gettempdir()) / "nonexistent-marker-dir")[0] == 2)
+expect("a doubled-slash comment still reaches the verifier gate",
+       hook("Bash", cmd("shortcut", "/api/v3//stories/12/comments", f"-X POST -d '{BODY_JSON}'"), []) == 2)
+expect("a doubled-slash story id still resolves", bc.shortcut_story_id(one(f"{CC} shortcut /api/v3//stories//12 -X PUT -d '{{}}'")) == 12)
+
+SIG = "-X POST -d '{}'"
+for label, command, posix in (
+    ("here-string into bash", f'bash <<< "python {CC.split(" ", 1)[1]} shortcut /api/v3/stories {SIG}"', True),
+    ("assigned then eval", f'CMD="python {CC.split(" ", 1)[1]} shortcut /api/v3/stories {SIG}"; eval $CMD', True),
+    ("PowerShell assigned then iex", f'$cmd = "python {CC.split(" ", 1)[1]} shortcut /api/v3/stories {SIG}"; iex $cmd', False),
+    ("ssh host '...'", f"ssh host 'python {CC.split(' ', 1)[1]} shortcut /api/v3/stories {SIG}'", True),
+):
+    got = bc.from_command(command, posix)
+    expect(f"quoted cc_api write ({label}) is parsed as a call", len(got) == 1 and got[0].method == "POST" and got[0].path == "/api/v3/stories")
+for label, command in (
+    ("printf", f"printf '%s' \"python {CC.split(' ', 1)[1]} shortcut /api/v3/stories {SIG}\""),
+):
+    expect(f"quoted cc_api text stays prose ({label})", bc.from_command(command, True) == [])
+expect("Write-Host of a cc_api write stays prose",
+       bc.from_command(f'Write-Host "python {CC.split(" ", 1)[1]} shortcut /api/v3/stories {SIG}"', False) == [])
+
+for label, command in (
+    ("unknown --flag with a value", f"{CC} --timeout 30 shortcut /api/v3/stories {SIG}"),
+    ("unknown -t flag with a value", f"{CC} -t 30 shortcut /api/v3/stories {SIG}"),
+    ("unknown --flag glued with =", f"{CC} --timeout=30 shortcut /api/v3/stories {SIG}"),
+):
+    got = one(command)
+    expect(f"cc_api parse: {label} keeps service shortcut", got is not None and got.service == "shortcut" and got.path == "/api/v3/stories" and got.method == "POST")
+expect("cc_api parse: an unknown boolean flag before the service keeps the service",
+       (one(f"{CC} --verbose shortcut /api/v3/stories {SIG}") or bc.BrokerCall("", "", "", None)).service == "shortcut")
+expect("cc_api parse: an unknown flag after the service never eats the path",
+       (one(f"{CC} shortcut --foo /api/v3/stories {SIG}") or bc.BrokerCall("", "", "", None)).path == "/api/v3/stories")
+
+# Quoted-string calls: every spelling of the verb and body, any interpreter spelling, no prose false positives.
+CCP = CC.split(" ", 1)[1]
+SC12 = "/api/v3/stories/12"
+for label, command, posix, want in (
+    ("-X with a quoted verb", f"ssh host 'python {CCP} shortcut {SC12} -X \"PUT\" -d {{}}'", True, "PUT"),
+    ("--method DELETE", f"ssh host 'python {CCP} shortcut {SC12} --method DELETE'", True, "DELETE"),
+    ("-d glued to a quoted body", f"ssh host 'python {CCP} shortcut {SC12} -d\"{{}}\"'", True, "POST"),
+    ("python -X utf8 interpreter flags", f"ssh host 'python -X utf8 {CCP} shortcut {SC12} -X PUT -d {{}}'", True, "PUT"),
+    ("python3.12 spelling", f"ssh host 'python3.12 {CCP} shortcut {SC12} -X PUT -d {{}}'", True, "PUT"),
+    ("env python", f"ssh host 'env python {CCP} shortcut {SC12} -X PUT -d {{}}'", True, "PUT"),
+    ("printf -v then eval", f"printf -v CMD '%s' \"python {CCP} shortcut {SC12} -X PUT -d {{}}\"; eval \"$CMD\"", True, "PUT"),
+):
+    got = bc.from_command(command, posix)
+    expect(f"quoted cc_api write ({label}) is parsed as a {want} call", len(got) == 1 and got[0].method == want and got[0].path == SC12)
+for label, command, posix in (
+    ("gh pr create --body", f"gh pr create --title t --body \"python {CCP} shortcut {SC12} -X PUT -d '{{}}'\"", True),
+    ("commit-pathspec -m", f"bash commit-pathspec.sh -m \"python {CCP} shortcut {SC12} -X PUT -d '{{}}'\" a.py", True),
+    ("git commit -m", f"git commit -m \"python {CCP} shortcut {SC12} -X PUT -d '{{}}'\"", True),
+    ("echo", f"echo \"python {CCP} shortcut {SC12} -X PUT -d '{{}}'\"", True),
+    ("printf without -v", f"printf '%s' \"python {CCP} shortcut {SC12} -X PUT -d '{{}}'\"", True),
+    ("Write-Host", f"Write-Host \"python {CCP} shortcut {SC12} -X PUT -d '{{}}'\"", False),
+):
+    expect(f"quoted cc_api text stays prose ({label})", bc.from_command(command, posix) == [])
+expect("a bodyless quoted cc_api string is a GET, never a write",
+       all(not bc.is_write(c) for c in bc.from_command(f"ssh host 'python {CCP} shortcut {SC12}'", True)))
+
+# Round-3 false denials: prose that merely names the command is never a write.
+PROSE_BODY = f"{CCP} shortcut {SC12} -X PUT -d @body.json"
+for label, command, posix in (
+    ("--body=\"...\" glued with =", f'gh pr create --title t --body="python {PROSE_BODY}"', True),
+    ("MSG assignment with words first", f'MSG="Joe, run {PROSE_BODY}"', True),
+    ("PowerShell $msg with words first", f'$msg = "please run {PROSE_BODY}"', False),
+    ("python script argument", f'python tools/notify.py "please run {PROSE_BODY}"', True),
+    ("node script argument", f"node notes.js \"{CCP.replace('.py', '.mjs')} shortcut /api/v3/stories -X POST -d '{{}}'\"", True),
+    ("script argument after e.g.", f"python x.py \"e.g. {CCP} linear /graphql -d '{{}}'\"", True),
+    ("rg search", f'rg "python {PROSE_BODY}" refs', True),
+    ("git grep search", f'git grep "python {PROSE_BODY}"', True),
+    ("rg piped to head", f'rg "python {PROSE_BODY}" refs | head', True),
+    ("grep search", f'grep -rn "python {PROSE_BODY}" refs', True),
+    ("Select-String search", f'Select-String -Pattern "python {PROSE_BODY}" -Path refs', False),
+    ("findstr search", f'findstr /s "python {PROSE_BODY}" *.md', False),
+):
+    expect(f"prose naming cc_api stays prose ({label})", bc.from_command(command, posix) == [])
+for label, command, posix in (
+    ("bash -c after prose-looking words", f'bash -c "python {PROSE_BODY}"', True),
+    ("env assignment then python", f"ssh host 'FOO=1 python {PROSE_BODY}'", True),
+    ("sudo env python", f"ssh host 'sudo env python {PROSE_BODY}'", True),
+    ("python.exe with a path", f"ssh host 'C:/Python/python.exe {PROSE_BODY}'", True),
+    ("glued -d quoted body after python -X utf8", f"ssh host 'python -X utf8 {CCP} shortcut {SC12} -d\"{{}}\"'", True),
+):
+    got = bc.from_command(command, posix)
+    expect(f"cc_api write still parsed ({label})", len(got) == 1 and got[0].path == SC12 and bc.is_write(got[0]))
+# `printf -v` is rewritten only for the display-segment pass; a body that says so is judged as written.
+got = bc.from_command(f"{CC} shortcut {SC12}/comments -X POST -d '{{\"text\":\"use printf -v x to assign\"}}'", True)
+expect("a body mentioning printf -v is parsed byte-identical", len(got) == 1 and got[0].body == {"text": "use printf -v x to assign"})
+
+# An unreadable -d @file on a Shortcut story PUT cannot be shown to avoid the ceiling states.
+def raw_code(tin, tool="Bash"):
+    raw_guard.read_payload = lambda: {"tool_name": tool, "tool_input": tin, "cwd": "", "transcript_path": ""}
+    try:
+        with contextlib.redirect_stderr(io.StringIO()):
+            raw_guard.main()
+        return 0
+    except SystemExit as e:
+        return e.code
+
+expect("shortcut-raw-write-guard: a PUT with an unreadable -d @file is DENIED",
+       raw_code(cmd("shortcut", "/api/v3/stories/12", "-X PUT -d @/nonexistent/b.json")) == 2)
+expect("shortcut-raw-write-guard: a PATCH with an unreadable -d @file is DENIED",
+       raw_code(cmd("shortcut", "/api/v3/stories/12", "-X PATCH -d @/nonexistent/b.json")) == 2)
+BULK = "/api/v3/stories/bulk"
+expect("shortcut-raw-write-guard: a cc_api bulk PUT to Complete is DENIED",
+       raw_code(cmd("shortcut", BULK, "-X PUT -d '{\"story_ids\":[12],\"workflow_state_id\":500018258}'")) == 2)
+expect("shortcut-raw-write-guard: an api_write bulk PUT to Ready for deploy is DENIED",
+       raw_code({"service": "shortcut", "method": "PUT", "path": BULK, "body": {"story_ids": [12], "workflow_state_id": 500018659}}, WRITE) == 2)
+expect("shortcut-raw-write-guard: a bulk PUT with an unreadable -d @file is DENIED",
+       raw_code(cmd("shortcut", BULK, "-X PUT -d @/nonexistent/b.json")) == 2)
+expect("shortcut-raw-write-guard: a bulk PUT to Testing passes",
+       raw_code(cmd("shortcut", BULK, "-X PUT -d '{\"story_ids\":[12],\"workflow_state_id\":500018257}'")) == 0)
+expect("shortcut-raw-write-guard: a bulk story create is left to the create guard",
+       raw_code(cmd("shortcut", BULK, "-X POST -d '{\"stories\":[{\"name\":\"x\",\"workflow_state_id\":500018258}]}'")) == 0)
+expect("shortcut-raw-write-guard: an unreadable body on a comment POST is not a ceiling matter",
+       raw_code(cmd("shortcut", "/api/v3/stories/12/comments", "-X POST -d @/nonexistent/b.json")) == 0)
+
 sys.exit(_testlib.summarize(fails))

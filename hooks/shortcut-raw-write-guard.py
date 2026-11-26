@@ -46,7 +46,7 @@ if str(_HOOKS_DIR) not in sys.path:
 try:
     import _hookboot  # retries a shared module another session is mid-way through writing
     from _hooklib import read_payload, deny, is_tool_result_entry, is_injected_user_entry, split_command_segments
-    from _broker_calls import calls_of as broker_calls_of, body_text, shortcut_story_id
+    from _broker_calls import calls_of as broker_calls_of, body_text, shortcut_path, shortcut_story_id
     _spec = importlib.util.spec_from_file_location("_shortcut_mutation_guard", _HOOKS_DIR / "shortcut-mutation-guard.py")
     _mutation_guard = importlib.util.module_from_spec(_spec)
     _spec.loader.exec_module(_mutation_guard)
@@ -178,7 +178,11 @@ def main() -> None:
     story_ids = written_story_ids(command)
     # A write through the token broker (api_write, or a cc_api command) names no URL. The broker's own
     # ownership rule decides the requester there, so only the ceiling below applies to it.
-    broker_writes = [c for c in broker_calls_of(tool_name, tool_input, payload.get("cwd")) if shortcut_story_id(c) is not None]
+    # `/stories/bulk` PUT/PATCH/DELETE moves many stories at once and names no id in its path: its body carries
+    # the state, so it takes the same ceiling check. A bulk POST is creation, `shortcut-create-guard.py`'s.
+    broker_writes = [c for c in broker_calls_of(tool_name, tool_input, payload.get("cwd"))
+                     if shortcut_story_id(c) is not None
+                     or (c.method in ("PUT", "PATCH", "DELETE") and shortcut_path(c) == "/api/v3/stories/bulk")]
     if not (story_ids or broker_writes) or os.environ.get(OVERRIDE_ENV):
         sys.exit(0)
 
@@ -186,6 +190,15 @@ def main() -> None:
     transcript_path = payload.get("transcript_path", "")
     if any(skill_invoked(texts, transcript_path, skill) for skill in EXEMPT_SKILLS):
         sys.exit(0)
+
+    if any(c.method in ("PUT", "PATCH") and c.body_unreadable and "/comments" not in shortcut_path(c) for c in broker_writes):
+        # body_text is "" for an unreadable `-d @file`, so the ceiling check below could not see a
+        # state id in it: refuse rather than let that body through unjudged.
+        deny(
+            "[shortcut-raw-write-guard] This Shortcut story write sends a `-d @file` body that cannot be "
+            "read, so it cannot be checked against the Testing ceiling. Fix the file path or encoding "
+            "(UTF-8), or pass the body inline."
+        )
 
     if any(state in command or any(state in body_text(c) for c in broker_writes) for state in CEILING_STATE_IDS):
         deny(

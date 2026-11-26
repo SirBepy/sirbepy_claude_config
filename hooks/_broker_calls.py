@@ -10,8 +10,8 @@ service host) and `body`, and `cc_api` carries `SERVICE PATH [-X METHOD] [-d JSO
 module turns either into one `BrokerCall`, so each guard asks the same question of a broker
 write that it asks of a curl, and no check is skipped by choosing the broker.
 
-`api_read` is never a `BrokerCall`: a read has no prose to verify and no create to ground-check,
-and the settings.json matchers do not list it.
+`api_read` is never a `BrokerCall`. `from_command` returns every `cc_api` call, GETs included
+(the verb is not known until parsed), so a guard filters with `is_write`.
 
 Imported through the guards' own loud try/except, like `_hooklib`: a broken file here blocks the
 guards that import it (fail closed), never disarms them.
@@ -23,6 +23,7 @@ import re
 import shlex
 from pathlib import Path
 from typing import Any, NamedTuple
+from urllib.parse import unquote
 
 from _hooklib import basename, command_word, split_command_segments, tokenize_command, without_display_segments
 
@@ -37,6 +38,20 @@ _SUBSTITUTION_RE = re.compile(r"\$\(|`")
 _SHELL_STRING_PREV_RE = re.compile(r"-[a-z]*c|-command|-encodedcommand|-argumentlist|/c|/k|eval|iex|invoke-expression")
 _PIPE_TO_SHELL_RE = re.compile(r"\|\s*&?\s*(?:\S*[\/])?(?:bash|sh|zsh|pwsh|powershell|iex|invoke-expression)(?:\.exe)?\b", re.IGNORECASE)
 _LONG_OPTIONS = ("--method", "--data", "--out-file", "--download")
+_SERVICES = {"shortcut", "linear", "trello", "figma", "clockify", "hubstaff"}
+# A quoted string that opens with the cc_api command is a call; consumers filter by method, so a bodyless one is a GET and ignored.
+_PRINTF_ASSIGN_RE = re.compile(r"(?<![\w.-])printf(?=\s+-v\s)")
+_PROSE_COMMANDS = {"echo", "printf", "write-host", "write-output", "write-error", "write-warning", "write-verbose"}
+_INTERPRETERS = {"python", "python3", "py", "node", "bash", "sh", "pwsh", "powershell"}
+_ENV_ASSIGN_RE = re.compile(r"^\$?\w+=")
+_PLAIN_ENV_ASSIGN_RE = re.compile(r"^\$?\w+=[\w./:~-]*$")
+# Commands whose quoted arguments are search patterns, never something they run.
+_SEARCH_COMMANDS = {"rg", "grep", "egrep", "fgrep", "select-string", "findstr"}
+# A word that may stand before the cc_api script when something runs it: an interpreter or wrapper basename.
+_RUNNER_RE = re.compile(r"(?:python[\d.]*|py|node|bun|deno|uv|run|env|sudo|nohup|time|exec|command)(?:\.exe)?")
+_INTERPRETER_RE = re.compile(r"(?:python[\d.]*|py|node|bun|deno)(?:\.exe)?")
+# A script file handed to an interpreter: whatever follows it is that script's arguments.
+_SCRIPT_FILE_RE = re.compile(r"\.(?:py|m?js|cjs|ts|sh|ps1)$", re.IGNORECASE)
 # Shortcut story creation: a POST to the collection itself or to its bulk form.
 _SHORTCUT_CREATE_PATHS = {"/api/v3/stories", "/api/v3/stories/bulk"}
 _SHORTCUT_STORY_ID_RE = re.compile(r"^/api/v3/stories/(\d+)(?:/|$)")
@@ -87,10 +102,21 @@ def is_write(call: BrokerCall) -> bool:
 
 
 def shortcut_path(call: BrokerCall) -> str:
-    """The Shortcut path without query string or trailing slash, lowercased; "" for another service."""
+    """The Shortcut path canonicalised (no query, repeated slashes, `.`/`..`, trailing slash; lowercased); "" for another service."""
     if call.service != "shortcut":
         return ""
-    return "/" + call.path.split("?")[0].strip("/").lower() if call.path.strip("/") else ""
+    parts: list = []
+    for seg in unquote(call.path.split("?")[0].split("#")[0]).lower().split("/"):
+        if seg in ("", "."):
+            continue
+        if seg == "..":
+            if parts:
+                parts.pop()
+            continue
+        parts.append(seg)
+    # Repeated slashes, `.`/`..` segments, a missing leading slash and %2e-style escapes all
+    # collapse to the one spelling the create paths and the story-id match look for.
+    return "/" + "/".join(parts) if parts else ""
 
 
 def is_shortcut_creation(call: BrokerCall) -> bool:
@@ -154,13 +180,15 @@ def _parse_args(args: list, cwd: str | None) -> BrokerCall | None:
             value = a[2:] or None  # `-XPOST`, `-d@file`
             if value and value.startswith("="):
                 value = value[1:] or None  # argparse reads `-X=POST` as POST
-        elif a.startswith("-") and a != "-":
-            i += 1  # a flag this hook does not know
+        if flag is None and a.startswith("-") and a != "-":
+            # A flag this hook does not know. Before the service it may take a value
+            # (`--timeout 30 shortcut ...`): swallow the next word unless it is a service, so the
+            # value never becomes the service. After the service the path is never swallowed.
+            nxt = args[i + 1] if i + 1 < len(args) else None
+            takes_value = "=" not in a and not positionals and nxt is not None and nxt.lower() not in _SERVICES and not nxt.startswith("-")
+            i += 2 if takes_value else 1
             continue
         if flag is None:
-            if a.startswith("-") and a != "-":
-                i += 1
-                continue
             positionals.append(a)
             i += 1
             continue
@@ -193,6 +221,39 @@ def _parse_args(args: list, cwd: str | None) -> BrokerCall | None:
     return _make(positionals[0], method, positionals[1], body, unreadable)
 
 
+def _only_runners_before(words: list, end: int) -> bool:
+    """True when every word before `words[end]` is a runner, an env assignment, an option, or an option's value."""
+    for k in range(end):
+        w = words[k]
+        if w.startswith("-") or _PLAIN_ENV_ASSIGN_RE.match(w) or (k and words[k - 1].startswith("-")):
+            continue
+        if not _RUNNER_RE.fullmatch(basename(command_word(w))):
+            return False
+    return True
+
+
+def _opens_with_cc_api(text: str, posix: bool) -> bool:
+    """True when a statement inside `text` runs the cc_api script: it comes first, or only runners
+    (interpreter, wrapper, option, env assignment) stand before it. Words before it that are anything
+    else (`please run cc_api.py ...`) make the string prose."""
+    text = text.strip()
+    # Two readings of a leading `K=`: the value of an assignment whose string follows (`CMD="python cc_api.py ..."`,
+    # so `K=` is dropped), or a real env prefix (`FOO=1 python cc_api.py`, so the whole `K=V` word is dropped).
+    # The second only counts for a plain value: `MSG=Joe, run cc_api.py` is prose.
+    for reading, drop in ((_ENV_ASSIGN_RE.sub("", text, count=1), _ENV_ASSIGN_RE), (text, _PLAIN_ENV_ASSIGN_RE)):
+        for segment in split_command_segments(reading):
+            words = _split(segment, posix)
+            while words and drop.match(words[0]):
+                words = words[1:]
+            for j, w in enumerate(words):
+                if basename(command_word(w)) in CC_API_SCRIPTS:
+                    # `python3.12 cc_api.py`, `env python cc_api.py`, `python -X utf8 cc_api.py`: any wrapper or interpreter spelling.
+                    if _only_runners_before(words, j):
+                        return True
+                    break
+    return False
+
+
 def _scan(text: str, posix: bool, cwd, substitutions_only: bool, depth: int, calls: list) -> None:
     if depth > _MAX_NESTING:
         return
@@ -206,10 +267,22 @@ def _scan(text: str, posix: bool, cwd, substitutions_only: bool, depth: int, cal
                 if call is not None and call not in calls:
                     calls.append(call)
             elif re.search(r"\s", tok) and "cc_api" in tok.lower():
-                # Only a string a shell runs (`bash -c "..."`, `eval`, a pipe into a shell) or a `$(...)`
-                # span is a call: the same words in a `--body` or a message are prose.
+                # A string a shell runs (`bash -c "..."`, `eval`, a pipe into a shell), a `$(...)` span,
+                # or a string that opens with the cc_api command (here-string, `CMD="..."; eval $CMD`,
+                # `printf -v CMD ...`, `ssh host '...'`) is a call: the same words as the VALUE of an option
+                # (`--body`, `-m`) or an argument of echo/printf/Write-Host are prose.
                 prev = tokens[i - 1].lower() if i else ""
-                runs = shell_fed or _SHELL_STRING_PREV_RE.fullmatch(prev) or _SUBSTITUTION_RE.search(tok)
+                first = basename(command_word(tokens[0])).lower() if tokens else ""
+                is_prose_cmd = (
+                    (first in _PROSE_COMMANDS and not (first == "printf" and tokens[1:2] == ["-v"]))
+                    or first.removesuffix(".exe") in _SEARCH_COMMANDS
+                    or (first == "git" and len(tokens) > 1 and tokens[1].lower() == "grep")
+                    # `python notify.py "please run cc_api.py ..."`: an argument of a script, not a command.
+                    or (_INTERPRETER_RE.fullmatch(first) and any(_SCRIPT_FILE_RE.search(t) for t in tokens[1:i]))
+                )
+                # `--body="..."` glues the prose to its option, so a token that starts with `-` is an option value too.
+                opens_command = not is_prose_cmd and not prev.startswith("-") and not tok.startswith("-") and _opens_with_cc_api(tok, posix)
+                runs = shell_fed or _SHELL_STRING_PREV_RE.fullmatch(prev) or _SUBSTITUTION_RE.search(tok) or opens_command
                 if runs and (not substitutions_only or _SUBSTITUTION_RE.search(tok)):
                     _scan(tok, posix, cwd, False, depth + 1, calls)
 
@@ -221,14 +294,24 @@ def from_command(command: str, posix: bool = True, cwd: str | None = None) -> li
         return []
     # The shell deletes a backslash (backtick in PowerShell) before a newline.
     joined = re.sub(r"\\\r?\n" if posix else r"`\r?\n", "", command)
+    # `printf -v VAR fmt str` assigns instead of printing, so it must not be dropped as a display statement.
+    # The rewrite keeps the length and only feeds the display-segment decision; the text parsed for
+    # calls and bodies is always the original.
+    rewritten = _PRINTF_ASSIGN_RE.sub("printx", joined)
+    stripped = without_display_segments(rewritten)
+    if len(stripped) == len(joined):
+        visible = "".join(c if s == r else " " for c, s, r in zip(joined, stripped, rewritten))
+    else:
+        visible = stripped
     calls: list = []
-    _scan(without_display_segments(joined), posix, cwd, False, 0, calls)
+    _scan(visible, posix, cwd, False, 0, calls)
     _scan(joined, posix, cwd, True, 0, calls)
     return calls
 
 
 def calls_of(tool_name: str, tool_input, cwd: str | None = None) -> list:
-    """Every broker write a tool use makes: the `api_write` tool, or `cc_api` inside a shell command."""
+    """Every broker call a tool use makes: the `api_write` tool, or any `cc_api` call inside a shell
+    command (GETs included; callers filter with `is_write`)."""
     if tool_name == BROKER_WRITE_TOOL:
         call = from_tool(tool_name, tool_input)
         return [call] if call else []

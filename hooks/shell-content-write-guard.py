@@ -160,9 +160,27 @@ def cmdlet_target(masked: str, end_idx: int) -> str:
 
 
 def tee_targets(masked: str, end_idx: int) -> list[str]:
-    m = STATEMENT_BOUNDARY_RE.search(masked, end_idx)
+    m = _TEE_SPAN_END_RE.search(masked, end_idx)
     tokens = masked[end_idx : m.start() if m else len(masked)].split()
-    return [clean_target(t) for t in tokens if not t.startswith("-")]
+    targets: list[str] = []
+    skip_next = False
+    for t in tokens:
+        if skip_next:
+            # The word after a bare `>`/`<` is that redirect's own target; REDIRECT_RE judges it.
+            skip_next = False
+            continue
+        if _TEE_REDIRECT_TOKEN_RE.match(t):
+            skip_next = _TEE_REDIRECT_TOKEN_RE.fullmatch(t) is not None
+            continue
+        if not t.startswith("-"):
+            targets.append(clean_target(t))
+    return targets
+
+# A redirect operator glued or not to its target (`2>`, `>`, `>>`, `&>`, `<`, `2>/tmp/x`).
+_TEE_REDIRECT_TOKEN_RE = re.compile(r"^(?:\d*(?:>{1,2}|<(?!>))|&>>?|\*>>?)")
+# Ends a tee's argument span. The `&` of `2>&1` / `>&2` is part of a descriptor duplication, so it
+# stays inside the span (a target after it is still tee's); `&&` and a background `&` end it.
+_TEE_SPAN_END_RE = re.compile(r"[|;(){\n]|(?<![<>])&(?!>)")
 
 HERESTRING_RE = re.compile(r"@'.*?'@|@\".*?\"@", re.DOTALL)
 # Bash escapes " with \; PowerShell never does (backtick or doubled "" instead). One
