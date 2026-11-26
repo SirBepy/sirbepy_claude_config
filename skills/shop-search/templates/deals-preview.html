@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<!-- Deals page template for the shop-search skill. Filled by scripts/build_deals_page.py from a results
+     JSON (see deals-results.example.json); never hand-build the page. Layout rules, all deliberate:
+     1. Top 3 recommended cards first, green. Green means RECOMMENDED and nothing else.
+     2. One price-sorted list below, cheapest first, with a stated sort line; details folded per row.
+     3. Group sections (best per group, docks, per-shop campaign status) are collapsed.
+     4. Tags: CURRENT (price live now), ANNOUNCED (future campaign, not a price), NOT IN STOCK,
+        APP/WEB (how a price was read). A sale is only CURRENT when its price was read on the page. -->
+<style>
+body{font:14px/1.45 system-ui,Segoe UI,sans-serif;color:#1d1d1f;margin:0;max-width:900px}
+h1{font-size:22px;margin:0 0 4px}
+h2{font-size:16px;margin:26px 0 8px}
+p{margin:6px 0}
+.muted{color:#5a5a5a;font-size:13px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:10px 0}
+.card{border:2px solid #2b7a3d;background:#eaf8ed;border-radius:8px;padding:12px 14px}
+.card .rank{font-size:12px;font-weight:700;color:#1f6130;text-transform:uppercase;letter-spacing:.04em}
+.card .shop{font-size:17px;font-weight:700;margin:2px 0}
+.card .total{font-size:24px;font-weight:700;margin:6px 0 2px}
+.card .why{margin:6px 0}
+.tag{display:inline-block;padding:1px 8px;border-radius:9px;font-size:11px;font-weight:600;white-space:nowrap}
+.cur{background:#dcebfa;color:#0b4a8a}
+.ann{background:#ffe0b3;color:#7a4300}
+.bad{background:#fde2e2;color:#8a1111}
+.rec{background:#2b7a3d;color:#fff}
+.app{background:#ece8f8;color:#41307a}
+.web{background:#f1f1f1;color:#444}
+.list details.row{border:1px solid #d6d6d6;border-radius:6px;margin:5px 0;background:#fff}
+.list details.row.green{border:2px solid #2b7a3d;background:#eaf8ed}
+.list summary{display:grid;grid-template-columns:28px 190px 1fr 90px 120px;gap:8px;align-items:center;padding:8px 10px;cursor:pointer;list-style:none}
+.list summary::-webkit-details-marker{display:none}
+.list summary .t{font-weight:700;text-align:right}
+.list .d{padding:4px 12px 12px 46px;border-top:1px dashed #ccc;font-size:13px}
+.list .d dl{display:grid;grid-template-columns:130px 1fr;gap:3px 10px;margin:8px 0 0}
+.list .d dt{color:#555}
+.list .d dd{margin:0}
+.box{border:2px solid #2b7a3d;background:#f4fff6;padding:10px 14px;border-radius:8px;margin:12px 0}
+.warn{border:1px solid #b36b00;background:#fffaf0;padding:8px 12px;border-radius:6px;margin:10px 0;font-size:13px}
+details.sec{border:1px solid #d6d6d6;border-radius:6px;margin:8px 0;padding:6px 12px}
+details.sec>summary{cursor:pointer;font-weight:700;font-size:15px;padding:4px 0}
+table{border-collapse:collapse;width:100%;margin:8px 0;font-size:13px}
+th,td{border:1px solid #d6d6d6;padding:4px 7px;text-align:left;vertical-align:top}
+th{background:#f1f3f5}
+td.n{text-align:right;white-space:nowrap}
+a{color:#0b5cad}
+</style></head><body>
+
+<h1>{{TITLE}}</h1>
+<p class="muted">{{INTRO}}</p>
+
+<h2>Recommended picks</h2>
+<div class="cards">
+{{PICKS}}
+</div>
+
+{{ACTIONS}}
+
+<h2>Full list</h2>
+<p>{{SORT_LINE}}</p>
+
+<div class="list">
+{{ROWS}}
+</div>
+<p class="muted">{{FOOTNOTE}}</p>
+
+{{SECTIONS}}
+
+{{NOT_VERIFIED}}
+</body></html>

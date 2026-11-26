@@ -1,0 +1,81 @@
+{
+  "title": "Example: two internal 4 TB CMR NAS drives",
+  "intro": "EXAMPLE DATA from 2026-11-25, replace everything. Two internal 3.5 inch 4 TB CMR NAS drives, bought by a PDV-paying company, so every total is NET (ex VAT) with shipping added. Prices were read on the date shown: re-read before ordering. No Black Friday 4 TB deal was announced, so every price is [[cur|CURRENT]].",
+  "picks": [
+    {
+      "rank": "Pick 1, safest",
+      "shop": "Senetic.hr",
+      "what": "Seagate IronWolf ST4000VN006 + WD Red Plus WD40EFPX",
+      "total": "364.15 EUR net",
+      "why": "Two different brands, both in stock, one parcel, one invoice. About 20 EUR above the cheapest, paid for certainty.",
+      "links": [
+        {"text": "IronWolf", "url": "https://www.senetic.hr/product/ST4000VN006"},
+        {"text": "WD Red Plus", "url": "https://www.senetic.hr/product/WD40EFPX"}
+      ]
+    },
+    {
+      "rank": "Pick 2, cheapest mixed pair",
+      "shop": "Tech24.hr + hgspot.hr",
+      "what": "IronWolf ST4000VN006 (Tech24) + WD Red Plus WD40EFZZ (hgspot)",
+      "total": "363.59 EUR net",
+      "why": "0.56 EUR under pick 1, but two shops and two parcels, and Tech24 delivers in 7 to 11 working days.",
+      "links": [{"text": "Tech24", "url": "https://tech24.hr/proizvod/4tb-seagate-ironwolf-st4000vn006-5400rpm-256mb/"}]
+    },
+    {
+      "rank": "Pick 3, cheapest in stock",
+      "shop": "geniuzcom.at (Austria)",
+      "what": "2 x Seagate IronWolf ST4000VN006 (same brand)",
+      "total": "343.42 EUR net",
+      "why": "About 21 EUR cheaper than pick 1. Needs a company account with an EU VAT ID (0 percent VAT) and only 1 year statutory business warranty.",
+      "links": [{"text": "geniuzcom IronWolf", "url": "https://geniuzcom.at/seagate-ironwolf-st4000vn006-festplatte-4-tb"}]
+    }
+  ],
+  "actions": [
+    "Buy pick 1 or pick 2 now: no 4 TB deal is announced and prices sit near their 2-month low (a judgment, not a measurement).",
+    "**Re-check on the Black Friday day and on Cyber Monday**: the shops whose campaigns are [[ann|ANNOUNCED]] but show no drive price yet."
+  ],
+  "rows": [
+    {
+      "shop": "iPon.hr", "what": "2 x IronWolf ST4000VN006", "total": 340.48, "pick": null,
+      "status": "bad", "sources": ["web"],
+      "details": [["Price", "2 x 210.30 gross = 420.60, net 336.48"], ["Shipping", "GLS 5.00 gross (4.00 net)"],
+                  ["Warranty", "24 months on page, 12 months for business buyers per terms"]],
+      "links": [{"text": "Open iPon page", "url": "https://iponcomp.hr/shop/proizvod/seagate-ironwolf-4tb-35-5400rpm-256mb-sata-st4000vn006/1979645"}]
+    },
+    {
+      "shop": "geniuzcom.at", "what": "2 x IronWolf ST4000VN006", "total": 343.42, "pick": 3,
+      "status": "current", "sources": ["web"],
+      "details": [["Price", "2 x 197.11 gross incl 20% AT VAT = 394.22, net 328.52"], ["Shipping", "14.90 per parcel, taken as net (conservative)"],
+                  ["How to buy", "EU B2B 0 percent VAT with a valid VAT ID, reverse charge: confirm with the accountant"]],
+      "links": [{"text": "Open geniuzcom page", "url": "https://geniuzcom.at/seagate-ironwolf-st4000vn006-festplatte-4-tb"}]
+    },
+    {
+      "shop": "Tech24.hr + hgspot.hr", "what": "IronWolf (Tech24) + WD Red Plus WD40EFZZ (hgspot)", "total": 363.59, "pick": 2,
+      "status": "current", "sources": ["web", "app"],
+      "details": [["Price", "213.50 + 230.00 = 443.50 gross, net 354.80"], ["Shipping", "8.79 net, two parcels"]],
+      "links": [{"text": "Tech24", "url": "https://tech24.hr/proizvod/4tb-seagate-ironwolf-st4000vn006-5400rpm-256mb/"}]
+    },
+    {
+      "shop": "Senetic.hr", "what": "IronWolf ST4000VN006 + WD Red Plus WD40EFPX", "total": 364.15, "pick": 1,
+      "status": "current", "sources": ["web"],
+      "details": [["Price", "211.09 + 233.60 = 444.69 gross, net 355.75"], ["Shipping", "10.50 gross (8.40 net), one order"]],
+      "links": [{"text": "IronWolf", "url": "https://www.senetic.hr/product/ST4000VN006"}]
+    }
+  ],
+  "footnote": "Net = gross / 1.25 for Croatia, / 1.20 for Austria. Excluded: SMR, WD Blue, Barracuda, plain WD Red, refurbished, third-party marketplace sellers. [[app|APP]] = read by the scripts in this skill, [[web|WEB]] = read by hand from the shop's own page.",
+  "sections": [
+    {
+      "title": "Black Friday status per shop",
+      "blocks": [{
+        "table": {
+          "columns": ["Shop", "Finding", "Status"],
+          "rows": [
+            ["hgspot.hr", "Webshop campaign opens 27.11 00:30, no storage items on the page", {"text": "ANNOUNCED", "tag": "ann"}],
+            ["links.hr", "Daily discounts all November, none are hard drives", {"text": "LIVE, no HDD", "tag": "cur"}]
+          ]
+        }
+      }]
+    }
+  ],
+  "not_verified": "R1 invoice steps at every Croatian shop; company return routes; Amazon.it, .fr, .es; idealo and geizhals price history."
+}
