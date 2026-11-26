@@ -83,7 +83,7 @@ After applying fixes in Mode 2, check whether the skill has `skills/<name>/evals
   refuses to compare two runs whose fixture set changed.
 
 - **It does not** - say so plainly rather than implying the fixes are verified. A convention fix with
-  no eval behind it is unmeasured, and `/rate-it` is currently the only skill with fixtures.
+  no eval behind it is unmeasured.
 
 Never invent a pass rate, and never grade a skill's output yourself in the same session that edited
 it: the harness spawns a separate tool-less process for exactly that reason.
@@ -109,7 +109,7 @@ Rules are split into two severity levels. FAIL means the skill has a real proble
 - [ ] No hardcoded user names (e.g. "Joe"). Use "the dev", "the user", or "you" instead. Personal names leak identity and reduce portability.
 - [ ] Every Agent tool dispatch the skill specifies pins `model: 'sonnet'` explicitly (never inherits the session model)
 - [ ] Every subagent dispatch prompt includes one of the three staging lines `hooks/dispatch-preamble-guard.py` accepts, from `refs/builder-preamble.md`: the default "Commit your own work with /commit before your report-back, by pathspec, only the files you changed."; "Leave all changes unstaged. The main agent will run /commit by pathspec after your report-back." (read-only dispatches, shared-index repos, parallel builders in one tree); or "Stage your changes but do NOT commit. The main agent will run /commit after your report-back." (only when the orchestrator must review first)
-- [ ] Comment guidance for any code the skill generates follows CLAUDE.md's Code Style rule: a comment says WHY, not what. The numeric cap was removed by todo 922 on 2026-09-05.
+- [ ] Comment guidance for any code the skill generates follows CLAUDE.md's Code Style rule: a comment says WHY, not what.
 
 ### WARN rules (flag but don't force)
 

@@ -8,14 +8,6 @@ argument-hint: "[optional scope note, e.g. `just the backend` or `security only`
 
 > The whole-repo counterpart to `/code-review`. That one judges a diff; this one judges the thing.
 
-Built 2026-09-26 after a survey of every publicly available Claude Code audit skill found nothing
-worth adopting: the official Anthropic marketplace has no whole-repo audit plugin, and the five
-community candidates each carried a disqualifying cost (a large unwanted plugin surface, a hard
-requirement on Opus plus a memory MCP server, a TS/JS-only scope, or a single-commit repo whose star
-count was not a quality signal). Three ideas from them were worth stealing and are baked in below:
-a mandatory "looks bad but is actually fine" section, an adversarial refutation pass over the worst
-findings, and file:line-or-it-does-not-exist.
-
 ## What this is not
 
 - **Not `/code-review`.** That reads a diff. This reads the repository.

@@ -1,6 +1,6 @@
 ---
 name: create-logo
-description: Designs professional SVG logos end-to-end - brief, 6 distinct concepts in a self-contained HTML showcase, iteration, export and variants. Pure SVG, no external image APIs.
+description: Designs professional SVG logos end-to-end - brief, 6 distinct concepts in a self-contained HTML showcase, iteration, export and variants. Pure SVG by default.
 disable-model-invocation: true
 argument-hint: "<brand/app name or brief>"
 ---
@@ -9,7 +9,7 @@ argument-hint: "<brand/app name or brief>"
 
 > From brief to final mark: 6 genuinely different SVG concepts, shown side by side, iterated until one wins.
 
-Synthesized from the best public logo skills (op7418/logo-generator-skill, neonwatty/logo-designer-skill, rknall/svg-logo-designer) plus Anthropic's canvas-design philosophy step. Pure SVG authoring - no Gemini/image-model dependency, no Python requirement.
+Synthesized from the best public logo skills (op7418/logo-generator-skill, neonwatty/logo-designer-skill, rknall/svg-logo-designer) plus Anthropic's canvas-design philosophy step. Pure SVG authoring by default; an image model is used only for the optional raster assist in Phase 2. No Python requirement.
 
 ## When to use
 

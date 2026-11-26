@@ -43,11 +43,8 @@ this app means: invoke /supervised-run") is the fallback to try next.
    - **Non-zero exit:** supervisor unreachable (or a real error) -> go to Fallback.
    - **`-Root` defaults to the current shell's cwd, not to `-Project`.** If the target repo differs
      from the session's cwd (e.g. verifying a sibling project from another project's session),
-     always pass `-Root "<absolute-path>"` explicitly. Incident (2026-08-11, zng-admin session):
-     `ensure -Project zng-biller -Cmd "flutter run ..."` was called with no `-Root` while the shell
-     was still in zng-admin's folder - it launched a second zng-admin instance
-     (`zng-admin:flutter-run-4`) instead of zng-biller, caught only by `sv.ps1 ls` showing two
-     `zng-admin:` entries and zero `zng-biller:` ones.
+     always pass `-Root "<absolute-path>"` explicitly; otherwise the entry launches the cwd's project
+     under the wrong name.
 
 2. **On failure, clean up before you retry.** If the process is `crashed` (`sv.ps1 ls` or `sv.ps1 logs -Id <id>`):
    - Read the logs to see why.

@@ -65,9 +65,6 @@ ranking into chunks of at most `DEEP_CHUNK_SIZE` (30) todos, and give the first 
 (6) chunks a deep pass - 180 todos of real coverage. A dedupe-loser is chunked by its id like any
 other todo, never added out-of-band.
 
-The old rule deep-passed only the 40 lowest ids, which silently starved the NEWEST half of any
-backlog past 40 - exactly the half most likely to still be wrong. Chunking replaces that.
-
 **Skill-dependency carve-out, independent of size.** A todo whose re-verification can only be done by
 INVOKING a slash command should not be delegated: a skill run drives its own questions, commits, and nested dispatches, which belong to the main agent. The main agent performs
 that todo's deep pass itself, inline, pulling it out of its chunk before dispatch, even inside an

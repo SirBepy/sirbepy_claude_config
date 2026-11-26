@@ -10,8 +10,7 @@ argument-hint: "[--plan-only] [todo ids]"
 > Every todo in the backlog gets done, or gets named as waiting on Joe. The run opens with a
 > backlog cleanup, one read-only scout and ONE card, then worktree subs each close a few todos in
 > file-disjoint lanes, master is tested after every merge, and an independent per-commit review
-> closes the run. Replaces `/loop-todos`; the mechanics come from the
-> 2026-11-07 run, which closed 57 of 69 todos in 19 subs with zero merge conflicts.
+> closes the run.
 
 **Trigger:** `/finish-todos` only. Never auto-invoke.
 

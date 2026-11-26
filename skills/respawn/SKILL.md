@@ -10,9 +10,8 @@ argument-hint: "[unattended] [optional note / model override, e.g. `opus` or `ne
 > This chat is replaced, the work survives. One call spawns a successor in the same project, hands
 > it everything as a real visible message, and closes this chat at turn end.
 
-Replaces Claude Conductor's retired "Handoff to next AI" menu button, which hid its context in
-`.for_bepy/HANDOFF.md` and coordinated through a `<HANDOFF_READY/>` sentinel. Both are gone. The
-context now lives in the successor's first user message, where Joe can read it.
+The context lives in the successor's first user message, where Joe can read it, not in a hidden
+file.
 
 **Requires the `respawn` MCP tool** (Conductor-hosted sessions only). If it isn't in your tool
 list, restart the app and retry first - MCP tools register at session start, so a session older

@@ -5,10 +5,8 @@ description: "Drives an installed Android app via adb: tap, type, screenshot. No
 
 # android-drive
 
-> Stop re-deriving the adb tap/screenshot/inspect loop by hand. The loop was hand-rolled
-> roughly 20 times in one session on 2026-08-12, with the same avoidable mistakes recurring
-> inside that single session - this skill exists to structurally prevent those, not just
-> document them.
+> Drive an installed Android app through one script that encodes the adb gotchas, instead of
+> hand-typing adb calls.
 
 ## Script, not inline shell
 

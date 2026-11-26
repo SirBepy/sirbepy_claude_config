@@ -26,10 +26,11 @@ Check if Wrangler is installed by running:
 wrangler --version  # Requires v4.x+
 ```
 
-If Wrangler is not installed, you should install it by running:
+If Wrangler is not installed, run the package safety check from global `CLAUDE.md` (Packages)
+first, then install a pinned version as a dev dependency:
 
 ```bash
-npm install -D wrangler@latest
+npm install -D wrangler@<checked-version>
 ```
 
 Wherever possible, you should use Wrangler instead of manually constructing API requests.

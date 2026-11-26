@@ -94,12 +94,12 @@ Use AskUserQuestion (multiSelect: true) to pick which characters from the named 
 
 If the user picks "Other", they specify slugs free-form (comma-separated).
 
-Each selected character gets its own slug. Output dir uses the char-slug, NOT the game-slug.
+Each selected character gets its own slug. Output dir is `<game-slug>/<char-slug>/` (see Output).
 
 ### Step 3: Create dirs
 
 For each char-slug in the build list:
-- `mkdir -p <app-data>/characters/<char-slug>/sounds`
+- `mkdir -p <app-data>/characters/<game-slug>/<char-slug>/sounds`
 - If the dir already exists with a `character.json`, ask once whether to overwrite or skip THIS character (don't abort the whole batch).
 
 ### Step 4: Find icon source (one pass per game)
@@ -130,7 +130,7 @@ Aim to download a single bulk source (zip / multi-file archive) that covers most
 
 Some sounds are global to the entire game roster - death screams, generic "yes"/"job done" lines, building completion chimes. Don't duplicate them into every char. Instead, write a SHARED bundle:
 
-- Slug: the game-slug itself (e.g. `army-men-rts`, `warcraft-3`)
+- Dir: `<game-slug>/_shared/` (e.g. `army-men-rts/_shared/`, see Output)
 - `character.json` has `"shared": true` to mark it as a fallback bundle
 - Slots filled with the truly-shared clips (death, work_finished defaults, etc.)
 - Icon: a faction logo / generic emblem for the game
@@ -152,7 +152,7 @@ For each character, for each of these slots:
 | `annoyed` | "stop that", "quit it", complaint, poke-line |
 | `death` | death scream, "I'm hit", final cry |
 
-**Keep ALL candidate sounds you find.** The user has a UI to swap slot mappings later, so the per-char `sounds/` dir is a POOL — every clip we extract goes in, even if it doesn't fit a slot. Delete only failures (corrupt, wrong format, > 5s).
+**Keep ALL candidate sounds you find.** The user has a UI to swap slot mappings later, so the per-char `sounds/` dir is a POOL: every clip we extract goes in, even if it doesn't fit a slot. Delete only failures (corrupt, wrong format, > 10s). Clips of 5-10s follow the clip length rules below.
 
 Filename convention: `<char-slug>-<original-action>-<n>.<ext>` (NOT `<slot>-<n>` — preserve the original action info so the user knows what's what when picking from the pool).
 - e.g. `sarge-select-0.wav`, `sarge-attack-0.wav`, `sarge-spotted-0.wav`, `sarge-mandown-0.wav`
@@ -240,7 +240,7 @@ If any slot was left empty for any char, list explicitly so the user knows.
 
 - Don't ship an icon you couldn't actually fetch. No synthesized art.
 - Audio format is load-bearing. The app decodes natively via `rodio` built with ONLY `wav`, `symphonia-mp3`, and `vorbis` features, so the **only playable formats are WAV (PCM), MP3, and Ogg *Vorbis***. NOT flac, NOT opus (incl. opus-in-ogg), NOT m4a/aac/webm - those decode to silence with no error. When a source clip is `.ogg`, confirm it is Vorbis not Opus (`ffprobe -show_entries stream=codec_name`); when it's any unsupported codec, transcode to WAV or Ogg Vorbis before saving. Past incident: a whole HotS batch shipped as valid files that played silently because rodio lacked the vorbis feature - never assume an extension implies playability.
-- Don't write outside `<app-data>/characters/<char-slug>/` (and the temp scratch dir).
+- Don't write outside `<app-data>/characters/<game-slug>/` (and the temp scratch dir).
 - Don't run the app, the dev server, or the test suite. Just produce files.
 - Don't re-search per character what you can search once per game. Icons + sounds are bulk ops.
 - Don't auto-trigger on natural phrases. The user must invoke `/character-creator` explicitly.

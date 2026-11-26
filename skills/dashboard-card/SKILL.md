@@ -9,8 +9,7 @@ disable-model-invocation: true
 
 > "Show X on the dashboard" from any repo: a card that renders real data on the first save.
 
-Joe (2026-10-30), after hand-building the `~/.claude` "days since the last audit" card: "honestly,
-we should make a skill for that". The tool is `mcp__cc_conductor__dashboard_card`, a Conductor-only
+The tool is `mcp__cc_conductor__dashboard_card`, a Conductor-only
 MCP tool. Outside Conductor it does not exist: say so and stop.
 
 ## Before the first call

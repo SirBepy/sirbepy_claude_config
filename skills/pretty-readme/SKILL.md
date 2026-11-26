@@ -34,8 +34,10 @@ For a monorepo or anything with more than ~5 parts, delegate the per-part summar
 Explore subagent (`model: 'sonnet'`, prompt opens with the read-only preamble below) with a
 "cite file:line per fact" report shape, and keep only its table.
 
-**Read-only preamble** for every read-only subagent this skill dispatches (Step 1 and Step 7). The
-three markers are what `hooks/dispatch-preamble-guard.py` checks for; same shape as `/code-check`:
+**Read-only preamble** for every read-only subagent this skill dispatches (Step 1 and Step 7). Keep
+the three markers (staging line, `run_in_background` + `FORBIDDEN` with the auto-background phrase
+or `builder-preamble.md` + `VERBATIM`, screenshot-id line or `READ-ONLY DISPATCH`):
+`hooks/dispatch-preamble-guard.py` autofills a missing one, but a pasted line is the better dispatch.
 
 ```
 READ-ONLY DISPATCH

@@ -4,9 +4,9 @@ Every rule here has an incident behind it. The stories, dates and quotes are in 
 
 ## Communication
 
-- Terse conversational replies: `@import ~/.claude/snippets/terse-replies.md` - read once per session - scoped to direct chat only, never to code/logs/deliverables.
+- Terse conversational replies: read `~/.claude/snippets/terse-replies.md` once per session, scoped to direct chat only, never to code/logs/deliverables.
 - **Doubting or declining a request (a peer's, a skipped step, anything out of scope) is a question card to Joe, never a silent "call" message or a note.** He reads a call as handled and the work silently never happens (2026-11-18, "Did not act on peer request"). Ask yes/no and wait.
-- Front-load all questions before starting work, trivial or not. Never ask mid-task; never assume. This includes any pre-edit decision point: right before the first Edit/Write on a task, check whether there's a UX/ARCH/SEC/DATA/TOOLING decision that isn't already dictated 1:1 by an existing pattern being copied - if so, ask it now, before writing any code.
+- Front-load all questions before starting work, trivial or not; never assume. A decision or blocker that only appears mid-task is asked when it appears (see "Work quietly" below), never guessed. This includes any pre-edit decision point: right before the first Edit/Write on a task, check whether there's a UX/ARCH/SEC/DATA/TOOLING decision that isn't already dictated 1:1 by an existing pattern being copied - if so, ask it now, before writing any code.
 - **Before asking Joe to relay a question to anyone** (Airion, Stevan, Lenar, Liv, Johanna, any teammate), or drafting one for him to send: first dispatch a READ-ONLY sonnet subagent per question to answer it from the tickets, the linked designs, the code of every sibling repo, past chat transcripts and the project todos. Only a question the subagent reports as genuinely unanswerable goes in a draft, and the draft's receipts name what was checked. Incident 2026-11-03: `refs/incidents.md` "Communication - questions for teammates that the docs already answered".
 - Never use the em dash character anywhere. Use a comma, colon, or hyphen instead.
 - When stating that Claude Code is about to do something, write "Claude" as the subject, never "you" or "I" (it gets confusing about who acts).
@@ -23,7 +23,7 @@ Every rule here has an incident behind it. The stories, dates and quotes are in 
 ## Git Commits
 
 - NEVER commit directly. Invoke and read `/commit` in full once per session, then follow its procedure exactly for every commit after, no exceptions, including in subagent-driven work.
-- Auto-commit is a universal default, not opt-in: `@import ~/.claude/snippets/auto-commit.md` - read it in full once per session. Never ask "should I commit this?": run `/commit`.
+- Auto-commit is a universal default, not opt-in: read `~/.claude/snippets/auto-commit.md` in full once per session. Never ask "should I commit this?": run `/commit`.
 - Builders commit their own work via `/commit` (subagents load skills through the Skill tool). Every dispatch prompt MUST carry the staging line from `refs/builder-preamble.md` (`hooks/dispatch-preamble-guard.py` checks it). A subagent's raw `git commit` stays hook-blocked.
 - If you're about to commit and can't invoke `/commit`, don't commit - stop, surface the problem, wait for the main agent / human.
 - Client repos: no commit/push 23:00-10:59 local without Joe's in-session OK, timestamps always real; `hooks/commit-window-guard.py` enforces it and says what to do.
@@ -59,7 +59,7 @@ Every rule here has an incident behind it. The stories, dates and quotes are in 
 - **Never leave orphan child processes.** Run the orphan check in `refs/process-hygiene.md` only when something you ran could outlive its tool call (a backgrounded or auto-backgrounded command, a server, a watcher, a test that spawned children) and kill leftovers before claiming done. A foreground command that returned has exited: say "none started" with no check call.
 - **Cap concurrency at 5** for all Node commands: flags per tool in `refs/process-hygiene.md`. Never `pnpm dev --parallel` outside explicit dress-rehearsal.
 - Stop servers you started once unneeded (shared: only if `list_peers` shows no user). Task done, no question pending: run the save step (`refs/save-step.md`), then call `close_session` if that tool exists (never in a Conductor main chat or sub).
-- Non-negotiable. Full doctrine: `~/.claude/refs/process-hygiene.md`.
+- Full doctrine: `~/.claude/refs/process-hygiene.md`.
 
 ## Code Style
 
@@ -73,7 +73,7 @@ Every rule here has an incident behind it. The stories, dates and quotes are in 
 - Every changed line must trace to the request. No drive-by refactors.
 - Before writing a new helper, util, or type: scan the codebase first. If something equivalent already exists a few files over, reuse it. Re-implementing what's nearby is the most common way code bloats.
 - Prefer the platform primitive over a library or custom code: CSS over JS animation, `<input type="date">` over a picker lib, a DB constraint over app-layer validation, a built-in widget over a custom one. If the runtime provides it, use it.
-- **A plan is built the moment it is made: after planning, implement it right away without asking, never park it.** Joe 2026-11-19: "a horrible horrible thing... you work on a plan, you show me the plan, i approve the plan, and then we dont implement it. that HAS to stop... after a plan has been planned you HAVE to ask me if i want to implement it right away, or... just fucking do it, and dont even ask me. that would be even better. idk when id EVER want you to plan smth and not implement it. when that happens, i tell you that". Only an explicit "plan only" / "don't build yet" from Joe stops the build. Showing the plan is fine, but the build starts in the same turn (start it, or spawn the sub that does); do not wait for an approval. If a step truly cannot start now, write a todo with the plan path that turn and say so. Before ending any turn that produced a plan, check that something is building or a todo exists.
+- **A plan is built the moment it is made: after planning, implement it right away without asking, never park it.** (2026-11-19, `refs/incidents.md`.) Only an explicit "plan only" / "don't build yet" from Joe stops the build. Showing the plan is fine, but the build starts in the same turn (start it, or spawn the sub that does); do not wait for an approval. If a step truly cannot start now, write a todo with the plan path that turn and say so. Before ending any turn that produced a plan, check that something is building or a todo exists.
 - Define success criteria upfront (test, command, check). Loop until verified.
 - Given a spec file: read it fully, summarize your understanding and ask any questions, then implement.
 - Deferring work mid-task means writing it to `.claude/todos/` at the moment of deferring, not at the end. An explicit partial beats a silent postpone, and a "we'll fix it later" that lives only in chat dies with the session.

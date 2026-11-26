@@ -95,13 +95,6 @@ Determine what to review based on args:
 
 "Uncommitted" means everything `git status` would show as dirty, not everything `git diff` alone can see: `--diff-filter` only matches paths already in the index, so a brand-new untracked file needs the `git ls-files --others --exclude-standard` half of the union or it never enters scope.
 
-## Step 0 - Skill description budget: not checked here
-
-`ci/check_skill_frontmatter.py` owns the description word/char budget, including its exemptions
-(`disable-model-invocation: true` skills never enter the listing, plus the dated
-`LEGACY_OVER_BUDGET_DEBT` set). A word count here would ignore those exemptions and report
-findings the gate already accepted, so this skill counts nothing and files nothing for it.
-
 ## Filter the scope
 
 After resolving, split the scope into three groups:

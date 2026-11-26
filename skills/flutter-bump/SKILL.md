@@ -136,10 +136,7 @@ Whatever was chosen, record it: 2e step 4 follows it, and the final report names
 ### 2d. Verify
 
 **This project always uses fvm: run every command as `fvm flutter
-<command>`, never the pinned SDK binary directly.** The PATH bug that used to
-make `fvm flutter` silently execute the wrong SDK was fixed 2026-07-31; this
-skill previously bypassed fvm entirely to route around it, but that's no
-longer necessary and contradicts how this project is meant to be used.
+<command>`, never the pinned SDK binary directly.**
 
 1. `fvm flutter analyze`
 2. `fvm flutter test`
@@ -254,7 +251,7 @@ page errors. If `.env.local` is not valid JSON, build with inline `--dart-define
 No committed `skills/flutter-bump/scripts/smoke.cjs` exists yet; check this skill's own
 backlog for it before hand-writing the script again.
 
-## 3. Multi-root workspace file - no longer touched by this skill
+## 3. Multi-root workspace file - never touched by this skill
 
 `C:\Users\tecno\Desktop\Projects\zng-admin.code-workspace` bundles all four
 repos (`zng-api`, `zng-admin`, `zng-app`, `zng-biller`) as one VS Code
@@ -266,12 +263,9 @@ root-cause detail (Dart-Code's `extension.js` internals) is in
 whatever Flutter is on PATH when the repo is opened through this workspace
 file specifically.
 
-This skill previously wrote an absolute `dart.flutterSdkPath` into the
-workspace file's `settings` block to neutralize that. **Joe rejected the
-absolute-path approach entirely 2026-08-13** (not scalable: hardcodes a
-single machine's home directory), so this skill no longer edits the
-workspace file at all, and the multi-root-workspace risk above is a known,
-accepted trade-off, not something this skill fixes. If in-editor analysis
+This skill never edits the workspace file: an absolute `dart.flutterSdkPath`
+would hardcode one machine's home directory, so the multi-root-workspace risk
+above is a known, accepted trade-off, not something this skill fixes. If in-editor analysis
 inside the multi-root workspace ever looks stale or wrong, that's the likely
 cause: reload the window first; if that doesn't help, it may need a one-off
 manual `dart.flutterSdkPath` set in the workspace file (or opening the repo

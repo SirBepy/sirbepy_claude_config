@@ -184,3 +184,7 @@ Conductor's token broker (`api_read`, `api_write`, `api_card`, `scripts/cc-api/`
 daemon adds the token and masks it from every result, so a chat never needs the file. The
 `CLAUDE.md` rule says to use it and never to read a token file; todo pc-1375 holds the rest of
 the migration (G0 rule and G1 guards 2026-11-20, then G2 consumers and G3 retiring `.env`).
+
+## Execution Discipline - plans built the moment they are made
+
+Joe, 2026-11-19, after plans were shown, approved, and then parked unbuilt: "a horrible horrible thing... you work on a plan, you show me the plan, i approve the plan, and then we dont implement it. that HAS to stop... after a plan has been planned you HAVE to ask me if i want to implement it right away, or... just fucking do it, and dont even ask me. that would be even better. idk when id EVER want you to plan smth and not implement it. when that happens, i tell you that".

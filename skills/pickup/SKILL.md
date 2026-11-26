@@ -103,7 +103,7 @@ Finish by naming the next item on the lane (or "lane empty") so the dev knows wh
 ## Merge mode (`--merge`)
 
 Collapses several outstanding handoff todos into one reconciled brief, per
-`.claude/todos/pc-0457-merge-several-sessions-into-one-via-handoffs.md`'s Approach. This section only
+`.claude/todos/done/pc-0457-merge-several-sessions-into-one-via-handoffs.md`'s Approach. This section only
 covers what happens before a normal pickup starts - Step M5 falls through to Steps 3-7 above
 unchanged, run once against the merged brief this section produces instead of N times against
 the sources.

@@ -30,8 +30,7 @@ scope, oldest first. No commits: report `N=0 unpushed commits, nothing to review
 ## Step 2 - Slice by area
 
 Group the commit list by area (the directory/package most of its files sit under), roughly 10-13
-commits per reviewer - the size that already worked across the hand-built rounds this skill
-replaces (57 commits in 5 slices, then runs of 26, 5, 9, 13). A commit whose files span more than
+commits per reviewer. A commit whose files span more than
 one area goes with whichever slice already holds the most of its files; never split one commit's
 own diff across two reviewer dispatches.
 
@@ -93,9 +92,7 @@ Commits to review (oldest first):
 
 Once every slice reports, split its findings into:
 
-- **Fix-now** - a real bug in a commit still unpushed, cheap to fix before it ships. This is what
-  the hand-built rounds this skill replaces actually caught, including 2 regressions in safety
-  hooks. Fix it, recommit through `/commit`'s fold rules (the target commit is still unpushed, so
+- **Fix-now** - a real bug in a commit still unpushed, cheap to fix before it ships. Fix it, recommit through `/commit`'s fold rules (the target commit is still unpushed, so
   folding is available), then rerun the fast-check floor.
 - **Backlog** - a real finding not worth blocking this push for (low severity, a large rewrite, or
   a commit already superseded by a later one in range). File it per `refs/ai-todos-format.md`,

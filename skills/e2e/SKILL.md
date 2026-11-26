@@ -9,8 +9,7 @@ argument-hint: "[flow description | test-plan.md path] | diff --built <png> --bu
 > Browser/app-driven end-to-end runs, stack inferred and delegated - plus a design-fidelity diff
 > mode so nobody hand-rolls a measurement script again.
 
-Split out of `/test` on 2026-08-19: `/test` stays fast-checks-only, this owns everything that
-drives a real UI. Two independent modes, pick by what's asked.
+`/test` runs fast checks only; this skill owns everything that drives a real UI. Two independent modes, pick by what's asked.
 
 ## Mode A - Run (default)
 
@@ -42,9 +41,8 @@ margins, pixel colors - so a fidelity review has numbers instead of eyeballing. 
 call, ever**; both images must already exist on disk (a build already run through `/flutter-e2e` or
 equivalent, and a design PNG already exported or fetched by `figma-tiles`/`figma-pixel-diff`).
 
-Filed from a zng-app session where the same measure-and-compare loop was hand-written from scratch
-six times; four of eight "defects" it caught weren't real, they came from comparing a 430px capture
-against a 393pt design frame - see the logical-width step below.
+Compare logical widths, never raw PNG widths: a 430px capture against a 393pt design frame
+produces phantom defects (see the logical-width step below).
 
 ### Workflow
 

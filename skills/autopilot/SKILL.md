@@ -11,15 +11,6 @@ argument-hint: "[--sleep]"
 
 **Trigger:** `/autopilot` only. Never auto-invoke.
 
-## Sidebar badge
-
-Removed 2026-09-04 (todo 876). The `<cc-autopilot:on>`/`<cc-autopilot:off>` markers had no enforcement
-anywhere - `grep -rln 'cc-autopilot' hooks/ ci/` returned nothing, and `hooks/status-marker-guard.py`
-only flags a malformed `cc-status`/`cc-title` marker, never a missing `cc-autopilot` one. A run that
-emitted `off` without a preceding `on` left the badge silently wrong for its whole duration
-(2026-09-01) and nothing caught it. Building a Stop hook to enforce pairing was heavier than the
-cosmetic badge justified, so the markers are dropped rather than enforced.
-
 ## Precedence
 
 For the duration of an `/autopilot` run, this contract **SUPERSEDES** the global "front-load all questions before starting" rule and any invoked skill's `AskUserQuestion` step. Everything else stays in force unchanged: follow CLAUDE.md, `/commit` only (never raw `git commit`), auto-commit on qualifying turns (global default, all repos), never push or deploy on the run's own initiative (a push needs the dev's explicit ask in the current session), and every Hard Stop below.
@@ -34,7 +25,7 @@ Builders run at the orchestrator's own effort unless the dev asked for a level, 
 chunk dispatched at a large scope can burn its whole output budget on thinking and return zero tool
 calls (`stop_reason: max_tokens`, nothing written to disk; see `refs/delegation-doctrine.md`'s
 "Builder scope is the main lever on effort"). That signature reads identically to a dead agent under
-the liveness check above, so treat it the same way: the fix is scope, not a same-scope retry. Split
+the liveness check in `refs/delegation-doctrine.md`, so treat it the same way: the fix is scope, not a same-scope retry. Split
 any chunk that would touch more than roughly six files before dispatching it, and open the prompt
 with "start writing files immediately, one file per Write call, keep each response short."
 
@@ -66,9 +57,7 @@ with "start writing files immediately, one file per Write call, keep each respon
    - Default rule: auto-select the option the skill marks best/long-term; if none is clearly best, pick the most reversible and log "autopilot guessed".
    - **iterate-it's terminal question is special-cased.** Its final ship / another-round / abandon prompt is control-flow, not an option-quality pick, so the default rule is undefined for it. ALWAYS choose **ship** (take the converged proposal as the decision) when the run hit `--floor` or the phase cap. NEVER auto-select "another round" (re-spends the cap on a converged call) and NEVER "abandon" (discards a decision autopilot explicitly asked for). The only non-ship path is iterate-it's own `unconverged` / `thrash` report: treat THAT as "no confident answer" and fall back to the most reversible option per Hard Stops, do not re-run.
 
-6. **Spend tokens on quality, not filler.** Go deep: parallel subagents, write the test, run the loop, check edge cases. Not padding, not busywork.
-
-7. **Verify before claiming done.** Run the project's fast-check floor (typecheck, unit tests, lint, build). Never end half-broken.
+6. **Verify before claiming done.** Run the project's fast-check floor (typecheck, unit tests, lint, build). Never end half-broken.
 
 ## Context self-regulation (do not bloat your own window)
 
