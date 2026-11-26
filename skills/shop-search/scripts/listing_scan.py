@@ -22,7 +22,7 @@ import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urljoin, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -56,6 +56,10 @@ PRESETS: dict[str, dict] = {
     "hgspot.hr": dict(blob="var product_list = "),  # whole category inline as JSON: one GET
 }
 ALIASES = {"sancta-domenica.hr": "bigbang.hr", "sd.hr": "bigbang.hr"}
+
+
+class FetchError(Exception):
+    """A listing page answered with a non-2xx status (after the fetcher's retries): not the same as "no products"."""
 
 
 def host_key(url: str) -> str:
@@ -124,8 +128,8 @@ def to_rows(raw: list[dict], shop: str, category: str, keep_excluded: bool = Fal
     rows = []
     for r in raw:
         price = parse_price(r["price_raw"])
-        if not r["name"] or price is None or not r["url"]:
-            continue  # a row without a parseable price would read as "free" in a sorted table
+        if not r["name"] or price is None or price <= 0 or not r["url"]:
+            continue  # a missing, zero or negative price would rank first as "free" in a sorted table
         name = " ".join(r["name"].split())
         if not keep_excluded and is_excluded(category, name):
             continue
@@ -139,8 +143,12 @@ def to_rows(raw: list[dict], shop: str, category: str, keep_excluded: bool = Fal
 
 
 def page_url(base: str, template: str, n: int) -> str:
+    """`base` with the template's page parameter merged into its query, so filters (?cat=3) survive on pages 2+."""
     parts = urlsplit(base)
-    return urlunsplit((parts.scheme, parts.netloc, parts.path, "", "")) + template.format(n=n)
+    paging = parse_qsl(template.format(n=n).lstrip("?"), keep_blank_values=True)
+    paging_keys = {k for k, _ in paging}
+    kept = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k not in paging_keys]
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(kept + paging), ""))
 
 
 def scan(url: str, category: str, fetcher: PoliteFetcher | None, max_pages: int = 1, html: str | None = None,
@@ -152,7 +160,13 @@ def scan(url: str, category: str, fetcher: PoliteFetcher | None, max_pages: int 
     pages = 1 if html is not None or not preset or "page" not in preset or not preset["page"] else max(1, max_pages)
     for n in range(1, pages + 1):
         target = url if n == 1 else page_url(url, preset["page"], n)
-        page_html = html if html is not None else fetcher.get(target).text
+        if html is not None:
+            page_html = html
+        else:
+            resp = fetcher.get(target)
+            if not 200 <= resp.status < 300:
+                raise FetchError(f"{target} answered HTTP {resp.status}: the page was not read")
+            page_html = resp.text
         if preset and "blob" in preset:
             chunk = read_blob(page_html, preset, target)
         elif preset:
@@ -188,6 +202,9 @@ def main() -> None:
             rows = scan(a.url, a.category, PoliteFetcher(), a.max_pages, keep_excluded=a.keep_excluded)
     except Blocked as e:
         print(f"BLOCKED: {e}\nRule zero: drop this shop (or read it by hand in a browser); never bypass.")
+        sys.exit(1)
+    except FetchError as e:
+        print(f"FETCH FAILED: {e}\nNot the same as an empty listing: retry later or read it by hand.")
         sys.exit(1)
     for r in sorted(rows, key=lambda r: r["price"]):
         print(f"{r['price']:>9.2f}  {r['condition']:<7} {r['shop']:<24} {r['name'][:90]}")

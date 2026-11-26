@@ -163,6 +163,67 @@ class PoliteFetchTest(unittest.TestCase):
         f = PoliteFetcher(opener=opener, sleep=clock.sleep, clock=clock)
         self.assertEqual(f.get("https://s.hr/a").text, "fine")
 
+    def test_robots_429_and_408_deny_like_5xx(self):
+        for status in (429, 408, 503):
+            f, site, _ = fetcher({"https://s.hr/robots.txt": (status, ""), "https://s.hr/a": (200, "a")})
+            with self.assertRaises(Blocked, msg=str(status)):
+                f.get("https://s.hr/a")
+            self.assertNotIn("https://s.hr/a", [c[0] for c in site.calls])
+
+    def _retry_site(self, retry_headers, script):
+        clock = Clock()
+        calls = []
+        seq = iter(script)
+
+        def opener(url, headers, timeout):
+            calls.append(url)
+            if url.endswith("/robots.txt"):
+                return 200, {}, b"", url
+            s, h, b = next(seq)
+            return s, h, b.encode(), url
+
+        return PoliteFetcher(opener=opener, sleep=clock.sleep, clock=clock), calls, clock
+
+    def test_retry_after_seconds_is_slept_at_least(self):
+        f, calls, clock = self._retry_site(None, [(429, {"Retry-After": "40"}, ""), (200, {}, "fine")])
+        self.assertEqual(f.get("https://s.hr/a").text, "fine")
+        self.assertGreaterEqual(sum(clock.slept), 40)
+
+    def test_retry_after_beyond_the_cap_returns_the_response_without_retrying(self):
+        f, calls, _ = self._retry_site(None, [(429, {"Retry-After": "3600"}, "slow down"), (200, {}, "fine")])
+        r = f.get("https://s.hr/a")
+        self.assertEqual((r.status, calls.count("https://s.hr/a")), (429, 1))
+
+    def test_https_to_http_redirect_is_refused(self):
+        table = {"https://s.hr/robots.txt": (200, {}, ""), "https://s.hr/a": (301, {"Location": "http://s.hr/b"}, ""),
+                 "http://s.hr/robots.txt": (200, {}, ""), "http://s.hr/b": (200, {}, "plain")}
+        f, calls = self._scripted(table)
+        with self.assertRaises(Blocked):
+            f.get("https://s.hr/a")
+        self.assertNotIn("http://s.hr/b", calls)
+
+    def test_delay_is_measured_from_the_response_end_and_shared_across_www(self):
+        clock = Clock()
+        spans = []
+
+        def opener(url, headers, timeout):
+            start = clock()
+            clock.t += 2.0  # a slow answer: the politeness gap starts after it, not before
+            spans.append((start, clock(), url))
+            return 200, {}, b"", url
+
+        f = PoliteFetcher(opener=opener, sleep=clock.sleep, clock=clock)
+        f.get("https://s.hr/a")
+        f.get("https://www.s.hr/b")
+        reqs = [sp for sp in spans if not sp[2].endswith("/robots.txt")]
+        self.assertEqual(len(reqs), 2)
+        for prev, nxt in zip(spans, spans[1:]):
+            if prev[2].startswith("https://s.hr") and nxt[2].startswith("https://s.hr"):
+                self.assertGreaterEqual(nxt[0] - prev[1], 3.0)
+        a_end = next(sp[1] for sp in spans if sp[2] == "https://s.hr/a")
+        b_start = next(sp[0] for sp in spans if sp[2] == "https://www.s.hr/b")
+        self.assertGreaterEqual(b_start - a_end, 3.0)
+
 
 class PriceParseTest(unittest.TestCase):
     def test_croatian_prices(self):
@@ -443,6 +504,23 @@ class ListingScanTest(unittest.TestCase):
         rows = listing_scan.scan("https://www.elipso.hr/x/", "hdd", f, max_pages=3)
         self.assertEqual([r["sku"] for r in rows], ["5"])
         self.assertEqual([c[0] for c in site.calls if "page" in c[0] and "robots" not in c[0]], [])
+
+    def test_page_url_keeps_the_listing_filters(self):
+        self.assertEqual(listing_scan.page_url("https://links.hr/hdd?cat=3&brand=x", "?pagenumber={n}", 2),
+                         "https://links.hr/hdd?cat=3&brand=x&pagenumber=2")
+        self.assertEqual(listing_scan.page_url("https://links.hr/hdd?p=1&cat=3", "?p={n}&s=12", 3),
+                         "https://links.hr/hdd?cat=3&p=3&s=12")
+        self.assertEqual(listing_scan.page_url("https://links.hr/hdd", "?pagenumber={n}", 2), "https://links.hr/hdd?pagenumber=2")
+
+    def test_zero_and_negative_prices_are_dropped(self):
+        raw = [{"name": IRONWOLF, "price_raw": p, "was_raw": None, "url": f"https://x.hr/{p}", "sku": None}
+               for p in ("0,00", -5.0, "100,00")]
+        self.assertEqual([r["price"] for r in listing_scan.to_rows(raw, "x.hr", "hdd")], [100.0])
+
+    def test_non_2xx_listing_status_is_an_error_not_an_empty_listing(self):
+        f, _, _ = fetcher({"https://www.links.hr/robots.txt": (200, ""), "https://www.links.hr/l": (500, "oops")})
+        with self.assertRaises(listing_scan.FetchError):
+            listing_scan.scan("https://www.links.hr/l", "hdd", f)
 
 
 class BuildDealsPageTest(unittest.TestCase):

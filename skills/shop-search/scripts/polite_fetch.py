@@ -22,6 +22,8 @@ import time
 import urllib.error
 import urllib.request
 import zlib
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from dataclasses import dataclass, field
 from urllib.parse import urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
@@ -35,6 +37,7 @@ TIMEOUT = 25
 MAX_BYTES = 6_000_000
 RETRY_STATUSES = (429, 503)  # "you are asking too fast": back off, never hammer
 MAX_RETRIES = 2
+MAX_RETRY_AFTER = 60  # seconds: a longer Retry-After means come back another day, not sleep through it
 
 # Substrings that mean a challenge page is being served instead of the shop.
 BOT_MARKERS = (
@@ -107,6 +110,30 @@ REDIRECT_STATUSES = (301, 302, 303, 307, 308)
 MAX_HOPS = 3
 
 
+def site_key(url: str) -> str:
+    """Host with any "www." dropped: one site for redirect checks and for the per-site delay clock."""
+    return urlsplit(url).netloc.lower().removeprefix("www.")
+
+
+def retry_after_seconds(headers: dict) -> float | None:
+    """Seconds a Retry-After header asks for (delta-seconds, or an HTTP-date); None when absent or unparseable."""
+    value = {k.lower(): v for k, v in headers.items()}.get("retry-after")
+    if value is None:
+        return None
+    value = str(value).strip()
+    try:
+        return max(0.0, float(value))
+    except ValueError:
+        pass
+    try:
+        when = parsedate_to_datetime(value)
+    except (TypeError, ValueError):
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    return max(0.0, (when - datetime.now(timezone.utc)).total_seconds())
+
+
 def _urllib_opener(url: str, headers: dict, timeout: float):
     """(status, headers, body bytes). HTTP errors are returned, not raised."""
     req = urllib.request.Request(url, headers=headers)
@@ -154,13 +181,12 @@ class PoliteFetcher:
         return {"User-Agent": self.ua, "Accept": "text/html,application/json,application/xml;q=0.9,*/*;q=0.5",
                 "Accept-Encoding": "gzip"}
 
-    def _wait(self, host: str, delay: float) -> None:
-        last = self._last.get(host)
+    def _wait(self, site: str, delay: float) -> None:
+        last = self._last.get(site)
         if last is not None:
             remaining = delay - (self._clock() - last)
             if remaining > 0:
                 self._sleep(remaining)
-        self._last[host] = self._clock()
 
     def robots(self, base: str) -> RobotFileParser | str:
         """Parsed robots.txt for the host of `base`; the string "deny_all" when it cannot be trusted."""
@@ -178,7 +204,7 @@ class PoliteFetcher:
         if status == 200:
             self._robots_text[host] = _decode(body, headers)
             rp.parse(self._robots_text[host].splitlines())
-        elif status in (401, 403) or status >= 500:
+        elif status in (401, 403, 408, 429) or status >= 500:  # 408/429 are "not now", not "no robots.txt"
             self._robots[host] = "deny_all"
             return "deny_all"
         else:  # 404 and friends: no robots.txt means everything is allowed
@@ -208,15 +234,21 @@ class PoliteFetcher:
         """One paced request. A redirect is followed only within the same site (www or not) and only
         when robots.txt allows the target (robots.txt itself is exempt); anything else raises Blocked."""
         for _ in range(MAX_HOPS + 1):
-            self._wait(urlsplit(url).netloc, delay)
-            status, headers, body, final = self._open(url, self._headers(), TIMEOUT)
+            site = site_key(url)
+            self._wait(site, delay)
+            try:
+                status, headers, body, final = self._open(url, self._headers(), TIMEOUT)
+            finally:
+                # Stamped after the response: a slow answer must not eat into the politeness gap.
+                self._last[site] = self._clock()
             where = {k.lower(): v for k, v in headers.items()}.get("location")
             if status not in REDIRECT_STATUSES or not where:
                 return status, headers, body, final
             nxt = urljoin(url, where)
-            bare = lambda u: urlsplit(u).netloc.lower().removeprefix("www.")  # noqa: E731
-            if bare(nxt) != bare(url):
+            if site_key(nxt) != site_key(url):
                 raise Blocked(f"{url} redirects to another site ({nxt}): not followed")
+            if urlsplit(url).scheme == "https" and urlsplit(nxt).scheme != "https":
+                raise Blocked(f"{url} redirects to a plain-http URL ({nxt}): downgrade not followed")
             if check_robots and not self.allowed(nxt):
                 raise Blocked(f"robots.txt disallows the redirect target {nxt}")
             url = nxt
@@ -225,17 +257,21 @@ class PoliteFetcher:
     def get(self, url: str, strict: bool = True) -> Response:
         """GET one page politely. strict=True raises Blocked on a 403 or a challenge page;
         strict=False returns the Response with bot_wall set (probe tools record the wall)."""
-        host = urlsplit(url).netloc
         if not self.allowed(url):
             raise Blocked(f"robots.txt disallows (or could not be read for) {url}")
         delay = self.delay_for(url)
         attempt = 0
+        wait = delay
         while True:
-            status, headers, body, final = self._request(url, delay * (2 ** attempt))
+            status, headers, body, final = self._request(url, wait)
             text = _decode(body, headers)
             # A challenge served as 503 is a wall, not "too fast": never ask it again.
             if status in RETRY_STATUSES and attempt < MAX_RETRIES and not looks_like_bot_wall(text):
+                asked = retry_after_seconds(headers)
+                if asked is not None and asked > MAX_RETRY_AFTER:
+                    break  # the shop wants a long pause: hand the 429/503 back instead of waiting or hammering
                 attempt += 1
+                wait = max(delay * (2 ** attempt), asked or 0.0)
                 continue
             break
         # Headers only count on an error status: a healthy page behind a CDN can carry a vendor header.
