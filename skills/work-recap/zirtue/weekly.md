@@ -20,9 +20,9 @@ All four live as siblings under the same parent folder:
 
 ## Required tools
 
-- Bash (`git log`, `git -C <path>`, `curl` to api.app.shortcut.com)
+- Bash (`git log`, `git -C <path>`, `cc_api` for api.app.shortcut.com)
 - `mcp__shortcut__stories-search` and `mcp__shortcut__stories-get-by-id` **if available** (preferred when the MCP server is loaded in this session)
-- Python (to parse `~/.claude/.env` and Shortcut JSON)
+- Python (to parse Shortcut JSON)
 - AskUserQuestion (to pick backlog items for "Today")
 - Write (the recap file)
 
@@ -30,17 +30,14 @@ All four live as siblings under the same parent folder:
 
 The Shortcut MCP server is not always loaded. The user-level `~/.claude.json` typically lists only `figma` + `playwright`. Before using MCP, check via ToolSearch for `mcp__shortcut__*`. If absent, use the REST API directly:
 
-```bash
-python -c "import re; t=open(r'C:/Users/tecno/.claude/.env','r',encoding='utf-8-sig').read(); m=re.search(r'^SHORTCUT_API_TOKEN=(\S+)', t, re.M); print(m.group(1))" > C:/tmp/sc/tok
-```
+Shortcut calls go through the broker (`api_read`, service `shortcut`, or `cc_api`; see `~/.claude/refs/shortcut-api.md` "Calling the API"). Never read a token file.
 
 Notes:
 
-- The `.env` file is UTF-8 **with BOM** and CRLF line endings. Bash `grep | cut` returns an empty string. Always read with Python `utf-8-sig`.
-- `WebFetch` cannot send the `Shortcut-Token` header. Use `curl` via Bash.
-- Token also unlocks `SHORTCUT_OWNER_UUID` (= `699c76fe-9076-4424-ba22-2bb3534f417e`).
+- `WebFetch` cannot send Shortcut auth. Use the broker.
+- `SHORTCUT_OWNER_UUID` = `699c76fe-9076-4424-ba22-2bb3534f417e`.
 
-If both MCP and the env token are missing, stop and tell the dev.
+If both MCP and the broker are unavailable, stop and tell the dev.
 
 ## Flow
 
@@ -74,15 +71,14 @@ First, extract all ticket IDs from the commits gathered in step 3. Commit subjec
 For each extracted ID, fetch the ticket individually:
 
 ```bash
-curl -s -H "Shortcut-Token: $(cat C:/tmp/sc/tok)" \
-  "https://api.app.shortcut.com/api/v3/stories/<id>"
+cc_api shortcut /api/v3/stories/<id>
 ```
 
 This is the authoritative Done list. Only tickets with a commit in the window belong in the "Shipped / merged" and "Done" sections of the recap and standup payload. Do NOT use `updated_at` to infer work was done — the dev may have bulk-updated ticket statuses on tickets completed weeks earlier.
 
 **(b) Recently completed (secondary cross-check for Done):**
 
-Search for tickets the dev owns that were **completed** (not just updated) in the window plus a 2-day buffer before the start, to catch tickets Joe finished just before the recap window. Use the `Searching stories` recipe in `~/.claude/refs/shortcut-api.md` (token from the extraction above): `query=owner:josipmui !is:archived completed:<buffer_start>..*`, `page_size=25`.
+Search for tickets the dev owns that were **completed** (not just updated) in the window plus a 2-day buffer before the start, to catch tickets Joe finished just before the recap window. Use the `Searching stories` recipe in `~/.claude/refs/shortcut-api.md` (through the broker, as above): `query=owner:josipmui !is:archived completed:<buffer_start>..*`, `page_size=25`.
 
 Where `<buffer_start>` = window start minus 2 days (e.g. if window starts 2026-05-12, use 2026-05-10).
 

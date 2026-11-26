@@ -79,7 +79,7 @@ Surface `workflow_state_id` for every hit and name the state. State IDs are in
 
 ### Linear
 
-Mechanics and the `Invoke-Linear` helper: `skills/linear/SKILL.md`. Linear returns state inline,
+Mechanics and the access route: `skills/linear/SKILL.md`'s Access section. Linear returns state inline,
 so no id lookup table is needed.
 
 ```graphql

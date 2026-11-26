@@ -4,27 +4,22 @@ Read on demand from `SKILL.md` (REST calls, edge cases, and never-does list — 
 
 ## Shortcut REST quick reference
 
-Token loaded from `~/.claude/.env` (BOM in file, strip with `sed 's/^\xef\xbb\xbf//'`).
+Calls go through the broker (`api_read` / `api_write`, service `shortcut`, or `cc_api`; see `refs/shortcut-api.md` "Calling the API"). Never read a token file.
 
 ```bash
-TOKEN=$(grep -a SHORTCUT_API_TOKEN ~/.claude/.env | sed 's/^\xef\xbb\xbf//' | cut -d= -f2 | tr -d '\r\n')
-
 # Get story
-curl -s "https://api.app.shortcut.com/api/v3/stories/<id>" -H "Shortcut-Token: $TOKEN"
+cc_api shortcut /api/v3/stories/<id>
 
-# Search (raw query-string form, not curl -G --data-urlencode - see refs/shortcut-api.md
-# "Searching stories" for the canonical recipe, pagination, and query operators; the two
-# encoding forms' equivalence is unverified, so this one stays as-is)
-curl -s "https://api.app.shortcut.com/api/v3/search/stories?query=<urlencoded>&detail=full&page_size=25" -H "Shortcut-Token: $TOKEN"
+# Search (query string goes into the path; see refs/shortcut-api.md "Searching stories"
+# for the canonical recipe, pagination, and query operators)
+cc_api shortcut "/api/v3/search/stories?query=<urlencoded>&detail=full&page_size=25"
 
 # Update story
-curl -s -X PUT "https://api.app.shortcut.com/api/v3/stories/<id>" \
-  -H "Shortcut-Token: $TOKEN" -H "Content-Type: application/json" \
+cc_api shortcut /api/v3/stories/<id> -X PUT \
   -d '{"custom_fields":[...full merged array...],"workflow_state_id":500018258}'   # Ready for deploy only; 500018257 for a Gate E move from Backlog/To Do/In Progress
 
-# Get Release enum (uncached — use this if MCP returns stale data)
-curl -s "https://api.app.shortcut.com/api/v3/custom-fields/68f8e559-4a18-4a6e-be1c-fa2f5aaa4fdb" \
-  -H "Shortcut-Token: $TOKEN"
+# Get Release enum (uncached - use this if MCP returns stale data)
+cc_api shortcut /api/v3/custom-fields/68f8e559-4a18-4a6e-be1c-fa2f5aaa4fdb
 ```
 
 ## Edge cases

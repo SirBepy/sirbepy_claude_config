@@ -38,15 +38,12 @@ REST is primary; the Shortcut MCP is frequently not connected. A single `POST /a
 accepts everything at once - name, description, type, owner, group, epic, workflow state, estimate
 AND custom_fields - so no two-call split is needed.
 
-```bash
-TOKEN=$(grep -a SHORTCUT_API_TOKEN ~/.claude/.env | sed 's/^\xef\xbb\xbf//' | cut -d= -f2 | tr -d '\r\n')
-curl -s -X POST "https://api.app.shortcut.com/api/v3/stories" \
-  -H "Content-Type: application/json" -H "Shortcut-Token: $TOKEN" -d @payload.json
-```
+All calls go through the broker (`api_read` / `api_write`, service `shortcut`, or `cc_api`; see
+`refs/shortcut-api.md` "Calling the API"). The create:
 
-The `sed` strips a UTF-8 BOM. `~/.claude/.env` had one until 2026-08-18 and it silently broke the
-Python reader in `hooks/shortcut-mutation-guard.py`; the bash path had worked around it here all
-along.
+```bash
+cc_api shortcut /api/v3/stories -X POST -d @payload.json
+```
 
 ## Pinned identity and defaults
 
@@ -136,8 +133,7 @@ instead): epic none, priority Medium, estimate 1 - unless the invocation itself 
 **Relationships** are native story links, added after the create:
 
 ```bash
-curl -s -X POST "https://api.app.shortcut.com/api/v3/story-links" \
-  -H "Content-Type: application/json" -H "Shortcut-Token: $TOKEN" \
+cc_api shortcut /api/v3/story-links -X POST \
   -d '{"subject_id":<new_story_id>,"object_id":<related_story_id>,"verb":"relates to"}'
 ```
 
@@ -150,7 +146,7 @@ every field it did not mention. This is why the update path is GET, merge, then 
 time - never a bare PUT, and never skipping the GET because "nothing else should have changed".
 
 ```bash
-curl -s "https://api.app.shortcut.com/api/v3/stories/<id>" -H "Shortcut-Token: $TOKEN" -o C:/tmp/sc_update_<id>.json
+cc_api shortcut /api/v3/stories/<id> -o C:/tmp/sc_update_<id>.json
 ```
 
 ```python
@@ -175,11 +171,13 @@ tickets (`query=owner:josipmui !is:archived`, `page_size=10`) via the recipe in
 `refs/shortcut-api.md` and ask which one.
 
 ```bash
-curl -s "https://api.app.shortcut.com/api/v3/stories/<id>" -H "Shortcut-Token: $TOKEN" -o C:/tmp/sc_<id>.json
+cc_api shortcut /api/v3/stories/<id> -o C:/tmp/sc_<id>.json
 ```
 
-Comment attachments (`![...](https://media.app.shortcut.com/...)`) are auth-gated - download with
-the same `Shortcut-Token` header before reading:
+Comment attachments (`![...](https://media.app.shortcut.com/...)`) are auth-gated - download one before
+reading it. UNVERIFIED: broker coverage of media.app.shortcut.com (`cc_api --download` is documented, but no
+file read this session names that host), so this recipe stays as written; it needs a token Claude never
+reads, so unless the broker route is confirmed, give Joe the attachment link to open instead:
 
 ```bash
 curl -s "<attachment-url>" -H "Shortcut-Token: $TOKEN" -o C:/tmp/sc_<id>_<n>.png
@@ -191,9 +189,7 @@ State move on go-ahead, from Backlog (`500018253`) or To Do (`500018254`) to In 
 (`500018255`):
 
 ```bash
-curl -s -X PUT "https://api.app.shortcut.com/api/v3/stories/<id>" \
-  -H "Shortcut-Token: $TOKEN" -H "Content-Type: application/json" \
-  -d '{"workflow_state_id":500018255}'
+cc_api shortcut /api/v3/stories/<id> -X PUT -d '{"workflow_state_id":500018255}'
 ```
 
 Never include `custom_fields` in that PUT.

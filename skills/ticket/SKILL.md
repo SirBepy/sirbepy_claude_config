@@ -9,9 +9,8 @@ argument-hint: "[create|update|pickup] <ticket id and/or free-form description>"
 > One entrypoint for the three per-ticket operations. The tracker is looked up from the repo, never
 > guessed and never asked about.
 
-Replaced `shortcut-create-ticket`, `shortcut-update-ticket` and `shortcut-pickup-ticket` on
-2026-08-18. Merged for **consistency of enforcement, not DRY** - the gate that blocks a create
-against already-finished work only helps if every path reaches it.
+The three verbs share one skill for **consistency of enforcement, not DRY** - the gate that blocks
+a create against already-finished work only helps if every path reaches it.
 
 ## Step 0 - Resolve the tracker
 
@@ -53,9 +52,6 @@ and diff it against the new design. Never paraphrase a linked design ticket's sp
 were that diff. Confirm whether the visual reference is a live-product screenshot or a Figma/Miro
 mockup before picking a description shape: repro/actual/expected only fits a defect in a *running*
 product. Default to one ticket per shared root cause, not one per symptom.
-
-Past incident 2026-07-21: a ticket drafted by paraphrasing design-ticket spec text instead of
-reading `zng-admin`'s actual biller-group screens landed wrong until the dev pointed at real code.
 
 ### 2. State the claim
 
@@ -228,20 +224,20 @@ It prints `sc-<id> | <state> | blocked=<bool> | epic=<id> | owners=<mentions> | 
 plus the latest comment per id (`--comments N` for more, `--json` for the raw stories). Never a
 curl loop (`hooks/outbound-verify-guard.py` blocks one) and never a fresh Python heredoc for this.
 
-For the full text of one ticket, use the recipe below. Two gotchas are load-bearing, both hit live 2026-09-24: `~/.claude/.env` carries a BOM/CRLF, so a
-naive `grep '^KEY='` fails - the BOM strip must run before the anchored grep, and the `tr` after
-it is required too, not decorative. And Shortcut
+For the full text of one ticket, use the recipe below, through the broker (`api_read`, service `shortcut`,
+or `cc_api`, see `refs/shortcut-api.md` "Calling the API"). Shortcut
 descriptions contain narrow no-break spaces that crash a default Windows Python's cp1250 stdout
 with `UnicodeEncodeError` - `PYTHONIOENCODING=utf-8` on the consuming `python` call avoids it.
 
 ```bash
-TOKEN=$(sed '1s/^\xef\xbb\xbf//' ~/.claude/.env | grep -a '^SHORTCUT_API_TOKEN=' | cut -d= -f2 | tr -d '\r"')
-curl -s -H "Shortcut-Token: $TOKEN" "https://api.app.shortcut.com/api/v3/stories/<id>" \
+python C:/Users/tecno/Desktop/Projects/claude_usage_in_taskbar/scripts/cc-api/cc_api.py shortcut /api/v3/stories/<id> \
   | PYTHONIOENCODING=utf-8 python -c "import sys,json; sys.stdout.reconfigure(encoding='utf-8', errors='replace'); d=json.load(sys.stdin); print(d['name']); print(d['description'])"
 ```
 
+UNVERIFIED: the exact JSON wrapper `cc_api` prints around the story, so adjust the `python -c` keys to the answer's real shape if `name` is missing.
+
 Searching instead of a known id: `refs/shortcut-api.md` ("Searching stories") has the
-`search/stories` recipe; the same `$TOKEN` extraction and `PYTHONIOENCODING` handling apply.
+`search/stories` recipe; the same `PYTHONIOENCODING` handling applies.
 
 ## Pickup
 
@@ -311,8 +307,8 @@ script or a subagent fan-out, never this file. Run its offline test with
 
 - Cross-ticket sweeps: `/shortcut-priorities` (in zng-app's `.claude/skills/`), `/shortcut-done-audit`. They operate on a board, not
   a ticket, so they stay separate skills.
-- Linear reads (search, list, lookup): `/linear` still owns those, along with the `Invoke-Linear`
-  helper and the ownership gate that `linear.md` points at. Shortcut's equivalent cheap read path
+- Linear reads (search, list, lookup): `/linear` still owns those, along with the access route
+  and the ownership gate that `linear.md` points at. Shortcut's equivalent cheap read path
   lives in this file's own "Shortcut reads, outside pickup" section instead of a separate skill.
 - Obsidian vault tickets: `/obsidian-pickup-ticket`. Explicitly out of the unification, per the dev
   on 2026-08-18.

@@ -25,17 +25,16 @@ argument-hint: "[states]"
 - `states` (optional) — comma-separated Shortcut state names to scan. Default: `Backlog,To Do,In Progress`.
 - **ID mode:** if the arg is purely numeric, or a space/comma-separated list of numerics (e.g. `/shortcut-done-audit 54987` or `54987,54990`), treat it as explicit ticket ID(s) instead of state names. Jump straight to step 2b, skip the state-scan search (step 2) and the dispatch-volume gate (step 4).
 - If Joe passes an unknown state name, ask via AskUserQuestion listing the actual state names from `ENG - Core Workflow` (workflow id `500018252`) rather than guessing.
-- **Free-text mode:** an arg that is neither a known state name nor purely numeric is free text, never silently treat it as "no arg" and fall back to the default `Backlog,To Do,In Progress` scan (that produced a wasted 3-agent, ~300k-token run on `we just did a new version FE 1.1.0+1`).
-  - If the text matches a version/release/deploy shape (regex over `v?\d+\.\d+\.\d+\+\d+`, or the words "release", "version", "deploy", "shipped"), stop and tell Joe that closing out `Ready for deploy` tickets for a release is `/zirtue-release-backfill`'s job, and offer to run this audit against `Ready for deploy` instead.
+- **Free-text mode:** an arg that is neither a known state name nor purely numeric is free text, never silently treat it as "no arg" and fall back to the default `Backlog,To Do,In Progress` scan.
+  - If the argument, or the same message (before or after the invocation, also when the argument is empty), mentions a version, release or deploy (regex `v?\d+\.\d+\.\d+\+\d+`, or words like "release", "version", "deploy", "shipped", "deployment"), never default silently. Ask via AskUserQuestion whether to scan `Ready for deploy` (closing those out for a release is `/zirtue-release-backfill`'s job), the default states, or both.
   - Otherwise ask via AskUserQuestion which states to scan, listing the `ENG - Core Workflow` state names.
-- **No-arg invocation with deploy context in the same message:** the deploy-shape check above only looked at the slash command's own argument. If Joe invokes `/shortcut-done-audit` with no state/ID arg at all, but the *same message* (before or after the invocation) also mentions a deploy happening ("we are about to do a deployment now", "shipping a release", "deploying today", or the version/deploy regex above), treat that exactly like free-text deploy-shape mode: do NOT silently default to `Backlog,To Do,In Progress`. Stop and ask whether Joe wants `Ready for deploy` scanned instead (note `/zirtue-release-backfill` is the dedicated release-closeout tool), the default states, or both. (Incident 2026-10-13: Joe typed "lets do a /shortcut-done-audit" then, same message, "we are about to do a deployment now" as a separate sentence; the skill ran the default scan and ignored the deploy context entirely, producing a 3-agent run Joe didn't want and didn't ask for.)
 
 ## Required tools
 
-- `Bash` - git log/show/branch in the four repos; curl against Shortcut REST API.
+- `Bash` - git log/show/branch in the four repos; Shortcut REST calls through the broker.
 - `Agent` (`general-purpose`, model `sonnet`) — one per candidate ticket with commits. Run in parallel (single message, multiple Agent calls), not via the Workflow tool unless Joe explicitly asks for multi-agent orchestration.
 
-**Shortcut API access:** token in `~/.claude/.env` as `SHORTCUT_API_TOKEN` (has a BOM, strip it), header `Shortcut-Token`. Never write the token to a file — always inline `TOKEN=$(...)` in the same command that uses it (writing it to disk gets blocked by the sandbox anyway).
+**Shortcut API access:** the broker (`api_read` / `api_write`, service `shortcut`, or `cc_api`), per `~/.claude/refs/shortcut-api.md` "Calling the API". Never read a token file. Subagents that make these calls need the same route; if `api_read` cannot be loaded in a subagent, the orchestrator fetches the data and passes it in.
 
 ## Fixed identity & constants
 
@@ -65,7 +64,7 @@ Use the `Searching stories` recipe in `~/.claude/refs/shortcut-api.md`: `query=o
 Skip step 2's search/pagination/state-filter entirely. For each ID, fetch directly:
 
 ```bash
-curl -s "https://api.app.shortcut.com/api/v3/stories/<id>" -H "Shortcut-Token: $TOKEN"
+cc_api shortcut /api/v3/stories/<id>
 ```
 
 Continue straight to step 3, scoped to just these ticket(s). Skip the dispatch-volume gate (step 4)
@@ -134,17 +133,13 @@ Once Joe responds with what he wants done (may be informal, e.g. "move X and Y t
 State-only change (no custom_fields touched — never include `custom_fields` in the PUT body unless Joe wants a field updated too, since including that key REPLACES the entire array):
 
 ```bash
-curl -s -X PUT "https://api.app.shortcut.com/api/v3/stories/<id>" \
-  -H "Shortcut-Token: $TOKEN" -H "Content-Type: application/json" \
-  -d '{"workflow_state_id":<target_id>}'
+cc_api shortcut /api/v3/stories/<id> -X PUT -d '{"workflow_state_id":<target_id>}'
 ```
 
 Comment:
 
 ```bash
-curl -s -X POST "https://api.app.shortcut.com/api/v3/stories/<id>/comments" \
-  -H "Shortcut-Token: $TOKEN" -H "Content-Type: application/json" \
-  -d '{"text":"<comment text>"}'
+cc_api shortcut /api/v3/stories/<id>/comments -X POST -d '{"text":"<comment text>"}'
 ```
 
 Only post a comment when Joe gives the exact text or explicitly says to post one — never draft-and-post in the same step (per [[feedback_dont_post_drafts]]).

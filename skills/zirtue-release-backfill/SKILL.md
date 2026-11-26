@@ -32,7 +32,7 @@ disable-model-invocation: true
 - `Bash` - git tag / log / fetch in the four repos; curl against Shortcut REST API.
 - `Agent` (`general-purpose`) - only if the candidate set is large (>20) and parallelism actually helps. For typical batches (≤20), inline mechanical lookup is faster.
 
-**Shortcut API access:** the Shortcut MCP server is often unavailable. Always have the REST fallback ready (token in `~/.claude/.env`, header `Shortcut-Token`).
+**Shortcut API access:** the Shortcut MCP server is often unavailable. Always have the REST fallback ready: the broker (`api_read` / `api_write`, service `shortcut`, or `cc_api`), per `refs/shortcut-api.md` "Calling the API". Never read a token file.
 
 ## Fixed identity & constants
 
@@ -142,7 +142,7 @@ For each ID in the discovery list:
 3. **Rejection check.**
 
    ```bash
-   curl -s "https://api.app.shortcut.com/api/v3/stories/<id>/history" -H "Shortcut-Token: $TOKEN"
+   cc_api shortcut /api/v3/stories/<id>/history
    ```
 
    Returns an array of change events, each with `changed_at`, `member_id` (actor), and `actions[]`; a workflow move shows up as `actions[].changes.workflow_state_id: {old, new}` (verified against the live API 2026-08-11).
