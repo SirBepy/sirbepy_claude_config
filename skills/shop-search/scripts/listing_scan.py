@@ -178,6 +178,8 @@ def main() -> None:
     a = ap.parse_args()
     if not a.url and not a.fixture:
         ap.error("give a URL or --fixture")
+    if a.fixture and not (a.url or a.shop):
+        ap.error("--fixture needs --shop (e.g. links.hr) or the listing URL, to pick the right reader")
     try:
         if a.fixture:
             html = open(a.fixture, encoding="utf-8").read()

@@ -23,7 +23,7 @@ import urllib.error
 import urllib.request
 import zlib
 from dataclasses import dataclass, field
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
 
 CONTACT = os.environ.get("SHOP_SEARCH_CONTACT", "")
@@ -75,11 +75,12 @@ def wildcard_disallowed(robots_text: str, ua: str, target: str) -> bool:
         rx = rx[:-2] + "$" if rx.endswith(r"\$") else rx
         return re.match(rx, target) is not None
 
-    best_len, blocked = -1, False
+    best, blocked = (-1, False), False
     for group in applicable:
         for kind, pattern in group:
-            if matches(pattern) and len(pattern) > best_len:
-                best_len, blocked = len(pattern), kind == "disallow" and ("*" in pattern or "$" in pattern)
+            rank = (len(pattern), kind == "allow")  # longest rule wins, Allow wins a tie (RFC 9309)
+            if matches(pattern) and rank > best:
+                best, blocked = rank, kind == "disallow" and ("*" in pattern or "$" in pattern)
     return blocked
 
 
@@ -96,13 +97,23 @@ class Response:
     bot_wall: bool = False
 
 
+class _StopRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+_NO_REDIRECT = urllib.request.build_opener(_StopRedirects)
+REDIRECT_STATUSES = (301, 302, 303, 307, 308)
+MAX_HOPS = 3
+
+
 def _urllib_opener(url: str, headers: dict, timeout: float):
     """(status, headers, body bytes). HTTP errors are returned, not raised."""
     req = urllib.request.Request(url, headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with _NO_REDIRECT.open(req, timeout=timeout) as r:
             return r.status, dict(r.headers), r.read(MAX_BYTES), r.geturl()
-    except urllib.error.HTTPError as e:
+    except urllib.error.HTTPError as e:  # includes 3xx: PoliteFetcher follows redirects itself, re-checking robots per hop
         return e.code, dict(e.headers or {}), e.read(MAX_BYTES), url
 
 
@@ -157,10 +168,9 @@ class PoliteFetcher:
         if host in self._robots:
             return self._robots[host]
         url = f"{urlsplit(base).scheme}://{host}/robots.txt"
-        self._wait(host, self.floor)
         try:
-            status, headers, body, _ = self._open(url, self._headers(), TIMEOUT)
-        except (OSError, urllib.error.URLError):
+            status, headers, body, _ = self._request(url, self.floor, check_robots=False)
+        except (OSError, urllib.error.URLError, Blocked):
             self._robots[host] = "deny_all"  # unreachable robots.txt: do not guess, do not crawl
             return "deny_all"
         rp = RobotFileParser()
@@ -194,6 +204,24 @@ class PoliteFetcher:
         # urllib's parser treats "*" literally, so "Disallow: /*?*page=" (elipso.hr) would pass: check wildcards ourselves too.
         return rp.can_fetch(self.ua, url) and not wildcard_disallowed(self._robots_text[parts.netloc], self.ua, target)
 
+    def _request(self, url: str, delay: float, check_robots: bool = True):
+        """One paced request. A redirect is followed only within the same site (www or not) and only
+        when robots.txt allows the target (robots.txt itself is exempt); anything else raises Blocked."""
+        for _ in range(MAX_HOPS + 1):
+            self._wait(urlsplit(url).netloc, delay)
+            status, headers, body, final = self._open(url, self._headers(), TIMEOUT)
+            where = {k.lower(): v for k, v in headers.items()}.get("location")
+            if status not in REDIRECT_STATUSES or not where:
+                return status, headers, body, final
+            nxt = urljoin(url, where)
+            bare = lambda u: urlsplit(u).netloc.lower().removeprefix("www.")  # noqa: E731
+            if bare(nxt) != bare(url):
+                raise Blocked(f"{url} redirects to another site ({nxt}): not followed")
+            if check_robots and not self.allowed(nxt):
+                raise Blocked(f"robots.txt disallows the redirect target {nxt}")
+            url = nxt
+        raise Blocked(f"too many redirects from {url}")
+
     def get(self, url: str, strict: bool = True) -> Response:
         """GET one page politely. strict=True raises Blocked on a 403 or a challenge page;
         strict=False returns the Response with bot_wall set (probe tools record the wall)."""
@@ -203,13 +231,13 @@ class PoliteFetcher:
         delay = self.delay_for(url)
         attempt = 0
         while True:
-            self._wait(host, delay * (2 ** attempt))
-            status, headers, body, final = self._open(url, self._headers(), TIMEOUT)
-            if status in RETRY_STATUSES and attempt < MAX_RETRIES:
+            status, headers, body, final = self._request(url, delay * (2 ** attempt))
+            text = _decode(body, headers)
+            # A challenge served as 503 is a wall, not "too fast": never ask it again.
+            if status in RETRY_STATUSES and attempt < MAX_RETRIES and not looks_like_bot_wall(text):
                 attempt += 1
                 continue
             break
-        text = _decode(body, headers)
         # Headers only count on an error status: a healthy page behind a CDN can carry a vendor header.
         wall = status == 403 or looks_like_bot_wall(text, headers if status >= 400 else None)
         if strict and wall:

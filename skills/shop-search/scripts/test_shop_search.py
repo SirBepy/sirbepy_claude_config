@@ -109,6 +109,45 @@ class PoliteFetchTest(unittest.TestCase):
         with self.assertRaises(Blocked):
             f.get("https://s.hr/a")
 
+    def _scripted(self, table):
+        clock = Clock()
+        calls = []
+
+        def opener(url, headers, timeout):
+            calls.append(url)
+            status, hdrs, body = table.get(url, (404, {}, ""))
+            return status, hdrs, body.encode(), url
+
+        return PoliteFetcher(opener=opener, sleep=clock.sleep, clock=clock), calls
+
+    def test_challenge_served_as_503_is_a_wall_not_retried(self):
+        f, calls = self._scripted({"https://s.hr/robots.txt": (200, {}, ""),
+                                   "https://s.hr/a": (503, {}, "<title>Just a moment...</title>")})
+        with self.assertRaises(Blocked):
+            f.get("https://s.hr/a")
+        self.assertEqual(calls.count("https://s.hr/a"), 1)
+
+    def test_redirect_to_another_site_or_a_disallowed_path_is_not_followed(self):
+        table = {"https://s.hr/robots.txt": (200, {}, "User-agent: *\nDisallow: /private/\n"),
+                 "https://s.hr/a": (301, {"Location": "https://other.com/x"}, ""),
+                 "https://s.hr/b": (302, {"Location": "/private/y"}, ""),
+                 "https://s.hr/c": (301, {"Location": "https://www.s.hr/d"}, ""),
+                 "https://www.s.hr/robots.txt": (200, {}, ""), "https://www.s.hr/d": (200, {}, "landed")}
+        f, calls = self._scripted(table)
+        with self.assertRaises(Blocked):
+            f.get("https://s.hr/a")
+        with self.assertRaises(Blocked):
+            f.get("https://s.hr/b")
+        self.assertNotIn("https://other.com/x", calls)
+        self.assertNotIn("https://s.hr/private/y", calls)
+        self.assertEqual(f.get("https://s.hr/c").text, "landed")
+
+    def test_allow_wins_an_equal_length_wildcard_tie(self):
+        from polite_fetch import wildcard_disallowed
+        txt = "User-agent: *\nDisallow: /*?a=\nAllow: /*?a=\n"
+        self.assertFalse(wildcard_disallowed(txt, "shop-search/1.0", "/x?a=1"))
+        self.assertTrue(wildcard_disallowed("User-agent: *\nDisallow: /*?a=\n", "shop-search/1.0", "/x?a=1"))
+
     def test_429_backs_off_then_succeeds(self):
         clock = Clock()
         seq = iter([(429, ""), (200, "fine")])
@@ -314,6 +353,13 @@ class VatTest(unittest.TestCase):
         self.assertEqual(r["unit_net"], 164.26)
         self.assertEqual(r["total_net"], 343.42)
         self.assertTrue(r["notes"])
+
+    def test_cli_refuses_a_non_domestic_route_without_the_sellers_rate(self):
+        import subprocess
+        run = lambda *a: subprocess.run([sys.executable, str(HERE / "vat.py"), *a], capture_output=True, text=True)  # noqa: E731
+        self.assertNotEqual(run("197.11", "--route", "eu_b2b").returncode, 0)
+        self.assertEqual(run("197.11", "--route", "eu_b2b", "--vat", "20").returncode, 0)
+        self.assertEqual(run("210.30").returncode, 0)
 
     def test_bad_route_is_refused(self):
         with self.assertRaises(ValueError):

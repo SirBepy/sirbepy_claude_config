@@ -61,13 +61,20 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("price", type=float, help="unit sticker price in EUR")
     ap.add_argument("--net", action="store_true", help="the price is already net (default: gross)")
-    ap.add_argument("--vat", type=float, default=CROATIA_VAT, help="VAT percent inside the sticker price (default 25)")
+    ap.add_argument("--vat", type=float, default=None,
+                    help="VAT percent inside the sticker price: default 25 for domestic, required for eu_b2b and non_eu "
+                         "(unless --net), because the seller's rate is not Croatia's")
     ap.add_argument("--qty", type=int, default=1)
     ap.add_argument("--shipping", type=float, default=0.0)
     ap.add_argument("--shipping-net", action="store_true", help="the shipping figure is already net (default: gross)")
     ap.add_argument("--route", default="domestic", choices=["domestic", "eu_b2b", "non_eu"])
     ap.add_argument("--duty", type=float, default=0.0, help="duty percent for non_eu")
     a = ap.parse_args()
+    if a.vat is None:
+        if a.route != "domestic" and not (a.net and (a.shipping_net or not a.shipping)):
+            ap.error(f"--vat is required for route {a.route} (the seller's own rate, e.g. 19 DE, 20 AT), "
+                     "unless price and shipping are both already net")
+        a.vat = CROATIA_VAT
     r = landed(a.price, price_is_gross=not a.net, vat_pct=a.vat, qty=a.qty, shipping=a.shipping,
                shipping_is_gross=not a.shipping_net, route=a.route, duty_pct=a.duty)
     print(f"unit net      {r['unit_net']:>10.2f}\ngoods net     {r['goods_net']:>10.2f}\n"

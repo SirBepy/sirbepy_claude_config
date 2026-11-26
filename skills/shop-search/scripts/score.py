@@ -1,8 +1,9 @@
 """Deterministic scorers and buy-list helpers over classified rows. No network, no LLM.
 
-A row is a dict with at least: shop, name, price (EUR, the number you compare on: net of VAT for a
-PDV-paying company), condition, url, specs (from classify.parse_specs) and optionally was_price,
-last_seen. listing_scan.py emits exactly this shape.
+A row is a dict with at least: shop, name, price (EUR), condition, url, specs (from classify.parse_specs)
+and optionally was_price, last_seen. listing_scan.py emits exactly this shape with the shop's GROSS sticker
+price. Pairs and rankings add and compare `price` as given, so keep one basis per run (all gross Croatian rows
+are fine); convert with vat.py before mixing in an EU net price or presenting totals.
 
     python score.py rows.json --category hdd --tb 4          # hdd buy list: top, best 2-brand pair, docks
     python score.py rows.json --category monitor --max-price 400

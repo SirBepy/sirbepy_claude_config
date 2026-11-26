@@ -25,7 +25,8 @@ Amazon, eBay and classifieds are read by hand only. `scripts/polite_fetch.py` en
 3. **Croatian shops, with the scripts:** `python scripts/listing_scan.py <listing url> --category hdd|monitor|phone|dock --json rows.json`
    per shop listing from `shops.md`. Rows come back classified (specs, condition, match key). `python scripts/score.py rows.json --category hdd --tb 4`
    ranks them (best two-brand pair, docks). For a shop with no preset the generic reader uses schema.org ld+json; if it finds
-   nothing, read the page by hand. hgspot.hr takes about two minutes per page by design (Crawl-delay 120).
+   nothing, read the page by hand. Scanned prices are GROSS: scores and pairs compare them as given, so convert to net with
+   `vat.py` before presenting totals or mixing in an EU price. hgspot.hr takes about two minutes per page by design (Crawl-delay 120).
 4. **Web-only Croatian and EU B2B shops and comparison sites:** read the shop's own public product page (the list is in `shops.md`).
    Comparison sites (Heise Preisvergleich, nabava.net) find shops; never quote their price: re-read it on the shop's page.
    For an unknown shop run `python scripts/probe_shop.py <host>` first (robots, crawl delay, platform, bot wall verdict).
