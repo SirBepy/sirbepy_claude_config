@@ -175,13 +175,9 @@ cc_api shortcut /api/v3/stories/<id> -o C:/tmp/sc_<id>.json
 ```
 
 Comment attachments (`![...](https://media.app.shortcut.com/...)`) are auth-gated - download one before
-reading it. UNVERIFIED: broker coverage of media.app.shortcut.com (`cc_api --download` is documented, but no
-file read this session names that host), so this recipe stays as written; it needs a token Claude never
-reads, so unless the broker route is confirmed, give Joe the attachment link to open instead:
-
-```bash
-curl -s "<attachment-url>" -H "Shortcut-Token: $TOKEN" -o C:/tmp/sc_<id>_<n>.png
-```
+reading it. The broker's `--download` serves only named download paths on the API host, and
+`media.app.shortcut.com` is not one (UNVERIFIED beyond that rule in the broker source), so give the dev the
+attachment link to open and describe it from what they report.
 
 Those `C:/tmp/` files are scratch, never referenced after the summary.
 

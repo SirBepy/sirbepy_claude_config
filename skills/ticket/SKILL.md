@@ -231,10 +231,10 @@ with `UnicodeEncodeError` - `PYTHONIOENCODING=utf-8` on the consuming `python` c
 
 ```bash
 python C:/Users/tecno/Desktop/Projects/claude_usage_in_taskbar/scripts/cc-api/cc_api.py shortcut /api/v3/stories/<id> \
-  | PYTHONIOENCODING=utf-8 python -c "import sys,json; sys.stdout.reconfigure(encoding='utf-8', errors='replace'); d=json.load(sys.stdin); print(d['name']); print(d['description'])"
+  | PYTHONIOENCODING=utf-8 python -c "import sys,json; sys.stdout.reconfigure(encoding='utf-8', errors='replace'); d=json.loads(json.load(sys.stdin)['body']); print(d['name']); print(d['description'])"
 ```
 
-UNVERIFIED: the exact JSON wrapper `cc_api` prints around the story, so adjust the `python -c` keys to the answer's real shape if `name` is missing.
+The broker prints a wrapper (`{"ok", "status", "body"}`), so the story is the parsed `body` string; a failed call prints `ok:false` with `error` and the `['body']` lookup fails loudly.
 
 Searching instead of a known id: `refs/shortcut-api.md` ("Searching stories") has the
 `search/stories` recipe; the same `PYTHONIOENCODING` handling applies.

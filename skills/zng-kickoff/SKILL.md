@@ -87,7 +87,8 @@ story for Stevan, filed only after Joe says so.
      archived from here). Unpushed commits are the top item: name each by subject. The hub itself
      calls `list_peers` with `scope: "all"` (chats still running or ended with work unpushed).
    - **Outside reader:** Figma comments newer than 3 days from anyone but the dev, unresolved, on the
-     Figma files linked from eligible tickets and their epics (`api_read` service `figma`,
+     Figma files linked from eligible tickets and their epics. It runs alongside the Shortcut reader,
+     so it runs `kickoff.py eligible` itself first for that ticket list (`api_read` service `figma`,
      `/v1/files/<key>/comments`; never a token file); Clockify carry-over (`api_read` service
      `clockify`: a running timer or yesterday's unlogged gap; ids in the vault `Clockify.md`); anything
      the dev pasted from Slack into this chat (the hub passes it in the prompt); Amplitude only for a ticket whose fix or event needs it

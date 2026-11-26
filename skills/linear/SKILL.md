@@ -14,7 +14,7 @@ ownership gate below - both stay defined here, not duplicated there.
 
 ## Access
 
-**Never read a token file.** The `api_read` / `api_write` tools (deferred: load their schemas with ToolSearch first; service `linear`, path `/graphql`, body `{"query": "...", "variables": {...}}`) make the call with the stored key, which no chat sees. If one returns `ok:false`, pass the line it names to Joe and never ask him for a key. Where those tools do not exist, run `python C:/Users/tecno/Desktop/Projects/claude_usage_in_taskbar/scripts/cc-api/cc_api.py linear /graphql -d '<json>'` (it works only where `CC_BROKER_TOKEN` is set), and otherwise give Joe that exact command to run.
+**Never read a token file.** The `api_read` / `api_write` tools (deferred: load their schemas with ToolSearch first; service `linear`, path `/graphql`, body `{"query": "...", "variables": {...}}`) make the call with the stored key, which no chat sees. If one returns `ok:false`, pass the line it names to the dev and never ask them for a key. Where those tools do not exist, run `python C:/Users/tecno/Desktop/Projects/claude_usage_in_taskbar/scripts/cc-api/cc_api.py linear /graphql -d '<json>'` (it works only where `CC_BROKER_TOKEN` is set), and otherwise give Joe that exact command to run.
 
 ## API basics
 

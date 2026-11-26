@@ -1,6 +1,7 @@
 # rate-it heal log
 
-One bullet per `heal-skill` run. A second entry naming the same symptom means the earlier patch did
+One bullet per diagnosed `/rate-it` misbehaviour, citing a pattern from
+`refs/skill-confusion-patterns.md`. A second entry naming the same symptom means the earlier patch did
 not work and its diagnosis was wrong. Read this before diagnosing anything here.
 
 - **2026-08-22, PROPOSED, awaiting the dev's approval.** Symptom: the How-to-raise bullets are not

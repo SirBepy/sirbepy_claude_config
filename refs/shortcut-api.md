@@ -8,6 +8,7 @@ Never read a token file. Every Shortcut call goes through the Conductor broker, 
 
 - Where the `api_read` / `api_write` tools exist (deferred: load their schemas with ToolSearch), use them: `api_read` for GET, `api_write` for POST/PUT, JSON body as the request body.
 - Elsewhere run `python C:/Users/tecno/Desktop/Projects/claude_usage_in_taskbar/scripts/cc-api/cc_api.py shortcut PATH [-X METHOD] [-d JSON|@file] [-o OUT_FILE] [--download]`. It works only where `CC_BROKER_TOKEN` is set. The recipes below write it as `cc_api shortcut PATH`.
+- The answer is a wrapper, not the Shortcut JSON: `{"ok": true, "status": 200, "body": "<the response text>"}` (`ok:false` carries `error`). Parse the story with `json.loads(answer["body"])`. With `-o OUT_FILE` the daemon writes the response text itself to that file and the answer names `out_file` instead of `body`, so `json.load` on the file reads the story directly.
 - If neither works, give Joe that exact command. If a call returns `ok:false`, pass him the line it names and never ask him for a token.
 
 ## Fixed identity

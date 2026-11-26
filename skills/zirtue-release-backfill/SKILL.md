@@ -29,7 +29,7 @@ disable-model-invocation: true
 
 ## Required tools
 
-- `Bash` - git tag / log / fetch in the four repos; curl against Shortcut REST API.
+- `Bash` - git tag / log / fetch in the four repos; Shortcut REST calls through the broker (below).
 - `Agent` (`general-purpose`) - only if the candidate set is large (>20) and parallelism actually helps. For typical batches (≤20), inline mechanical lookup is faster.
 
 **Shortcut API access:** the Shortcut MCP server is often unavailable. Always have the REST fallback ready: the broker (`api_read` / `api_write`, service `shortcut`, or `cc_api`), per `refs/shortcut-api.md` "Calling the API". Never read a token file.

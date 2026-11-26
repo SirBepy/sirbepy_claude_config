@@ -1,8 +1,8 @@
 # Confusion patterns, derived from this repo's own failures
 
-Eight root causes, each drawn from real skill-improvement todos in `.claude/todos/done/`. Cite the
-pattern number in the diagnosis so a second heal of the same skill can tell whether the previous
-fix addressed the same cause.
+Eight root causes, each drawn from real skill-improvement todos in `.claude/todos/done/`. When diagnosing
+a misbehaving skill, cite the pattern number so a later fix to the same skill can tell whether the
+earlier one addressed the same cause.
 
 **Why these and not the upstream seven.** `justcarlson/heal-skill` ships a taxonomy of seven
 (ambiguous branching, missing examples, implicit file references, missing variables, unclear
