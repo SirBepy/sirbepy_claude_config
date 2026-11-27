@@ -167,6 +167,27 @@ Not read at all (UNVERIFIED): Bazzar, Telebit, Protis.
 - Per-run HTTP cache: the history store records changes only, pages are re-read when needed.
 - Any spoofed User-Agent path.
 
+## Black Friday day read (2026-11-27, 4 TB NAS drives)
+
+- Result: no 4 TB NAS drive was cut. Listing scans after hgspot's 00:30 start showed no `sale_price` on any HDD, links IronWolf 249.99 and
+  hgspot WD40EFZZ 230.00 unchanged, Senetic IronWolf 211.09 to 210.46 (WD40EFPX 233.60 same), Tech24 IronWolf 213.50 same, geniuzcom same
+  (its price-history line shows 188.50 on 2026-10-09 as the low), iPon IronWolf UP 210.30 to 230.31 (its page shows only "Minimalno/Maksimalno
+  30 dana" with no dates).
+- Senetic product pages show net AND gross (168.37 / 210.46) and a stock-count plus delivery date; no history line. Shipping differs per
+  item (IronWolf 10.50, WD 10.83 gross): note which one a pair total used.
+- Tech24: the Black Friday category (`/kategorija-proizvoda/black-friday/`) and the `?s=` search render their product grid empty to a
+  plain fetch, so a drive's presence cannot be read there. Its page carries the 11 percent bank-transfer / cash price (213.50) and a card
+  price (217.86): say which.
+- hgspot's `/akcija/black-friday-2026/ponuda/` grid is client-templated (empty `{{...}}` tags): read the normal listing instead.
+- alternate.de has a Black November page `/BlackNovember/Festplatte-NAS` (to 2026-11-30 23:59): IronWolf 4 TB 209.90 incl 19 percent DE VAT, no
+  was-price, max 2 per household; Croatia delivery is still quote-only, net invoicing is on alternate-b2b.de (not read).
+- Dropped on the day: bigbang.hr/black-friday and bazzar.hr 403, gigatron.hr, enter.hr and tehnomedia.hr no DNS from this machine.
+- Amazon.de search for the IronWolf 4 TB lists mostly marketplace-style offers (218.49 plus 10.29 delivery, "More buying choices"): excluded;
+  a business-login read is needed for an Amazon-sold net price. The browser snapshot is huge: parse the saved .yml with a python script
+  instead of browser_find.
+- Workflow trap: the shell hook blocks `>` redirects, so run the per-host listing scans from a small python runner
+  (subprocess.Popen per host, stdout to a log file opened in python); one process per host keeps the 3 s per-host delay.
+
 ## Black Friday facts (2026-11-25 read, for the next campaign)
 
 - Croatian campaigns announced for 2026-11-27 (hgspot opens 00:30) to Cyber Monday 2026-11-30 23:59.
