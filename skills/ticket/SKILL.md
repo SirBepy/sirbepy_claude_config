@@ -12,6 +12,15 @@ argument-hint: "[create|update|pickup] <ticket id and/or free-form description>"
 The three verbs share one skill for **consistency of enforcement, not DRY** - the gate that blocks
 a create against already-finished work only helps if every path reaches it.
 
+**Every ticket create and every description rewrite goes through this skill**, for any session or
+sub, including `/zng-kickoff`'s `kickoff.py create` / `describe`. Those scripts are only the
+transport. 2026-11-30: a zng-admin sub filed sc-56941, sc-56942 and sc-56943 straight through
+`kickoff.py create` without invoking `/ticket`, and the tickets shipped with an "Ask" section
+holding an open question ("confirm which URL...", "ask Airion before building it").
+
+**A ticket never carries an open question.** It says what to build and how to accept it. An unknown
+is resolved BEFORE filing (Create step 3b), never parked inside the ticket.
+
 ## Step 0 - Resolve the tracker
 
 `git remote get-url origin`, then match the owner. Same mechanism as `hooks/gh-account-switch.sh`,
@@ -79,6 +88,24 @@ everywhere, and it carries the per-tracker form of query 2 for both Shortcut and
   and `hooks/linear-create-guard.py` block the create without a fresh marker - that is the
   mechanism working, not a failure.
 
+### 3b. Resolve every unknown before drafting
+
+List what the draft does not know: a URL or route, which of two behaviours is wanted, whether a
+field is editable, who owns a piece, what a design leaves open. For each one, in order:
+
+1. **Answer it from the sources.** One READ-ONLY sonnet subagent per unknown (preamble per
+   `refs/builder-preamble.md`), pointed at the linked tickets, the design, and the code of every
+   sibling repo (FE, BE, the design's Figma via the project's standing key). The answer goes into
+   the description as a statement of fact or as a requirement with its source.
+2. **Genuinely unanswerable** (the subagent names what it checked and found nothing): it is Joe's
+   call or a person's call, never the ticket's. Ask Joe on the question card; if the answer lies with
+   a teammate, draft the message to that person for him (Drafts panel) and wait. Joe's answer, or
+   the teammate's, goes into the ticket as a decision.
+3. **Still unresolved and not blocking**: leave the item out of the ticket. Do not file a ticket
+   that tells the dev to go and find out.
+
+If the unknown blocks the whole ticket, do not file it yet: report that to Joe and stop.
+
 ### 4. Front-load the questions
 
 One `AskUserQuestion`, never open-ended, skipping anything the invocation already answered. What to
@@ -97,8 +124,10 @@ line - the disclosure is what makes the skip recoverable, never skip without it.
 
 **Source every requirement first.** Before drafting, list each requirement (every action item and
 acceptance criterion) with its source: Figma text, a product doc, the dev's own words, or an
-existing ticket line. Anything with no source is Claude's suggestion: it goes under a `Questions`
-heading as a question, never as an action item or AC. That list goes into every verifier prompt's
+existing ticket line. Anything with no source is Claude's suggestion: cut it, or settle it through step 3b and then cite
+the answer. Never an action item or AC without a source, and never a `Questions` / `Ask` /
+`Open questions` section or an inline "confirm X" / "ask Y before building" line: that hands the
+dev an unknown the ticket should have resolved. That list goes into every verifier prompt's
 Pointers field, not the ticket body, so the source trace can check it without padding the ticket.
 Widening a sourced rule (more callers, more
 routes, more actors than the source names) is an unsourced requirement too. Why: sc-56481,
@@ -113,6 +142,11 @@ offboarding). If the state is already unreachable, or a legitimate actor needs t
 file; put the finding to the dev instead.
 
 The dev consistently finds Claude-drafted tickets too long. When in doubt, write less.
+
+Headings are the template's own: `# CONTEXT`, `# ACTION ITEMS`, `# ACCEPTANCE CRITERIA (QA)`. The
+requirements section is "Action items", never "Ask". Every line states something to build or to
+verify; a line phrased as a request to someone ("confirm", "ask", "check with", "decide whether")
+is an unresolved unknown and goes back to step 3b.
 
 - **Bug for a known engineer:** plain prose, 10 lines max, no headings, no QA criteria. One
   paragraph of what happens versus what is expected, then `Repro:` as 3-5 numbered steps.
@@ -195,6 +229,9 @@ absent at the tracked branch, which means the update is about to describe someth
 already exists" is not a reason to stop an update - the ticket exists precisely because the work is
 live. Queries 1 and 2 are informational here; report them, never block on them. Full rules are in
 `refs/outbound-ground-check.md`'s own "Updates are a different question" section.
+
+A description rewrite follows Create's step 3b and step 5 rules too: no open question, no `Ask`
+section, every requirement sourced.
 
 A claim-bearing change, a comment included, also needs `refs/outbound-verify.md`'s 3-subagent
 check on its exact text before the write; `hooks/outbound-verify-guard.py` enforces it.
@@ -288,6 +325,8 @@ move it backward - flag the mismatch and let the dev decide. Finish by asking wh
 
 - Never files into a tracker it could not resolve from the remote.
 - Never posts a comment without explicit approval.
+- Never files a ticket that contains an open question, an "Ask" section, or a "confirm / ask X
+  before building" line.
 - Never writes the ground-check marker on a hard stop or an unresolved reuse candidate.
 - Never invents an id, UUID, or custom-field value. Unknown ones get fetched and pinned in the
   quirks file.

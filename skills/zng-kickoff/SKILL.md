@@ -44,7 +44,12 @@ Commands: `leftovers`, `feed`, `todos`, `eligible`, `tickets`, `story <id>...` a
 `answered`, `todo-verdict`, `ticket-dismiss` write the caches above. Shortcut writes (the script
 reads the token, never Claude): `comment <id> --body-file <abs path> [--parent <comment-id>]`,
 `describe <id> --body-file <abs path>`, `move <id>... --state <id or exact name>`, and `create`
-(flags in the script header). `comment`, `describe` and `create` need 3/3 verified text first
+(flags in the script header). **`create` and `describe` are only the transport: a ticket is filed or
+rewritten by invoking `/ticket` first** (ground check, unknowns resolved before filing, no `Ask` or
+open-question section; its Create steps 3b and 5), then this script posts the text it produced. A
+chat that runs `create` without having run `/ticket` is filing against the rules (2026-11-30:
+sc-56941, sc-56942, sc-56943 were, and carried an "Ask" section with open questions). Every spawn
+brief that may end in a ticket says "file it through `/ticket`". `comment`, `describe` and `create` need 3/3 verified text first
 (`refs/outbound-verify.md`); a post the dev asks for goes out that same turn, a verifier FAIL is
 fixed and re-verified at once, and one that still cannot post gets a blocker message to the dev,
 never a silent park. The script refuses when anyone but the dev touched the ticket after the

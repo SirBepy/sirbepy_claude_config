@@ -34,6 +34,8 @@ Subcommands:
                                     create a story in the ZNG ENG team (default state To Do, type feature);
                                     prints the new id and its app URL, then links each --relates
   The token is read inside the script. comment, describe and create are gated by the outbound-verify hook.
+  create and describe are transport only: invoke /ticket first (skills/ticket/SKILL.md); a ticket body
+  never holds an "Ask" section, an open question, or a "confirm X / ask Y before building" line.
 
 State lives in ~/.claude/state/zng-kickoff/ (gitignored, machine-local).
 """

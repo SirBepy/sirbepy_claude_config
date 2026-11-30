@@ -148,7 +148,8 @@ OUTBOUND-DRAFT>>>
    requirement-to-source list in the prompt's Pointers field or from a cite in the draft itself;
    check the cited text yourself where you can. FAIL when an item has no source in either place, or when it widens its source (more callers, routes, actors or states than the source
    names), since a reader would build and ship the unrequested behavior. The same item framed as a
-   question under a Questions heading is fine. A "BE lacks guard X" claim you can disprove from the
+   question is not fine: FAIL any ticket that carries an open question, an `Ask` / `Questions`
+   section, or a "confirm X" / "ask Y before building" line (`skills/ticket/SKILL.md` step 3b). A "BE lacks guard X" claim you can disprove from the
    tracked branch is WRONG: if existing role guards or self-action blocks already make the state
    unreachable, say so with file:line.
 5. Verdict: PASS only if every factual claim is CONFIRMED and steps 3 and 4 found no FAIL. Any WRONG,
