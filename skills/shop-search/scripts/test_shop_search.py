@@ -555,5 +555,40 @@ class BuildDealsPageTest(unittest.TestCase):
             build_deals_page.build(self.res)
 
 
+class CoverageTests(unittest.TestCase):
+    ROSTER = (
+        "# x\n## Shop roster\n\n| host | cats | how |\n|---|---|---|\n"
+        "| links.hr | all | scan |\n| bazzar.hr | all | hand |\n| refurbed.hr | phone | page |\n\n## Next\n| z | all | q |\n"
+    )
+
+    def setUp(self):
+        import coverage as cov
+
+        self.cov = cov
+        self.roster = cov.load_roster(self.ROSTER)
+
+    def test_roster_stops_at_next_heading_and_skips_header(self):
+        self.assertEqual([r["host"] for r in self.roster], ["links.hr", "bazzar.hr", "refurbed.hr"])
+
+    def test_missing_shop_is_reported_not_attempted_and_category_filters(self):
+        res = self.cov.check(self.roster, [{"host": "links.hr", "status": "read"}], "hdd")
+        self.assertEqual(res["read"], ["links.hr"])
+        self.assertEqual(res["unread"], [("bazzar.hr", "not attempted")])  # refurbed is phone-only
+
+    def test_unread_keeps_its_reason(self):
+        log = [{"host": "links.hr", "status": "read"}, {"host": "bazzar.hr", "status": "unread", "note": "403"}]
+        self.assertEqual(self.cov.check(self.roster, log, "hdd")["unread"], [("bazzar.hr", "403")])
+
+    def test_recheck_subset_of_first_check_is_flagged(self):
+        first = [{"host": "links.hr", "status": "read"}, {"host": "bazzar.hr", "status": "read"}]
+        now = [{"host": "links.hr", "status": "read"}]
+        self.assertEqual(self.cov.check(self.roster, now, "hdd", first)["regressed"], ["bazzar.hr"])
+
+    def test_real_shops_md_has_a_roster(self):
+        roster = self.cov.load_roster(self.cov.SHOPS_MD.read_text(encoding="utf-8"))
+        hosts = {r["host"] for r in roster}
+        self.assertTrue({"links.hr", "tech24.hr", "amazon.de", "amazon.it"} <= hosts)
+
+
 if __name__ == "__main__":
     unittest.main()

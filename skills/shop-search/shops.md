@@ -15,7 +15,39 @@ All prices are the sticker price, gross of 25 percent Croatian PDV. Convert with
 - A 403, a CAPTCHA or a challenge page ("just a moment", datadome, cf-chl, incapsula) means the shop is dropped.
   No header tricks, no IP rotation, no headless browser to beat it.
 - If the listing carries name and price, never open product pages (links.hr: 227 phones in 6 requests).
-- Amazon, eBay and classifieds (Njuskalo) are never scripted. Read them by hand in the browser, or skip.
+- eBay and classifieds (Njuskalo) are never scripted. Read them by hand in the browser, or skip.
+- Amazon.de and Amazon.it: Joe lifted the no-reading rule on 2026-11-30, see "Amazon" below for the only allowed method.
+
+## Shop roster (the default run reads EVERY row; `scripts/coverage.py` parses this table)
+
+A default run, and every re-check, covers all rows whose `cats` match the category. Not 4 shops. A shop that cannot be read
+stays in the report as unread with its reason. New shops found by the discovery step (see SKILL.md) are added here as rows.
+
+| host | cats | how |
+|---|---|---|
+| links.hr | all | `listing_scan.py` preset |
+| bigbang.hr | phone, monitor, hdd | `listing_scan.py` preset |
+| instar-informatika.hr | all | `listing_scan.py` preset, page 1 only |
+| hgspot.hr | all | `listing_scan.py` preset, inline JSON blob, 120 s Crawl-delay |
+| mikronis.hr | all | `listing_scan.py` preset |
+| elipso.hr | phone, monitor | `listing_scan.py` preset, page 1 only by robots |
+| futura-it.hr | phone, monitor, hdd | `listing_scan.py` preset |
+| refurbed.hr | phone, monitor | product pages only, refurbished |
+| senetic.hr | hdd, dock, monitor | product page by hand, `/product/<part number>`; robots blocks its search |
+| tech24.hr | hdd, dock, monitor | product page by hand; robots blocks its search, category grid renders empty |
+| ipon.hr | hdd, monitor | product page by hand |
+| supernet.hr | hdd, monitor | product page by hand |
+| geniuzcom.at | hdd | EU B2B product page by hand |
+| alternate.de | hdd, monitor | product page by hand, Croatia delivery is a quote |
+| tehnomedia.hr | all | no DNS from this machine on 2026-11-27 and 2026-11-30: report unread |
+| gigatron.hr | all | no DNS or 403: report unread |
+| enter.hr | all | no DNS or 403: report unread |
+| bazzar.hr | all | 403: report unread |
+| ekupi.hr | all | campaign page only so far, read a product page |
+| amazon.de | all | Playwright read, see "Amazon" below |
+| amazon.it | all | Playwright read, see "Amazon" below |
+
+Not read at all yet (UNVERIFIED, try the probe, then add a row): Telebit, Protis. Dropped for good: see the dropped table.
 
 ## Shops the app crawls (all have `b2b_invoice` true: official retailers that issue an R1 invoice on request)
 
@@ -76,6 +108,10 @@ All prices are the sticker price, gross of 25 percent Croatian PDV. Convert with
 - The whole category ships inline as `var product_list = [...];` JSON (hundreds of products in ONE GET, no server pagination, no XHR).
   Decode only the JSON prefix with `raw_decode`: the array is followed by a bare `;` and a description can contain a literal `];`.
 - Fields: `name`, `price`, `sale_price` ("0,00" means no sale), `href`, `model` (SKU). Prices are Croatian strings ("230,00").
+- Working read method (verified 2026-11-30): the normal category listing is client-rendered for the browser, but the `var product_list`
+  blob is in the raw HTML, so `listing_scan.py <listing url> --category hdd` reads it with plain polite_fetch, no browser. The
+  campaign page `/akcija/black-friday-2026/ponuda/` is only `{{...}}` templates: never read prices there. Decode the body with
+  `errors="replace"`, a few shop pages carry bytes that are not valid UTF-8.
 - Shipping seen: 5.99 gross. Warranty: its own guarantee sheet, complaints in writing within 15 days.
 - Black Friday: campaign page announced a webshop campaign from 2026-11-27 00:30 to 2026-11-30 23:59 with no storage items listed
   when read: that is ANNOUNCED, not a price. Re-read on the day.
@@ -137,7 +173,23 @@ Read on 2026-11-25 for the 4 TB NAS hunt. Prices are only valid for that day.
 | alternate.de | product page | Croatia delivery is a quote request only (UPS 16.90 or 18.90), VAT-free sale not stated: ask the shop |
 | Heise Preisvergleich (DE/AT) | public comparison pages | found shops and price ranges; never trust a row until read on the shop's own page |
 | nabava.net (HR) | public comparison page | shop discovery; 43 IronWolf offers from 210.30 on 2026-11-25 |
-| Amazon.de | by hand only | shows "Delivers to Croatia"; no Amazon-sold 4 TB CMR drive was found, third-party listings are excluded; Amazon.it, .fr, .es were not read |
+| Amazon.de, Amazon.it | Playwright, see "Amazon" below | 2026-11-25 hand read: shows "Delivers to Croatia"; no Amazon-sold 4 TB CMR drive was found, third-party listings are excluded; .fr, .es were not read |
+| tehnomedia.hr | no DNS from this machine on 2026-11-30 | report as unread, never as "no deal" |
+
+## Amazon (Amazon.de and Amazon.it only, rule from Joe 2026-11-30)
+
+- Allowed: a Playwright browser that Claude launches itself (fresh isolated profile, throwaway port), honest user agent (the
+  default Playwright UA names HeadlessChrome: set it to `shop-search/1.0 (personal price comparison)`, never a Chrome string),
+  no login, no cart, no ordering, one search page plus the product pages of the top few hits, at least 3 s between page loads.
+- Stop on the first CAPTCHA, robots challenge or "automated access" notice: mark the shop unread with that reason, do not solve it,
+  do not retry in that run. Same rule zero as every other shop.
+- Only "Dispatched from and sold by Amazon" counts. Third-party marketplace sellers and "More buying choices" are excluded.
+  Read the price, the stock line, "Delivers to Croatia" and the delivery cost; Amazon.de prices are gross at 19 percent DE VAT,
+  Amazon.it at 22 percent: strip with `vat.py` and say whether a business-account net price could differ (not verified).
+- The browser snapshot is huge: save it to a file and parse it with a python script instead of reading it whole.
+- 2026-11-30: the first attempt to drive Amazon with the Conductor browser tools was denied by the permission classifier before the
+  rule above existed. UNVERIFIED: whether the isolated Playwright path reads Amazon cleanly. The first run that tries it records
+  the outcome here (page loaded, captcha, price found) in the same turn.
 
 ## Dropped, bot-walled or unreachable (rule zero: stays dropped)
 
@@ -149,7 +201,8 @@ Read on 2026-11-25 for the 4 TB NAS hunt. Prices are only valid for that day.
 | gigatron, enter, tehnomedia, bigbang campaign pages | 403 or no DNS from the build machine on 2026-11-25: UNVERIFIED, not "no deal" |
 | emmezeta.hr | no bot protection, but it had no live phone category when checked (out for now) |
 | sd.hr | does not resolve (it is bigbang.hr) |
-| Njuskalo, eBay, Amazon | classifieds and marketplaces: no dependable warranty or R1 invoice, bot-walled. Hand only. |
+| Njuskalo, eBay | classifieds and marketplaces: no dependable warranty or R1 invoice, bot-walled. Hand only. |
+| Amazon (other than .de and .it) | not covered by Joe's 2026-11-30 permission |
 | a1.hr | tariff-only listings, never quotes an outright cash price |
 | mi.com | the app's own Xiaomi spec fetcher spoofed a UA there (a narrow carve-out in that repo, Akamai 403s every path). Not carried over: this skill never spoofs. |
 | GSMArena, DXOMARK, notebookcheck | bot-walled or licence-restricted: no camera or spec scores scraped from them |
@@ -166,6 +219,14 @@ Not read at all (UNVERIFIED): Bazzar, Telebit, Protis.
 - The instar POST pager and the refurbed sitemap walk: documented above, not bundled.
 - Per-run HTTP cache: the history store records changes only, pages are re-read when needed.
 - Any spoofed User-Agent path.
+
+## Cyber Monday re-check (2026-11-30, 4 TB NAS drives)
+
+- Result: no real cut. Tech24 2x IronWolf 341.00 net landed (5.60 less than 11-27), geniuz 356.67, Senetic 364.35 (safest two-brand pair).
+- Gap this exposed: the re-check read only 4 shops and the answer read as complete. Now a hard rule:
+  a re-check reads the same roster as the first check and lists every unread shop (`scripts/coverage.py --baseline`).
+- Not read on the day: Tehnomedia (no DNS), Supernet, alternate.de, Amazon. Tech24 delivery and card price were not re-read.
+- Senetic and Tech24 robots.txt block their search pages: go straight to the product page by part number or slug.
 
 ## Black Friday day read (2026-11-27, 4 TB NAS drives)
 
