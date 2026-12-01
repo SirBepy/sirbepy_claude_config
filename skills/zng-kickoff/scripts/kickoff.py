@@ -5,7 +5,9 @@ Subcommands:
                                     the unsent drafts every chat in the project left
   drafts                            just the unsent-drafts part of leftovers
   feed [--days N] [--show-answered] fetch Shortcut activity newer than the last run, print tickets
-                                    with activity after their handled mark
+                                    with activity after their handled mark. A teammate comment settled by a later
+                                    state move (RESOLVED) is hidden and recorded as a handled mark; --show-answered
+                                    lists the hidden ones with the reason
   handle <story_id>... [--note T]   mark tickets handled; they resurface only on newer activity
   answered <story_id>... --channel C [--note T]
                                     handled, plus record that the dev answered outside Shortcut (C: slack,
@@ -368,7 +370,7 @@ def aggregate_tickets(events):
         sid_, name = story_of(e)
         if sid_ is None:
             continue
-        t = tickets.setdefault(str(sid_), {'name': name, 'reasons': set(), 'last': '', 'comments': [], 'states': [], 'dev_comment': ''})
+        t = tickets.setdefault(str(sid_), {'name': name, 'reasons': set(), 'last': '', 'comments': [], 'states': [], 'moves': [], 'dev_comment': ''})
         t['name'] = t['name'] or name
         t['reasons'].update(r.get('reason') for r in (e.get('reasons') or []))
         if e.get('member_id') != DEV_UUID:
@@ -382,11 +384,59 @@ def aggregate_tickets(events):
             ws_change = (a.get('changes') or {}).get('workflow_state_id')
             if a.get('entity_type') == 'story' and ws_change:
                 t['states'].append((e.get('changed_at'), e.get('actor_name'), ws_change.get('new')))
+                # `moves` keeps who moved it, so a move by the dev can resolve a comment on its own.
+                t['moves'].append((e.get('changed_at') or '', e.get('actor_name'), ws_change.get('new'), e.get('member_id') == DEV_UUID))
     return tickets
 
 
 def is_noise_only(t):
     return not t['comments'] and t['reasons'] <= {'follower', 'group-assignment-added', 'group-assignment-removed'}
+
+
+# Moves back to the start of the pipeline by someone else reopen the ticket instead of resolving the comment.
+REOPEN_STATE_NAMES = {'Backlog', 'To Do', 'In Progress'}
+REOPEN_STATE_IDS = {500018253, ENG_TODO_STATE_ID, 500018255}
+
+
+def resolving_move(t, names):
+    """The newest state move after the ticket's latest teammate comment that settles it, or None (newest, so
+    the feed can tell nothing newer than the settling move is left to read).
+    A move by the dev always settles it (they acted on the ticket). A teammate's move settles it only when
+    the commenter made it and it does not send the ticket back to Backlog / To Do / In Progress; someone
+    else's move (QA, automation) says nothing about the question. A teammate bounce after the settling move
+    reopens it. `names` maps state id -> name (may lack the id)."""
+    if not t['comments']:
+        return None
+    # No slack after the comment: QA approves with a comment and a move to Ready for deploy seconds apart
+    # (sc-56846, 56739), and that move is the resolution. A QA bounce moves back to To Do, which never settles it.
+    commenter = max(t['comments'])
+    floor = parse_ts(commenter[0])
+    found, reopened = None, ''
+    for at, who, new, by_dev in sorted(t['moves'], key=lambda m: m[0]):
+        if not at or parse_ts(at) <= floor:
+            continue
+        back = names.get(new) in REOPEN_STATE_NAMES or new in REOPEN_STATE_IDS
+        if by_dev or (who == commenter[1] and not back):
+            found = (at, who, new)
+        elif not by_dev and back:
+            reopened = at
+    return found if found and found[0] > reopened else None
+
+
+def moved_text(moved, names):
+    at, who, new = moved
+    return f"resolved by {who}'s move to {names.get(new) or 'state ' + str(new)} on {at[:10]}"
+
+
+def safe_state_names(vals):
+    """State id -> name for the resolution check; {} when the API token is missing or the call fails."""
+    token = vals.get('SHORTCUT_API_TOKEN')
+    if not token:
+        return {}
+    try:
+        return state_names(token)
+    except (urllib.error.URLError, OSError, ValueError, KeyError):
+        return {}
 
 
 def cmd_feed(args):
@@ -428,8 +478,9 @@ def cmd_feed(args):
     for d in open_zng_drafts(feed['handled'])[0]:
         for tid in draft_ticket_ids(d['topic']):
             by_ticket.setdefault(tid, []).append(d)
-    open_count, answered_hidden = 0, []
+    open_count, answered_hidden, moved_hidden = 0, [], []
     by_draft = answered_by_drafts()
+    names = safe_state_names(vals)
     for sid_, t in sorted(tickets.items(), key=lambda x: x[1]['last'], reverse=True):
         if not t['last']:
             continue
@@ -442,15 +493,28 @@ def cmd_feed(args):
         if by_draft.get(sid_, '') > t['last']:
             answered_hidden.append((sid_, t['name'], by_draft[sid_]))
             continue
+        last = max(t['comments']) if t['comments'] else None
+        awaiting = last is not None and last[0] > t['dev_comment']
+        # A later state move settles a comment: the ticket was worked, tested or parked after it.
+        moved = resolving_move(t, names) if awaiting else None
+        # A draft written after the move is a reply to something newer, so the ticket stays listed with it.
+        fresh_draft = any(d['updated'] > moved[0] for d in by_ticket.get(sid_, [])) if moved else False
+        if moved and t['last'] <= moved[0] and not fresh_draft:
+            moved_hidden.append((sid_, t['name'], last, moved, names))
+            # Recorded as a handled mark at the move's time, so the unsent-drafts list drops this ticket's older
+            # drafts too and a later teammate event resurfaces it like any other handled ticket.
+            feed['handled'][sid_] = {'at': moved[0], 'note': moved_text(moved, names), 'resolved_via': 'state move'}
+            continue
         open_count += 1
         since = f" (handled {mark['at'][:10]}, new activity since)" if mark else ''
         print(f"\n#{sid_} {t['name']} | reasons={sorted(r for r in t['reasons'] if r)} | last={t['last']}{since}")
         for d in by_ticket.get(sid_, []):
             print(f"   DRAFT EXISTS: post it, do not redraft | {when(d['updated'])} | {d['topic']} | from: {d['origin']}")
-        if t['comments'] and max(c[0] for c in t['comments']) > t['dev_comment']:
-            last = max(t['comments'])
+        if moved:
+            print(f"   RESOLVED: last comment {last[0][:10]} from {last[1]}; {moved_text(moved, names)}")
+        elif awaiting:
             print(f"   UNANSWERED: last comment {last[0][:10]} from {last[1]}; checked: no dev comment on the ticket since, "
-                  f"no handled/answered mark, no copied draft naming it")
+                  f"no handled/answered mark, no copied draft naming it, no state move since")
         for c in sorted(t['comments'])[-4:]:
             print(f"   C {c[0][:16]} {c[1]}{' @dev' if c[2] else ''}: {c[3]}")
         for s in t['states'][-2:]:
@@ -461,6 +525,12 @@ def cmd_feed(args):
         if args.show_answered:
             for sid_, name, at in answered_hidden:
                 print(f'   #{sid_} {name} | draft copied {when(at)}')
+    if moved_hidden:
+        save('feed.json', feed)
+        print(f'({len(moved_hidden)} more hidden: the comment was settled by a later state move; --show-answered lists them)')
+        if args.show_answered:
+            for sid_, name, last, moved, names in moved_hidden:
+                print(f'   #{sid_} {name} | comment {last[0][:10]} from {last[1]}; {moved_text(moved, names)}')
 
 
 def cmd_handle(args):
@@ -683,6 +753,23 @@ def bounced_at(history):
     return found
 
 
+# Comment wording that says the ticket cannot be built yet; a heuristic flag only, never an exclusion.
+BLOCKED_HINT = re.compile(
+    r"\bblocked\b|\bwaiting (?:on|for)\b|\b(?:no|not|doesn'?t|does not|don'?t) (?:\w+ ){0,4}(?:exists?|implemented|built|available|ready)\b"
+    r"|\bnot (?:yet )?(?:implemented|built|available|ready)\b|\bon hold\b", re.I)
+BLOCKED_HINT_COMMENTS = 3
+
+
+def blocked_hint(comments):
+    """'date: snippet' of the newest of the last few comments that reads as blocked, else ''."""
+    for c in reversed(comments[-BLOCKED_HINT_COMMENTS:]):
+        m = BLOCKED_HINT.search(c.get('text') or '')
+        if m:
+            text = ' '.join((c.get('text') or '').split())
+            return f"{(c.get('created_at') or '')[:10]}: {text[max(0, m.start() - 30):m.end() + 50]}"
+    return ''
+
+
 def cmd_eligible(_):
     """Read-only: the dev's pickable stories (Backlog / To Do, not blocked, not BE-only), counted by repo and bucket."""
     token = env()['SHORTCUT_API_TOKEN']
@@ -708,6 +795,9 @@ def cmd_eligible(_):
             flags.append(f'QA-bounced {bounce}')
         if waiting:
             flags.append(f"last comment from {members.get(last.get('author_id')) or '?'} {(last.get('created_at') or '')[:10]}")
+        hint = blocked_hint(comments)
+        if hint:
+            flags.append(f'MAYBE BLOCKED, read before picking ({hint})')
         print(f"#{s['id']} {states[s['workflow_state_id']]} | {rows[-1]['repo']} | prio={custom_field(s, FIELD_PRIORITY) or '-'} | "
               f"{rows[-1]['bucket']} | {s.get('story_type')} | {'; '.join(flags) or '-'} | {s['name']}")
     print(f'\n{len(rows)} eligible (mine, {"/".join(ELIGIBLE_STATES)}, not blocked, not BE-only)')

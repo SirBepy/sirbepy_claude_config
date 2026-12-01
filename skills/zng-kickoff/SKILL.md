@@ -56,12 +56,22 @@ never a silent park. The script refuses when anyone but the dev touched the tick
 approval, so re-read it first. It sets its own UTF-8 stdout; `create` takes `--title`, `--body-file`,
 `--owner`, `--state`, `--epic`, `--type`, `--label`, `--relates` (title and body need one verified draft).
 
-**Answered outside Shortcut.** Claude cannot see Slack. `feed` hides a ticket when a copied draft
-(Drafts panel state `copied`) names its id in the message text and is newer than the last activity
-by someone else; `feed --show-answered` lists them. When the dev says "I answered X on Y", any chat
-runs `kickoff.py answered <id> --channel slack --note "<what>"`. Draft topics carry the `sc-` id.
-Never write "no reply" without saying what was checked (2026-11-04: Lenar's two questions were
-answered in Slack under a topic with no ticket id).
+**Tracking what is answered (Joe, 2026-12-01: "This kind of thing should be tracked man. You keep
+forgetting").** The kickoff never asks the dev whether he answered something; the script decides
+from records, and `feed` hides a ticket on any of these:
+
+- a **sent draft**: a draft (Drafts panel state `copied`, or every variant posted) names the ticket's
+  id in its message text and is newer than the last activity by someone else;
+- a **forward state move** after the teammate's last comment (by the dev, or by the teammate unless it
+  sends the ticket back to Backlog / To Do / In Progress). `feed` records it as a handled mark at the
+  move's time, so the ticket's older unsent drafts drop off `leftovers` too;
+- a **handled / answered mark** (`handle`, `answered`).
+
+`feed --show-answered` lists what was hidden and why. What is left is a ticket with a comment nobody
+has settled: the kickoff shows it as **reply needed** with its draft, never as a question. When the
+dev says on his own "I answered X on Y", any chat runs `kickoff.py answered <id> --channel slack
+--note "<what>"`. Never write "no reply" without saying what was checked (2026-11-04: Lenar's two
+questions were answered in Slack under a topic with no ticket id).
 
 ## Kickoff (read-only, steps 1-6)
 
@@ -79,8 +89,10 @@ story for Stevan, filed only after Joe says so.
      `/shortcut-priorities` (`C:\Users\tecno\Desktop\Projects\zng-app\.claude\skills\shortcut-priorities\SKILL.md`)
      but read tickets with `kickoff.py story <id>...`. Covers new comments and mentions on the dev's
      stories and on Airion's priority threads. A line tagged `DRAFT EXISTS` means post that draft, never
-     redraft. A line tagged `UNANSWERED` is reported separately with its `checked` text, only when the
-     last comment is over 2 days old. Nothing for the dev to do: `handle` it, do not report it. Then
+     redraft. A line tagged `UNANSWERED` is a **reply needed**: reported separately with its `checked`
+     text and its draft (if `DRAFT EXISTS`), only when the last comment is over 2 days old. A line tagged
+     `RESOLVED` was settled by a later state move: not reported, `handle` it. Nothing for the dev to do:
+     `handle` it, do not report it. Then
      `kickoff.py eligible` (step 3) and `kickoff.py tickets` for Peter's or title-matched FE tickets,
      dropping legacy-flow-only (`lib/ui/loan_application/`), BE-waiting and already-implemented ones
      with `ticket-dismiss`.
@@ -102,7 +114,9 @@ story for Stevan, filed only after Joe says so.
      every unread source in the strike card text, never skips it silently.
 3. **Count what is pickable.** `kickoff.py eligible` prints the dev's stories in Backlog / To Do that
    are not blocked and not BE-only, with repo, Shortcut priority, bucket and QA-bounce flag, then
-   counts by repo and by bucket. Report the total and both splits. Buckets (Airion's notes,
+   counts by repo and by bucket. Report the total and both splits. A row flagged `MAYBE BLOCKED` has
+   recent comments that read as blocked ("no screen exists", "waiting on"): the reader opens it with
+   `story`, then drops it with `ticket-dismiss` or keeps it, never lists it clean. Buckets (Airion's notes,
    2026-11-24, highest first): **Revenue & Funnel** (borrowers and lenders understand Zirtue, lenders
    accept and fund a loan easily); **Partner/Biller Enablement & Sales Support** (HP bugs and requests
    from billers or DC, features so sales can add, enable and manage billers and partners without
@@ -114,20 +128,25 @@ story for Stevan, filed only after Joe says so.
    and the sub kind it becomes: `fix` (bug, QA bounce, leftover), `build` (new feature or event),
    `research` (read-only look, Amplitude, Figma compare), `review` (unpushed commits), `test`
    (runtime or e2e check). Order: finish what is started (unpushed commits, QA bounces), then
-   anyone waiting on the dev (UNANSWERED, mentions, unsent drafts), then Revenue & Funnel, Partner/Biller,
+   anyone waiting on the dev (reply needed, mentions, unsent drafts), then Revenue & Funnel, Partner/Biller,
    the rest. Open the report with the dev's top one-liner: counts and what is most urgent.
 5. **Strike card.** ONE `ask_user_question` call. Question 1 is a `multiSelect` whose options are
    the ranked items; the dev picks what we should NOT work on, and unpicked items are done (say so in
-   the question text). Badges only where they apply. If `UNANSWERED` tickets exist, question 2 is
-   a `multiSelect` "answered outside Shortcut already?" with those tickets; a one-off sonnet
-   subagent runs `answered` for each pick (the hub runs no scripts).
+   the question text). Badges only where they apply. A reply-needed ticket (`UNANSWERED`) is one of
+   those ranked items, written as "reply needed" with its draft named; it is never a separate question
+   and the card never asks the dev whether he already answered something (tracked in "Tracking what
+   is answered" above; 2026-12-01, Joe: "I don't fkin know"). A reply the dev says he already sent
+   comes back as a strike pick, and a one-off sonnet subagent then runs `answered` for it.
    No other question, no free-form text.
 6. **Hand over the plan.** Drop the struck items, then record the rest with `write_plan`, one row
    per sub, and keep the same list as the spawn input. Each row carries: ticket id (or `none`),
    repo, kind, model/effort suggestion (`fix`/`build`: opus, medium, high for multi-file;
    `research`/`review`/`test`: sonnet, low or medium), files if known (absolute paths), `after:` chain
    (a `fix` or `build` that commits gets `after: push gate` via `gate-chat`, never left unpushed), and
-   the one-line reason. Fold items that touch the same files into one row.
+   the one-line reason. Fold items that touch the same files into one row. Never chain unrelated
+   rows with `after`: a predecessor that ends blocked would put a "start anyway or drop" card in front
+   of the dev (2026-11-30, Joe: "wtf is this man"). `after` is only for a row that cannot start without
+   the other's result, such as its push gate.
 
 ## After the plan: spawning (hub)
 
@@ -144,8 +163,11 @@ Every spawn prompt stands alone and carries:
 - the goal, ticket links and verified state with receipts, absolute file paths, known traps
 - constraints: local zng-api only, never the dev backend; commit via `/commit`; no ticket comment
   without the dev's OK on the exact text
-- for a chat that works a ticket (`fix`, `build`), with the id filled in: "First action, before
-  reading or editing anything: move the ticket to In Progress with
+- for a chat that works a ticket (`fix`, `build`), with the id filled in: "First read the ticket
+  (`kickoff.py story <id>`, latest comments included) and confirm it is buildable: nothing blocked,
+  no missing screen or BE endpoint. If it is not, stop and report to the hub without moving it
+  (2026-11-30: four blocked tickets were moved to In Progress needlessly). Once confirmed, before
+  editing anything: move the ticket to In Progress with
   `python -I C:\Users\tecno\.claude\skills\zng-kickoff\scripts\kickoff.py move <id> --state 500018255`
   and write `<id>` to `.claude/active-ticket`. Never pass the name 'In Progress' (ambiguous across
   teams) and never rely on `mcp__shortcut__` tools. The move is pre-approved; a comment still needs

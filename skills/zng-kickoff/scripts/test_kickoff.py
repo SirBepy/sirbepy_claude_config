@@ -393,6 +393,21 @@ class EligibleCommand(unittest.TestCase):
         self.assertIn('QA-bounced 2026-11-20; last comment from lenar 2026-11-24', out)
         self.assertIn('QA-bounced among them: 1', out)
 
+    def test_flags_a_story_whose_latest_comments_say_it_is_blocked_without_excluding_it(self):
+        old = {'author_id': 'qa', 'created_at': '2026-06-02T10:00:00Z', 'text': 'There is no early payoff screen yet, so this is waiting on design.'}
+        fine = {'author_id': kickoff.DEV_UUID, 'created_at': '2026-11-02T10:00:00Z', 'text': 'Looks good, picking up.'}
+        out = self.run_eligible([self.story(1, comments=[old]), self.story(2, comments=[fine])])
+        self.assertIn('2 eligible', out)
+        flagged = out.split('#1 ')[1].split('#2 ')[0]
+        self.assertIn('MAYBE BLOCKED, read before picking (2026-06-02', flagged)
+        self.assertNotIn('MAYBE BLOCKED', out.split('#2 ')[1])
+
+    def test_a_blocked_hint_only_reads_the_last_few_comments(self):
+        blocked = {'created_at': '2026-01-01T00:00:00Z', 'text': 'blocked on BE'}
+        later = [{'created_at': f'2026-02-0{i}T00:00:00Z', 'text': 'fine'} for i in range(1, 4)]
+        self.assertEqual(kickoff.blocked_hint([blocked] + later), '')
+        self.assertTrue(kickoff.blocked_hint(later + [blocked]).startswith('2026-01-01'))
+
     def test_a_link_without_the_blockers_state_does_not_block(self):
         link = {'verb': 'blocks', 'object_id': 1, 'subject_id': 9}
         self.assertIsNone(kickoff.exclusion_of(self.story(1, story_links=[link])))
@@ -1138,6 +1153,94 @@ class Drafts(unittest.TestCase):
         mark = kickoff.load('feed.json', {})['handled']['56344']
         self.assertEqual(mark['answered_via'], 'slack')
         self.assertNotIn('sc-56344 Johanna reply', run(kickoff.cmd_drafts))
+
+    def _timeline(self, steps, names=None, show_answered=False):
+        """Feed over one ticket (54462). steps: (days_ago, who, kind) with kind 'comment' or a state id to move to."""
+        now = kickoff.now_utc()
+        events = {}
+        for i, (days, who, kind) in enumerate(steps):
+            member = kickoff.DEV_UUID if who == 'dev' else 'someone-else'
+            actions = [{'entity_type': 'story', 'id': 54462, 'name': 'Loan card'}]
+            if kind == 'comment':
+                actions.append({'entity_type': 'story-comment', 'action': 'create', 'text': 'does this look right?'})
+            else:
+                actions.append({'entity_type': 'story', 'id': 54462, 'changes': {'workflow_state_id': {'old': 1, 'new': kind}}})
+            events[str(i)] = {'changed_at': kickoff.iso(now - kickoff.dt.timedelta(days=days)), 'member_id': member,
+                              'actor_name': {'dev': 'Joe', 'other': 'Stevan'}.get(who, 'Lenar'), 'actions': actions}
+
+        def collect(fetch, ev, stop_at, before):
+            ev.update(events)
+            return len(events), True, None
+        with mock.patch.object(kickoff, 'env', lambda: {'SHORTCUT_SID': 'x'}), \
+                mock.patch.object(kickoff, 'collect_events', collect), \
+                mock.patch.object(kickoff, 'safe_state_names', lambda vals: names or {}):
+            return run(kickoff.cmd_feed, days=30, show_answered=show_answered)
+
+    def test_a_comment_followed_by_state_moves_is_not_unanswered_and_says_why(self):
+        # Shaped like sc-54462: Lenar comments, Joe moves it to Testing, Lenar moves it to Ready for deploy.
+        names = {2: 'Testing', 3: 'Ready for deploy'}
+        steps = [(7, 'lenar', 'comment'), (5, 'dev', 2), (4, 'lenar', 3)]
+        out = self._timeline(steps, names, show_answered=True)
+        self.assertNotIn('UNANSWERED', out)
+        self.assertIn('0 tickets with unhandled activity', out)
+        self.assertIn('settled by a later state move', out)
+        self.assertIn("#54462 Loan card | comment", out)
+        self.assertIn("resolved by Lenar's move to Ready for deploy", out)
+
+    def test_a_dev_move_alone_resolves_it_even_to_backlog(self):
+        out = self._timeline([(7, 'lenar', 'comment'), (5, 'dev', 1)], {1: 'Backlog'})
+        self.assertNotIn('UNANSWERED', out)
+        self.assertIn('settled by a later state move', out)
+
+    def test_a_teammate_move_back_to_in_progress_does_not_resolve_it(self):
+        out = self._timeline([(7, 'lenar', 'comment'), (5, 'lenar', 4)], {4: 'In Progress'})
+        self.assertIn('UNANSWERED: last comment', out)
+        self.assertIn('no state move since', out)
+
+    def test_qa_approving_with_a_comment_and_a_move_seconds_apart_is_resolved_but_a_bounce_is_not(self):
+        now = kickoff.now_utc()
+        later = kickoff.iso(now + kickoff.dt.timedelta(seconds=20))
+        t = {'comments': [(kickoff.iso(now), 'Lenar', False, 'looks good')], 'moves': [(later, 'Lenar', 3, False)]}
+        self.assertEqual(kickoff.resolving_move(t, {3: 'Ready for deploy'})[2], 3)
+        t['moves'] = [(later, 'Lenar', kickoff.ENG_TODO_STATE_ID, False)]
+        self.assertIsNone(kickoff.resolving_move(t, {}))
+
+    def test_resolution_is_recorded_as_a_handled_mark_so_old_drafts_drop_out_too(self):
+        d = draft('sc-54462 reply', updated=kickoff.iso(kickoff.now_utc() - kickoff.dt.timedelta(days=6)))
+        self.write('zng.json', {'drafts': self.zng + [d], 'handles': {}})
+        steps = [(7, 'lenar', 'comment'), (5, 'dev', 2)]
+        self._timeline(steps, {2: 'Testing'})
+        mark = kickoff.load('feed.json', {})['handled']['54462']
+        self.assertEqual(mark['resolved_via'], 'state move')
+        self.assertNotIn('sc-54462 reply', run(kickoff.cmd_drafts))
+
+    def test_a_draft_newer_than_the_move_keeps_the_ticket_listed(self):
+        d = draft('sc-54462 follow-up', updated=kickoff.iso(kickoff.now_utc() - kickoff.dt.timedelta(days=1)))
+        self.write('zng.json', {'drafts': self.zng + [d], 'handles': {}})
+        out = self._timeline([(7, 'lenar', 'comment'), (5, 'dev', 2)], {2: 'Testing'})
+        self.assertIn('DRAFT EXISTS', out)
+        self.assertIn('RESOLVED', out)
+
+    def test_someone_elses_move_says_nothing_about_the_commenters_question(self):
+        out = self._timeline([(7, 'lenar', 'comment'), (5, 'other', 2)], {2: 'Testing'})
+        self.assertIn('UNANSWERED: last comment', out)
+
+    def test_a_bounce_after_the_approving_move_reopens_it(self):
+        out = self._timeline([(7, 'lenar', 'comment'), (6, 'lenar', 3), (5, 'lenar', kickoff.ENG_TODO_STATE_ID)], {3: 'Ready for deploy'})
+        self.assertIn('UNANSWERED: last comment', out)
+        self.assertNotIn('RESOLVED', out)
+
+    def test_a_missing_state_map_still_treats_a_bounce_to_backlog_as_a_reopen(self):
+        out = self._timeline([(7, 'lenar', 'comment'), (5, 'lenar', 500018253)], {})
+        self.assertIn('UNANSWERED: last comment', out)
+
+    def test_a_move_before_the_comment_does_not_resolve_it(self):
+        out = self._timeline([(9, 'lenar', 3), (7, 'lenar', 'comment')], {3: 'Ready for deploy'})
+        self.assertIn('UNANSWERED: last comment', out)
+
+    def test_a_newer_comment_after_the_move_is_unanswered_again(self):
+        out = self._timeline([(9, 'lenar', 'comment'), (8, 'dev', 2), (6, 'lenar', 'comment')], {2: 'Testing'})
+        self.assertIn('UNANSWERED: last comment', out)
 
     def test_feed_flags_a_ticket_that_already_has_an_open_draft(self):
         root = self.tmp.name
