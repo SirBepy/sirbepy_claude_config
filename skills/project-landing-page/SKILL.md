@@ -21,20 +21,25 @@ Used as method only, neither skill is installed. Before any code, write a short 
 
 Joe wants to SEE options, not read about them. For every taste decision (footer, hero treatment, a new section layout) build 3 to 5 true-size variants as one HTML page and push it with `/mockup` or `/preview` (`push_html.py <file> --slug <name> --title <t>`; dark-mode metas `color-scheme` and `darkreader-lock`, a SCRATCH badge). Use the real page's tokens and fonts so the variants look like the shipped page, then ask ONE question per decision with the variants in the preview. After he picks, build the winner in the real page and show the real styling (bottom of the built page, desktop and phone) before treating it as final: he has asked for this when a mockup was drawn outside the real CSS.
 
-### Joe's taste rules (rounds 1 to 4 on /conductor and /hubbub)
+### Joe's taste rules (rounds 1 to 5 on /conductor and /hubbub)
 
-- **Short beats complete, and spacious.** Few sections, no lede paragraph, lots of vertical space; the hero fills the first screen. Cut anything he would not read.
-- **Every section is a title plus one small info icon** (`.lp-hint`). The sentence of body and the one bullet live in that icon's hint popover, not on the page.
+- **Short beats complete, and spacious.** Few sections, no lede paragraph, lots of vertical space; the hero fills the first screen. Cut anything he would not read (Hubbub: no "Runs in any browser" line, no hero subtitle beyond "No install.", no games-picker section).
+- **Every section is a title plus visible icon rows** (`bullets: [{ icon, text, more }]`): an icon tile and a few words that stay on the page, the longer story in a hover popover. This is what he likes ("definitely more 3D"). NOT a small (i) hint after the title: he tried that and wanted the icon rows back. Two to three rows a section, taken from the real feature list.
 - **Zigzag.** Text-plus-picture sections alternate sides (`flip`). A text-plus-two-images section (`stack`) sits above the phone section.
-- **No stat strip**, no "three icons with explanations" rows, no repeated eyebrow + headline, at most one bullet per feature.
+- **No stat strip**, no repeated eyebrow + headline.
+- **Components are optional per project.** A page uses only the blocks it needs; a different project may need a chart, a pie or bar chart or a table of numbers (add that as a new component to `LandingPage.js` rather than forcing screenshots). Do not keep a block just because the last page had it (Hubbub has no marquee).
+- **No full-screen viewer.** A shot is held, not opened: press and hold magnifies the screen inside its frame around the pointer (move to pan), letting go eases it back. No dialog, no arrows, no click-to-fullscreen. Touch uses the same hold; Space or Enter held does it from the keyboard.
+- **Phones and monitors never move by themselves.** No idle sway or rotation: they only tilt with the pointer. The monitor tilts further than a picture would (about 13 degrees) so its 16 stacked plates read as thickness; the phone is thinner than round 4 (2.5px plates).
+- **Each page has its own ambient background**, set by `background:` in its data file (`constellation`, `bubbles`, `embers`, `waves`, `grid`). Never reuse one across pages. From Dec 11 to Jan 8 every page shows `snow` automatically (`src/components/LandingPage/backgrounds.js`, one reusable module); `?bg=<name>` previews any of them.
+- **Documentation page for an SDK.** "Read the SDK" is its own page (`/<slug>/sdk/`, `docPage` in the data file, `renderDocPage`), laid out like the download page: header, then sections of part cards, real code excerpts with a "View source" link, a field table and numbered steps. Copy code only from the real repos and do not claim anything unverified (Hubbub's SDK is a workspace package, not on npm).
 - **No pill buttons and no project cards.** Links are plain links (footer, nav). The only button-like things are the two hero CTAs and the nav CTA, and they get the rainbow ring plus a rainbow glow on hover.
-- **No gallery section and no closing "Take the ..." section.** The nav's CTA button is always visible, so a closing band is noise. Extra shots of a feature go in its `extra` list and open in that section's lightbox.
-- **Downloads live on their own page** (`/<slug>/download/`). When a project has one, its **activity lives there, not on the home page** (`activityOnHome: false`): order is header and three platform cards, then activity, then latest releases. The download page's top bar is identical to the home page's. A web project with no download page keeps activity on its home page (Hubbub does).
-- **Marquee**: many cards (about 16 to 27), popover is **hover only** for a mouse (no click pin), a tap toggles it on touch, scrolling hides it, keyboard focus shows it. A nicer open animation, not a plain fade.
+- **No gallery section and no closing "Take the ..." section.** The nav's CTA button is always visible, so a closing band is noise.
+- **Downloads live on their own page** (`/<slug>/download/`). When a project has one, its **activity lives there, not on the home page** (`activityOnHome: false`): order is header and three platform cards, then activity (the commit numbers beside the latest releases, then the wide commits-per-week chart under them, so the narrow releases card does not sit alone below wide content), nothing else. The download page's top bar is identical to the home page's. A web project with no download page keeps activity on its home page (Hubbub does).
+- **Marquee** (optional, home page only): only features worth a card, about 20 to 28, not a changelog. Check the project README's feature list so none of the headline features is missing. Leave off what the project says is least important and anything not shipped in the installer. Popover is **hover only** for a mouse (no click pin), a tap toggles it on touch, scrolling hides it, keyboard focus shows it. A nicer open animation, not a plain fade.
 - **No glow on images, no cursor spotlight.** Screenshots only get a soft drop shadow. The only glow is the ambient background and the button ring.
 - **Nothing behind the hero headline.** No backdrop image, no logo; the animated ambient background is enough (Joe, Hubbub: "Nothing").
-- **Footer: bare line plus faint wordmark.** One row at the very bottom: the project's links on the left (Source, Releases, Privacy), the maker's on the right (GitHub, YouTube, LinkedIn, Portfolio), plain links with an underline-draw hover, no top rule, no gap above, little below, no real name anywhere (the page signs with links only). The project name once, huge and about 5 percent opaque, clipped by the page's last edge, never repeated in the bar. Shared via `footer.js`; a page only adds `footer.links`.
-- **Phone needs depth**: the Android frame has real thickness (stacked plates) and sways; check the extremes.
+- **Footer: bare line plus faint wordmark.** One row at the very bottom: the project's links on the left (Source, Releases, Privacy), the maker's on the right (GitHub, YouTube, LinkedIn, Portfolio), plain links with an underline-draw hover, no top rule, no real name anywhere (the page signs with links only). The row sits right on top of the project name: a big gap (about 12vh) between the last section and the row, almost none between the row and the wordmark. The wordmark is huge and about 5 percent opaque, clipped by the page's last edge, never repeated in the bar. Shared via `footer.js`; a page only adds `footer.links`.
+- **Phone needs depth**: the Android frame has real thickness (stacked plates); check the tilt extremes.
 - **Colour comes from the app icon** (`theme.accent/accent2`): Conductor orange, Hubbub green. The screenshots use the app's own theme (Conductor: Gruvbox), set in the harness, not in CSS.
 - **Never show landscape or horizontal phone mockups** unless the app is primarily horizontal. Phone shots are always portrait in the portrait frame; a TV or desktop shot is a monitor.
 - **Remove test material.** A game or feature that was only a test never appears, including in screenshots that list it.
@@ -59,7 +64,7 @@ Take MANY photos before designing: every main screen and state, desktop and phon
 
 ### Phone screenshots: Play Store quality (always)
 
-A phone shot sits in a realistic Android frame (`device()` in `LandingPage.js`): a thin bezel, rounded screen corners, a status bar (clock, wifi, signal, battery, punch hole) above the app, and a small, quiet gesture pill below. The frame has real thickness (3D plates behind it, hidden in the lightbox and under reduced motion) and sways at idle. Capture the phone UI without OS chrome and let the frame add it. Check the smallest instance (a phone next to a TV) for a clipped clock.
+A phone shot sits in a realistic Android frame (`device()` in `LandingPage.js`): a thin bezel, rounded screen corners, a status bar (clock, wifi, signal, battery, punch hole) above the app, and a small, quiet gesture pill below. The frame has real thickness (3D plates behind it, hidden under reduced motion) and turns only with the pointer. Capture the phone UI without OS chrome and let the frame add it. Check the smallest instance (a phone next to a TV) for a clipped clock.
 
 ## 2. Facts to gather
 
@@ -77,6 +82,7 @@ Vite 5 vanilla JS, multi-page, GitHub Pages plus a Cloudflare Worker serving `di
 2. `src/pages/<slug>.js`: imports `../styles/styles.css`, calls `renderLandingPage(document.querySelector("#app"), data)`.
 3. `<slug>/index.html`: copy `conductor/index.html`; change title, description, og tags (`og:image` = `https://sirbepy.dev/images/<slug>/og.png`) and the icon links. Keep `<meta name="color-scheme" content="dark">` and `<meta name="darkreader-lock">`.
 4. With downloads: `<slug>/download/index.html` plus `src/pages/<slug>-download.js` calling `renderDownloadPage(root, {...data, homeHref, nav, cta})`, with `activityOnHome: false` and a `downloadPage: { nav, cta }` block in the data file.
+   With an SDK page: `<slug>/sdk/index.html` plus `src/pages/<slug>-sdk.js` calling `renderDocPage(root, {...data, homeHref})`, with a `docPage` block in the data file (see `hubbub.js`).
 5. Register every entry under `build.rollupOptions.input` in `vite.config.js`.
 6. `public/images/<slug>/*.webp`, icons and `og.png` (1200x630).
 
@@ -84,20 +90,20 @@ Do not touch `src/components/LandingPage/` unless the shared design itself chang
 
 ### Page structure (this order)
 
-1. Ambient background: drifting blobs plus a canvas of dots and hairlines that is always moving and brightens near the pointer (skipped under reduced motion).
+1. Ambient background: drifting blobs plus a per-project canvas animation from `backgrounds.js` (snow in winter), always moving, skipped under reduced motion.
 2. Sticky nav: brand icon + name, 3 to 4 anchors, one CTA.
-3. Hero, nearly full screen: eyebrow that does not repeat the headline, two-line headline (second line in the gradient), one-sentence sub, primary CTA + GitHub, one meta line, then the **marquee** at the bottom. Nothing behind the text.
-4. **Marquee**: many feature cards, left-aligned text, slow (about 26 px/s) conveyor moving left. Hover eases it to a stop and opens the popover with the card's `more` text and an optional screenshot; the track drags with the pointer and flicks with inertia. Under reduced motion or without JS the cards wrap (one row on a phone).
-5. Features, one per section, zigzag layouts (`wide`, `split` + `flip`, `duo`, `pair`, `stack`, `phones`). Desktop shots render in a **3D monitor** (square edges, stand, thickness) and phones in the 3D Android frame. Each section is `head()`: eyebrow, h2, one `.lp-hint` icon.
-6. Optional `build` section for a project others extend (code sample in a window frame, `flip` to continue the zigzag).
+3. Hero, nearly full screen: eyebrow that does not repeat the headline, two-line headline (second line in the gradient), at most a few-word sub, primary CTA + GitHub, then (if the project has a marquee) the **marquee** at the bottom. Nothing behind the text.
+4. **Marquee** (optional): feature cards, left-aligned text, slow (about 26 px/s) conveyor moving left. Hover eases it to a stop and opens the popover with the card's `more` text and an optional screenshot; the track drags with the pointer and flicks with inertia. Under reduced motion or without JS the cards wrap (one row on a phone).
+5. Features, one per section, zigzag layouts (`wide`, `split` + `flip`, `duo`, `pair`, `stack`, `phones`). Desktop shots render in a **3D monitor** (square edges, stand, thick back) and phones in the 3D Android frame. Each section is `head()`: eyebrow, h2, icon rows.
+6. Optional `build` section for a project others extend (code sample in a window frame, `flip` to continue the zigzag), linking to the project's SDK page.
 7. Activity (home page only when there is no download page): commits total, time since last commit (mind descenders on `background-clip: text`), 26-week bars, "Live from GitHub" or snapshot date, results cached in `sessionStorage` for 15 minutes.
 8. Footer (see taste rules): bare line of links plus the faint wordmark, last thing on the page.
 
 ### Interaction (all respects `prefers-reduced-motion`; pointer effects only on a fine pointer)
 
 - **Tilt**: `.lp-tilt` is a stationary hit target and only the inner `.lp-tilt-body` rotates, so there is no jitter when the pointer leaves and no corner overflow. Never put the rotation on the element that receives the pointer.
-- **Lightbox**: clicking any shot opens a `<dialog>` with arrows, keyboard, swipe, counter and the section's eyebrow, headline and lede below. It cycles through that section's shots (`media` plus `extra`), phones in the device frame. The scroll gutter must not shift under it.
-- **Popover** (`.lp-pop`, one fixed element): hover only for a mouse (about 140 ms in and out), `:focus-visible` shows it, touch tap toggles, scroll and Escape close. Used by marquee cards, info icons and bullets with `more`.
+- **Hold to zoom** (`initHoldZoom`): pressing a shot sets `is-held` and `--zx/--zy`; CSS scales the screen image (2.2x monitor, 2.4x phone) inside its overflow-hidden frame, and releasing eases it back. There is no viewer.
+- **Popover** (`.lp-pop`, one fixed element): hover only for a mouse (about 140 ms in and out), `:focus-visible` shows it, touch tap toggles, scroll and Escape close (a focus-held popover survives scroll and follows its anchor). Used by marquee cards and the icon rows with `more`.
 - **Buttons**: lift 2px and show a rainbow conic-gradient border ring and a rainbow glow on hover and focus-visible (`@property --lp-angle`).
 - Sections reveal when scrolled into view and un-reveal when scrolled out, so the motion replays. Animate transform and opacity only.
 
@@ -114,7 +120,7 @@ node interact.cjs <site>\dist <slug> ..\..\_review\interact
 node variants.cjs <dist> <path> <outDir> name="query" ... [--full] [--bottom]
 ```
 
-`shoot.cjs` shoots 1600, 1440, 820 and 390 (2x), prints horizontal overflow (must be 0) and console errors (none, apart from a 403 when GitHub's rate limit is spent). `--views` takes viewport shots while really scrolling (use these; full-page captures freeze scroll-driven motion and show blank reveals). `--landing` writes `project-shots/<slug>/landing.png` (1600x900, under 2 MB). `interact.cjs` checks the marquee moves, stops on hover and drags, the hover-only popovers and info icons, lightbox navigation, tilt reset, button ring, canvas animation and console errors, and saves screenshots of each. `variants.cjs` shoots named sections or the bottom of a page from a query string.
+`shoot.cjs` shoots 1600, 1440, 820 and 390 (2x), prints horizontal overflow (must be 0) and console errors (none, apart from a 403 when GitHub's rate limit is spent). `--views` takes viewport shots while really scrolling (use these; full-page captures freeze scroll-driven motion and show blank reveals). `--landing` writes `project-shots/<slug>/landing.png` (1600x900, under 2 MB). `interact.cjs` checks (marquee only where there is one) the marquee moves, stops on hover and drags, hold-to-zoom in and out, the hover-only popovers on the icon rows, tilt reset, button ring, canvas animation and console errors, and saves screenshots of each. `variants.cjs` shoots a page once per query string (`variants.cjs <dist> hubbub <outDir> snow="bg=snow"`: the page has no leading slash). Shoot every `?bg=` once to look at it.
 
 To let Joe open the build, serve `dist` with `/supervised-run` (`npx vite preview --port {PORT}`, kind ephemeral, rebuild first) and remove the entry at the end.
 
