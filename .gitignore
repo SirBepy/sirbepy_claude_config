@@ -71,6 +71,9 @@ skills/clockify-reconciliator/friday.local.json
 
 # /invoice-cinnamon hardcodes Joe's IBAN, OIB and client details, and this repo is public
 skills/invoice-cinnamon/
+# /natasa-expenses and /month-end name the accountant and company finances, same reason
+skills/natasa-expenses/
+skills/month-end/
 
 # Runtime artifact written by /commit's build watch, per-machine
 skills/commit/watch-build.pid
