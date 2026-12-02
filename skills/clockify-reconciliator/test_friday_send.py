@@ -148,6 +148,16 @@ class FridaySend(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertTrue(out["ready"])
 
+    def test_verify_png_checks_the_file_without_a_record(self):
+        good = self.png(mtime=self.fresh_mtime())
+        code, out = run(self.skill, "verify-png", "--date", FRIDAY, "--png", str(good))
+        self.assertEqual(code, 0, out)
+        friday_named = self.png(name=f"hubstaff-weekly-{MON}_to_2026-12-04.png", mtime=self.fresh_mtime())
+        code, out = run(self.skill, "verify-png", "--date", FRIDAY, "--png", str(friday_named))
+        self.assertEqual(code, 1)
+        self.assertIn("not this week's", out["reason"])
+        self.assertFalse((self.skill / ".friday" / f"{FRIDAY}.json").exists(), "verify-png writes no record")
+
     def test_not_ready_when_no_run_recorded(self):
         code, out = run(self.skill, "check-ready", "--date", FRIDAY)
         self.assertEqual(code, 1)

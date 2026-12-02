@@ -38,6 +38,19 @@ fires on Friday night with its old card flow, which is the intended fallback.
 
 ## The run
 
+**Step 0, before anything else: arm the watchdog.** A chat that dies (crash, context overflow, app
+closed, a hung HubStaff login) can never push its own failure, so a second item outside the chat
+checks at send time. `schedule add`, once, `at` today's `send_time` (from `friday.json`, so it moves
+with the setting), target new_chat, cwd `C:\Users\tecno\.claude`, name `Friday watchdog`, prompt: "Run
+`python C:\Users\tecno\.claude\skills\clockify-reconciliator\friday_send.py check-ready` (today's
+date). Exit 0 and send.mode `rodge`: also read both messages back through rodge's list command and
+push-notify Joe if either is not sent or scheduled. Exit 0 and send.mode `manual-notify`: run
+`friday_send.py messages --commit`, then push-notify Joe 'HubStaff screenshot <png> is ready, send
+it to Kristina (<her text>) and Hrvoje (<his text>) now'. Non-zero exit: push-notify Joe 'Friday
+HubStaff send FAILED: <reason>. Fix before Mon 11:00.' Load `PushNotification` with ToolSearch
+first. Then close this chat." If `schedule add` itself fails, push-notify Joe at once and stop: an
+unwatched run is worse than none.
+
 Window: this week's Monday to Friday as an explicit range `YYYY-MM-DD..YYYY-MM-DD` (it starts
 Monday 00:00 and runs through the week's elapsed end, so step 9a's full-week gate and step 10a's
 condition 4 hold). Run SKILL.md steps 1 to 8a exactly as written (config, run marker, fetch,
@@ -66,28 +79,35 @@ memory check, commits, gap detection, proposals, the step 7a dual-bound subagent
    (step 11's day-by-day fetch) and re-run step 11 over a fresh Clockify fetch. Done means: no
    flagged day, no per-entry gap, and the week totals agree to the minute. Anything else is a
    **Failure** that names the day, both windows and both totals.
-6. **Step 12 screenshot** for this one week into `--out-dir C:/Users/tecno/Desktop`. Open the PNG with
-   Read and check the Total row visually. A `warning` from `hs_weekshot.cjs`, or a Total that does
-   not match Clockify's week total, is a **Failure**.
+6. **Step 12 screenshot** for this one week into `--out-dir C:/Users/tecno/Desktop`, with `--weeks`
+   set to that week's full `Mon:Sun` pair (`2026-11-30:2026-12-06`), never `Mon:Fri`: the file name
+   carries the Sunday and `friday_send.py` refuses any other name. Open the PNG with Read to look
+   at the Total row, and compare numerically too: the script's `totalHours` (H:MM:SS) must equal the
+   Clockify week total to the minute. A `warning` from `hs_weekshot.cjs`, or any mismatch, is a
+   **Failure**.
+7. **A weekday with no commits is a failure, not a guess**, holidays and days off included: the
+   failure names the day, and Joe reruns it by hand (a manual `/clockify-reconciliator zirtue` for the
+   week, then the Friday steps) after telling Claude what that day was.
 
 ## Success
 
-1. `python C:\Users\tecno\.claude\skills\clockify-reconciliator\friday_send.py record --date <today>
-   --status ok --png <the PNG path> --hours <total, e.g. 20.0>`.
-2. `python ...\friday_send.py check-ready --date <today>`; exit 0 is required before anything goes out.
-3. `python ...\friday_send.py messages --date <today>` for the two texts (Kristina's fixed line, an
+1. `python C:\Users\tecno\.claude\skills\clockify-reconciliator\friday_send.py verify-png --date <today>
+   --png <the PNG path>`; exit 0 is required before anything goes out (right week's Mon-Sun file,
+   written today, not a half-loaded grid).
+2. `python ...\friday_send.py messages --date <today>` for the two texts (Kristina's fixed line, an
    opener for Hrvoje). Nothing is committed to the opener cursor yet.
-4. Hand off at `send_time` according to `friday.json` `send.mode`:
+3. Hand off at `send_time` according to `friday.json` `send.mode`:
    - **`rodge`**: for each recipient run the `send.command` template (placeholders `{address}`,
      `{text_file}`, `{png}`, `{send_at}`; write the text to a temp file first, `send_at` is today's
      date at `send_time` with the Zagreb offset). Exit 0 for BOTH means rodge holds two messages for
      `send_time`; read them back through rodge's list command before saying so. A recipient rodge
      holds as `needs_ok` is a **Failure** ("approve <name> in rodge before 16:00"). Only after both
      are accepted: `friday_send.py messages --date <today> --commit` so the opener counts as used.
-   - **`manual-notify`** (the mode until rodge can attach files): `schedule add` once, `at` today's
-     `send_time`, target new_chat, prompt = "Push-notify Joe: HubStaff screenshot <path> is ready,
-     send it to Kristina (<her text>) and Hrvoje (<his text>) now. Then close this chat.", then
-     `--commit` the opener (Joe will send that exact text).
+   - **`manual-notify`** (the mode until rodge can attach files): nothing to hand off, the step 0
+     watchdog is the notification and commits the opener when Joe is told to send it.
+4. Only now record success, so a death before this point leaves no `ok` behind (the watchdog then
+   reports "did not record one"): `friday_send.py record --date <today> --status ok --png <the PNG
+   path> --hours <total, e.g. 20.0>`, then `friday_send.py check-ready --date <today>` must exit 0.
 5. Push-notify Joe once the hand-off is in place: `PushNotification` (load its schema with
    ToolSearch first) "HubStaff week 20.0h matched Clockify, screenshot goes out at 16:00". One line,
    never a wall of text. Close the chat.

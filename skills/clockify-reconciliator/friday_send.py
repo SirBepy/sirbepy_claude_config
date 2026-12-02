@@ -12,8 +12,10 @@ Subcommands (all print one JSON object on stdout; exit 1 plus a one-line `reason
                                  the rotation cursor and is run only after a real send.
   record --date D --status ok|failed [--png P] [--hours H] [--reason R]
                                  writes the Friday run's result for the 16:00 job
-  check-ready [--date D]         exit 0 only when the run recorded ok and its PNG is the right
-                                 week's file, fresh and big enough to be a loaded grid
+  verify-png --png P [--date D]  exit 0 only when P is the right week's file (Mon-Sun name), written
+                                 today and big enough to be a loaded grid; writes nothing
+  check-ready [--date D]         the send-time gate: exit 0 only when the run recorded ok (after its
+                                 hand-off) and that run's PNG still passes verify-png
   dry-run [--date D]             messages + readiness, no writes
 
 State (machine-local, gitignored): .friday/opener-state.json (rotation cursor) and
@@ -171,17 +173,10 @@ def record(date: str, status: str, png, hours, reason) -> dict:
     return data
 
 
-def check_ready(date: str) -> dict:
+def validate_png(date: str, png_path: str, hours=None) -> dict:
+    """The screenshot is this week's Mon-Sun file, written today, and big enough to be a loaded grid."""
     d = parse_date(date)
-    try:
-        rec = json.loads(result_path(date).read_text(encoding="utf-8"))
-    except OSError:
-        raise Refusal(f"no Friday run result for {date}: the {load_settings()['run_time']} run did not record one")
-    except ValueError:
-        raise Refusal(f"Friday run result for {date} is unreadable")
-    if rec.get("status") != "ok":
-        raise Refusal(f"the Friday run failed: {rec.get('reason') or 'no reason recorded'}")
-    png = Path(rec.get("png") or "")
+    png = Path(png_path or "")
     mon, sun = week_of(d)
     if png.name != f"hubstaff-weekly-{mon}_to_{sun}.png":
         raise Refusal(f"screenshot {png.name!r} is not this week's file (want hubstaff-weekly-{mon}_to_{sun}.png)")
@@ -193,7 +188,22 @@ def check_ready(date: str) -> dict:
         raise Refusal(f"screenshot {png.name} was not written on {date}: stale file")
     if st.st_size < MIN_PNG_BYTES:
         raise Refusal(f"screenshot {png.name} is only {st.st_size} bytes: the grid probably did not load")
-    return {"ready": True, "png": str(png), "bytes": st.st_size, "hours": rec.get("hours")}
+    return {"ready": True, "png": str(png), "bytes": st.st_size, "hours": hours}
+
+
+def check_ready(date: str) -> dict:
+    """The send-time gate: the run recorded ok (which friday.md does only AFTER the hand-off was
+    accepted) and its screenshot still validates."""
+    parse_date(date)
+    try:
+        rec = json.loads(result_path(date).read_text(encoding="utf-8"))
+    except OSError:
+        raise Refusal(f"no Friday run result for {date}: the {load_settings()['run_time']} run did not record one")
+    except ValueError:
+        raise Refusal(f"Friday run result for {date} is unreadable")
+    if rec.get("status") != "ok":
+        raise Refusal(f"the Friday run failed: {rec.get('reason') or 'no reason recorded'}")
+    return validate_png(date, rec.get("png"), rec.get("hours"))
 
 
 def main(argv=None) -> int:
@@ -211,6 +221,9 @@ def main(argv=None) -> int:
     r.add_argument("--reason")
     c = sub.add_parser("check-ready")
     c.add_argument("--date")
+    v = sub.add_parser("verify-png")
+    v.add_argument("--date")
+    v.add_argument("--png", required=True)
     dr = sub.add_parser("dry-run")
     dr.add_argument("--date")
     a = ap.parse_args(argv)
@@ -223,6 +236,8 @@ def main(argv=None) -> int:
             out = record(a.date, a.status, a.png, a.hours, a.reason)
         elif a.cmd == "check-ready":
             out = check_ready(a.date or today())
+        elif a.cmd == "verify-png":
+            out = validate_png(a.date or today(), a.png)
         else:
             date = a.date or today()
             out = {"messages": build_messages(date, False)}
