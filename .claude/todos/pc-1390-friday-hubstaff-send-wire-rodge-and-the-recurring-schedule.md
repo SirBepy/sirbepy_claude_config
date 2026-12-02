@@ -23,6 +23,10 @@ Why it is blocked (read in rodge, 2026-12-02): rodge's scheduled Chat messages a
 5. After the first Friday, read the `.friday/<date>.json` result and the two DMs; fix anything the live run shows.
 6. Once rodge can read DMs, read the Kristina and Hrvoje history and add what it shows to their `## Writing to them` sections in the vault.
 
+## Notes
+
+- 2026-12-02: Steps 1, 2, 4 and 6 done. `friday.local.json` holds the addresses and the rodge command; schedule `bdd887c0` (Fridays 15:30, new chat in zng-app; it inherited the creating chat's model, not opus); a PNG reached the test DM through rodge and was read back; DM history notes added to the two vault files. Open: step 3 (recipient approvals) and step 5. The rodge testing-mode Google grant dies 7 days after a relink (last relink 2026-12-02, so good through 2026-12-09): every later Friday needs a fresh relink until the OAuth app leaves testing mode.
+
 ## Acceptance
 
 `python skills/clockify-reconciliator/test_friday_send.py` passes; a dry run prints both texts; the test message reached Joe's own DM; Joe sees the 15:30 item in the Schedule panel.

@@ -99,11 +99,15 @@ memory check, commits, gap detection, proposals, the step 7a dual-bound subagent
 3. Hand off at `send_time` according to `friday.json` `send.mode`:
    - **`rodge`**: for each recipient run the `send.command` template (placeholders `{address}`,
      `{text_file}`, `{png}`, `{send_at}`; write the text to a temp file first, `send_at` is today's
-     date at `send_time` with the Zagreb offset). Exit 0 for BOTH means rodge holds two messages for
-     `send_time`; read them back through rodge's list command before saying so. A recipient rodge
+     date at `send_time` with the Zagreb offset). The CLI is rodge's `scripts/rodgeChat.ts` (its
+     manual: `docs/setup/chat-cli.md` in the rodge repo); it needs the rodge desktop app running and
+     its saved login. Exit 0 for BOTH means rodge holds two messages for
+     `send_time`; read them back through `send.list_command` before saying so. A `warning` of
+     `grant_expires_before_send` in the answer is a **Failure** (rodge's Google connection must be
+     relinked; a testing-mode grant dies after 7 days). A recipient rodge
      holds as `needs_ok` is a **Failure** ("approve <name> in rodge before 16:00"). Only after both
      are accepted: `friday_send.py messages --date <today> --commit` so the opener counts as used.
-   - **`manual-notify`** (the mode until rodge can attach files): nothing to hand off, the step 0
+   - **`manual-notify`** (the fallback when rodge cannot send): nothing to hand off, the step 0
      watchdog is the notification and commits the opener when Joe is told to send it.
 4. Only now record success, so a death before this point leaves no `ok` behind (the watchdog then
    reports "did not record one"): `friday_send.py record --date <today> --status ok --png <the PNG
