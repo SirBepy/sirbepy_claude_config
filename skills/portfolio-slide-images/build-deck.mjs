@@ -109,6 +109,13 @@ function row(items, widthAt, htmlAt, h, box, gap, idxH) {
   return `<div class="abs" style="left:0;right:0;top:${top}px;height:${h}px;display:flex;justify-content:center;align-items:center;gap:${gap}px">${items.map((it, i) => htmlAt(it, idxH ? idxH(i, h) : h)).join('')}</div>`;
 }
 
+// Text block (measured width, set as s._tw) and media side by side, the pair centred on the slide.
+const SIDE_GAP = 90;
+function sideGroup(s, textHtml, mediaHtml) {
+  return `<div class="abs" style="left:0;right:0;top:0;bottom:0;display:flex;align-items:center;justify-content:center;gap:${SIDE_GAP}px;flex-direction:${s.flip ? 'row-reverse' : 'row'}">
+    <div style="width:${s._tw || 600}px;flex:none">${textHtml}</div><div style="flex:none">${mediaHtml}</div></div>`;
+}
+
 // Each layout gets `b` = { top, h }: the free area under the measured header.
 const layouts = {
   title(s) {
@@ -130,13 +137,12 @@ const layouts = {
       <div class="chips">${(s.chips || []).map(c => `<span>${esc(c)}</span>`).join('')}</div>
     </div><div class="media">${media}</div>`;
   },
-  // Text beside one or two phones, the group centred vertically with equal margins above and below.
+  // Text and media form one group, centred on the slide with a fixed gap, so the picture sits next to its text.
   phone(s) {
     const p1 = asObj(s.phone), p2 = s.phone2 && asObj(s.phone2);
     const h1 = p2 ? 760 : 820, h2 = 660;
-    const group = `<div class="abs" style="${s.flip ? `left:${M}px` : `right:${M}px`};top:0;bottom:0;display:flex;align-items:center">
-      <div style="display:flex;align-items:flex-end;height:${p2 ? 820 : h1}px">${phone(p1, h1)}${p2 ? `<div style="margin-left:-70px;margin-bottom:-0px">${phone(p2, h2)}</div>` : ''}</div></div>`;
-    return `<div class="abs" style="${s.flip ? `right:${M}px` : `left:${M}px`};top:50%;transform:translateY(-50%);width:640px">${header(s)}</div>${group}`;
+    const media = `<div style="display:flex;align-items:flex-end;height:${p2 ? 820 : h1}px">${phone(p1, h1)}${p2 ? `<div style="margin-left:-70px">${phone(p2, h2)}</div>` : ''}</div>`;
+    return sideGroup(s, header(s), media);
   },
   phones(s, b) {
     const n = s.phones.length;
@@ -170,8 +176,7 @@ const layouts = {
   },
   art(s) {
     const ah = Math.min(s.artHeight || 800, 820);
-    return `<div class="abs" style="${s.flip ? `right:${M}px` : `left:${M}px`};top:50%;transform:translateY(-50%);width:640px">${header(s)}</div>
-    <div class="abs" style="${s.flip ? `left:${M}px` : `right:${M}px`};top:0;bottom:0;display:flex;align-items:center">${art(s.art, ah)}</div>`;
+    return sideGroup(s, header(s), art(s.art, ah));
   },
   // Text beside a narrow, tall app window (e.g. a usage panel), never a stretched wide frame.
   window(s) {
@@ -179,8 +184,7 @@ const layouts = {
     const ar = aspect(o);
     const ch = 820 - BAR;
     const cw = Math.round(ch * ar);
-    return `<div class="abs" style="left:${M}px;top:50%;transform:translateY(-50%);width:640px">${header(s)}</div>
-    <div class="abs" style="right:${M + 40}px;top:${(H - ch - BAR) / 2}px">${browser(o, cw, ar)}</div>`;
+    return sideGroup(s, header(s), browser(o, cw, ar));
   },
   // One centred block: header, tiles, optional bullet list, chips.
   stats(s) {
@@ -236,6 +240,7 @@ function css(t) {
   .browser img{display:block}
   .art{border-radius:34px;overflow:hidden;box-shadow:0 0 0 2px ${t.frameEdge},0 40px 90px rgba(0,0,0,.4);display:block;flex:none}
   .art img,.art .crop{height:100%;display:block}
+  .art .crop img{height:auto}
   .tiles{display:flex;gap:28px;margin-top:52px}
   .tile{flex:1;border-radius:28px;padding:40px 38px;background:${t.chip};border:2px solid ${t.line}}
   .tile b{display:block;font-family:${t.display};font-size:80px;letter-spacing:-.03em;color:${t.accent};line-height:1}
@@ -250,11 +255,23 @@ const ctx = await browserInst.newContext({ viewport: { width: W, height: H }, de
 const page = await ctx.newPage();
 
 const total = spec.slides.length;
-const wrap = inner => `<!doctype html><meta charset="utf-8"><style>${css(spec.theme)}</style><body><div class="glow"></div>${inner}</body>`;
+let curTheme = spec.theme;
+const wrap = inner => `<!doctype html><meta charset="utf-8"><style>${css(curTheme)}</style><body><div class="glow"></div>${inner}</body>`;
 for (let i = 0; i < total; i++) {
   const s = spec.slides[i];
   if (!layouts[s.type]) throw new Error(`unknown slide type ${s.type}`);
   const nn = String(i + 1).padStart(2, '0');
+  curTheme = { ...spec.theme, ...(s.theme || {}) };
+  if (['phone', 'art', 'window'].includes(s.type)) {
+    // Natural width of the header text (longest line), capped at 640, so the gap to the media is the same on every slide.
+    await page.setContent(wrap(`<div class="hdr" style="width:640px">${header(s)}</div>`));
+    await page.evaluate(() => document.fonts.ready);
+    s._tw = Math.ceil(await page.evaluate(() => {
+      let w = 0;
+      document.querySelectorAll('.hdr > *, .hdr li').forEach(el => { const r = document.createRange(); r.selectNodeContents(el); for (const q of r.getClientRects()) w = Math.max(w, q.width + (el.tagName === 'LI' ? 40 : 0)); });
+      return w;
+    })) + 4;
+  }
   let inner;
   if (selfHeader.has(s.type)) inner = layouts[s.type](s);
   else {

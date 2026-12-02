@@ -11,16 +11,17 @@ Turns raw screenshots into a cohesive deck per project: title slide, one idea pe
 
 - `build-deck.mjs` renders a JSON spec to `<out>/NN-<slug>.png` (and keeps `<out>/_html/NN.html`).
 - `check-sizes.py <deck-folder> [limit_kb]` lists sizes, quantizes any PNG over the limit (default 1900 KB, portfolio limit is 2 MB).
-- `contact-sheet.py <slides-root> <out.html>` makes one contact sheet page for `show_preview` (base64 thumbnails, one section per project folder).
+- `deck-preview.py <slides-root> <out-dir> [--decks a,b]` writes one single-column page per deck (`portfolio-slides-<deck>.html`, every slide full width, WebP inlined under the 2 MB preview cap) plus an index `portfolio-slides.html`. Push each with `preview/push_html.py <file> --slug portfolio-slides-<deck>`. Never show a thumbnail grid: Joe cannot enlarge a thumbnail in the panel.
+- `contact-sheet.py <slides-root> <out.html>` is the old thumbnail grid, only for a quick overview.
 
 ## Recipe
 
 1. Gather raw shots per project first (real UI beats marketing mockups; never reuse one image across projects). Read each project's rules from the user (e.g. no admin screens, no code mode).
-2. Write one spec per project (see below). Keep one theme per project: same palette, fonts, frames on every slide. Pick the product's own colours.
+2. Write one spec per project (see below). Keep one cohesive theme per project: same palette, fonts, frames on every slide. Default to a fresh, soft palette (deep slate/indigo/navy or warm cream backgrounds with one saturated accent) rather than the product's loud brand colours: Joe found brand orange/lime on near-black ugly (2026-12-02). A slide may carry its own `theme` object that overrides the deck theme (per-slide accent and tint) for a variant comparison; the default stays one scheme per deck.
 3. Build: `node build-deck.mjs spec.json`. Needs `playwright` resolvable: set `PLAYWRIGHT_DIR` to a folder with `node_modules/playwright` (otherwise the default install under job-hunt `.for_bepy/portfolio-candidates/_tools` is tried). Chromium is found under `%LOCALAPPDATA%/ms-playwright/chromium-*`.
 4. Look at the result: build a montage (PIL) of each deck and read it back, fix crops and captions, rebuild. Do this at least once per deck.
 5. `python check-sizes.py <deck>` must exit 0.
-6. `python contact-sheet.py <slides-root> sheet.html`, then push the HTML with `show_preview`.
+6. `python deck-preview.py <slides-root> <out-dir>`, then push every page and the index with `push_html.py` (slugs above).
 7. Never upload anywhere unless the user approves that deck.
 
 ## Spec
@@ -52,6 +53,8 @@ Slide types:
 
 ## Rules
 
+- No Usage/limits slide: Joe said it looks ugly (2026-12-02). Do not use transparent marketing mockups that already crop phones at the bottom; if a mockup is wanted pick one with whole phones and crop away its footer text.
+- Side-text layouts (`phone`, `art`, `window`) centre the text and media as one group with a fixed 90 px gap, so the picture never floats far from its text.
 - Every deck ends with a Stack slide and a My part slide (facts from the CV only). No landing-page slides: the slides look better than a page screenshot, and the old `full` type is gone.
 - Nothing touches an edge. The builder keeps a safe margin (80 px sides, 64 px bottom), measures the header first and fits the media into the space below it, centred. Never bleed a phone off the bottom; if a crop is wanted, crop the source image deliberately by a clear amount.
 - Desktop frames are 16:9 (override with `ar`), never a super-wide strip. A tall app panel goes in `window`, not stretched into a desktop frame.
