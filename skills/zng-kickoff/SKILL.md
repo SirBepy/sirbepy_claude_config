@@ -1,12 +1,12 @@
 ---
 name: zng-kickoff
-description: Triggers on /zng-kickoff only. Daily ZNG hub chat - reads every signal, proposes a ranked work plan, Joe strikes what to skip, then the hub spawns the work chats.
+description: Triggers on /zng-kickoff only. Daily ZNG hub chat - reads every signal, proposes a ranked work plan, Joe picks the order, then the hub runs the work chats one at a time.
 disable-model-invocation: true
 ---
 
 # /zng-kickoff
 
-> Daily ZNG starting point: read everything, propose the day's work, let the dev strike what to skip, hand the plan to the hub, which spawns one chat per item.
+> Daily ZNG starting point: read everything, propose the day's work, ask the dev for the order, hand the plan to the hub, which runs one chat per item, one at a time.
 
 This chat is the hub for the day: the one chat the dev talks to. It does no work itself, ever. No
 reading tickets or todos, no running scripts, no git, no code, no investigation. Work that edits
@@ -111,7 +111,7 @@ story for Stevan, filed only after Joe says so.
      the dev pasted from Slack into this chat (the hub passes it in the prompt); Amplitude only for a ticket whose fix or event needs it
      (count events first, `reference_amplitude_mcp_query_zng_prod_ids`). A reader that lacks a tool
      (`api_read` is deferred, load it with `ToolSearch`) returns `UNREAD: <source>`; the hub names
-     every unread source in the strike card text, never skips it silently.
+     every unread source in the order card text, never skips it silently.
 3. **Count what is pickable.** `kickoff.py eligible` prints the dev's stories in Backlog / To Do that
    are not blocked and not BE-only, with repo, Shortcut priority, bucket and QA-bounce flag, then
    counts by repo and by bucket. Report the total and both splits. A row flagged `MAYBE BLOCKED` has
@@ -130,30 +130,34 @@ story for Stevan, filed only after Joe says so.
    (runtime or e2e check). Order: finish what is started (unpushed commits, QA bounces), then
    anyone waiting on the dev (reply needed, mentions, unsent drafts), then Revenue & Funnel, Partner/Biller,
    the rest. Open the report with the dev's top one-liner: counts and what is most urgent.
-5. **Strike card.** ONE `ask_user_question` call. Question 1 is a `multiSelect` whose options are
-   the ranked items; the dev picks what we should NOT work on, and unpicked items are done (say so in
-   the question text). Badges only where they apply. A reply-needed ticket (`UNANSWERED`) is one of
-   those ranked items, written as "reply needed" with its draft named; it is never a separate question
-   and the card never asks the dev whether he already answered something (tracked in "Tracking what
-   is answered" above; 2026-12-01, Joe: "I don't fkin know"). A reply the dev says he already sent
-   comes back as a strike pick, and a one-off sonnet subagent then runs `answered` for it.
-   No other question, no free-form text.
-6. **Hand over the plan.** Drop the struck items, then record the rest with `write_plan`, one row
-   per sub, and keep the same list as the spawn input. Each row carries: ticket id (or `none`),
-   repo, kind, model/effort suggestion (`fix`/`build`: opus, medium, high for multi-file;
-   `research`/`review`/`test`: sonnet, low or medium), files if known (absolute paths), `after:` chain
-   (a `fix` or `build` that commits gets `after: push gate` via `gate-chat`, never left unpushed), and
-   the one-line reason. Fold items that touch the same files into one row. Never chain unrelated
-   rows with `after`: a predecessor that ends blocked would put a "start anyway or drop" card in front
-   of the dev (2026-11-30, Joe: "wtf is this man"). `after` is only for a row that cannot start without
-   the other's result, such as its push gate.
+5. **Order card.** ONE `ask_user_question` call with `ordered: true` (Joe, 2026-12-02: "Ask me in
+   what order do i want to do it in"). Its options are the ranked items; the dev taps them in the
+   order he wants them done and leaves out what he skips, so say that in the question text. Never ask
+   which items he does NOT want. Badges only where they apply. A reply-needed ticket (`UNANSWERED`)
+   is one of those ranked items, written as "reply needed" with its draft named; it is never a
+   separate question and the card never asks the dev whether he already answered something (tracked
+   in "Tracking what is answered" above; 2026-12-01, Joe: "I don't fkin know"). A reply the dev says
+   he already sent is simply left out of the order, and a one-off sonnet subagent then runs
+   `answered` for it. No other question, no free-form text.
+6. **Hand over the plan.** Take the tapped items in the dev's order, drop the left-out ones, then
+   record them with `write_plan`, one row per sub in that order, and keep the same list as the spawn
+   input. The work is one sequential chain: one sub at a time (Joe, 2026-12-02: "Don't multi task
+   anything!"). Each row carries: ticket id (or `none`), repo, kind, model/effort suggestion
+   (`fix`/`build`: opus, medium, high for multi-file; `research`/`review`/`test`: sonnet, low or
+   medium), files if known (absolute paths), `after:` (row 1 has none; every later row has `after:`
+   the previous row's last step, which for a `fix` or `build` that commits is its push gate via
+   `gate-chat`, so the gate runs right after that fix and the next item starts only once it is
+   done), and the one-line reason. Fold items that touch the same files into one row. The chain is
+   deliberate, so the "start anyway or drop" card on a blocked predecessor is expected there: it is
+   the dev's call whether to carry on.
 
 ## After the plan: spawning (hub)
 
 Before any `spawn_chat`, `list_peers` (`scope: "all"`): a running chat that already covers the item
-gets the new brief by `post_message` instead of a second chat. Spawn every row in one turn
-(`spawn_chat` takes several calls per turn). When the dev closes the hub with rows still queued,
-combine them into one chat. A request about one initiative or epic ("what else for zng-admin?") is
+gets the new brief by `post_message` instead of a second chat. Queue the whole chain in one turn,
+but it runs one sub at a time: spawn row 1, then each later row with `after` set to the previous
+row (its push gate for a `fix`/`build`). Never a parallel fan-out; no two work chats run at once.
+When the dev closes the hub with rows still queued, combine them into one chat. A request about one initiative or epic ("what else for zng-admin?") is
 a scoping chat, not a kickoff: on 2026-11-02 running triage for it wrote 67 todo verdicts the dev
 never asked for. Kickoff runs only when the dev asks what is on their plate overall, or types the
 command. If the dev already named the work, still spawn a chat to find and brief it.
