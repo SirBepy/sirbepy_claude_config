@@ -1,0 +1,24 @@
+{
+  "project": "zirtue",
+  "run_time": "15:30",
+  "send_time": "16:00",
+  "hard_lock": "Monday 11:00 (Cinnamon's hours platform locks and cannot be edited after that)",
+  "send": {
+    "mode": "manual-notify",
+    "command": null
+  },
+  "recipients": [
+    {
+      "key": "kristina",
+      "name": "Kristina",
+      "address": null,
+      "text": "Bok Kristina\nEvo HubStaff screenshot sa satima za ovaj tjedan"
+    },
+    {
+      "key": "hrvoje",
+      "name": "Hrvoje",
+      "address": null,
+      "text": "rotating"
+    }
+  ]
+}

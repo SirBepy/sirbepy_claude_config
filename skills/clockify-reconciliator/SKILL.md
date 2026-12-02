@@ -19,6 +19,7 @@ argument-hint: <project-name> [lookback]
   - `YYYY-MM-DD..YYYY-MM-DD` - explicit date range
   - Default if omitted: current work week (Mon to today, dev timezone).
 - `--precheck` (optional, only the scheduled 23:55 run passes it): ends the run at step 1a when a run already covered the run's date (step 1a). A manual run never carries it, so manual runs never skip.
+- `--friday` (optional, only the scheduled Friday 15:30 run passes it): the no-card week run that ends in HubStaff's screenshot going to Cinnamon. When present, read `friday.md` in this folder and follow it; it overrides step 9's approval card and step 10a's skip behavior. A manual run never carries it.
 
 ## Prereqs
 
@@ -449,6 +450,8 @@ that this step now runs by default.
 
 ### 9. Present plan
 
+**With `--friday` there is no question:** show the plan, then apply every row (`friday.md`).
+
 State a one-line per-repo commit count first, in the config's `repos:` order, sourced directly from
 step 6's already-gathered list (no extra fetch): `Commits checked: zng-app 6, zng-admin 1,
 zng-biller 3, zng-api 0`. A repo with zero commits still prints `0` - that's the proof it was swept,
@@ -625,6 +628,8 @@ table's arithmetic. Every condition must hold or all three HubStaff steps are sk
 Conditions 3 to 5 are the point of this step. A `today`, `yesterday`, single-date or
 `past-N-days` window fails 4 outright; a full week still short of target fails 5. Either way nothing
 opens a browser, nothing spends the one-per-run access-token exchange, and no screenshot is written.
+
+With `--friday`, a skip here is a failure that is push-notified, never a quiet report (`friday.md`).
 
 Report a skip with the real numbers - "HubStaff skipped, week is at 28h 00m of the 30h target, 2h 05m
 short" - never a bare "skipped". The number is the whole signal: it tells the dev whether a later run
