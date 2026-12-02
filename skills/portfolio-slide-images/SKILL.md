@@ -45,15 +45,22 @@ Slide types:
 | `desktop` | kicker, caption, desktop, optional width/top/visH | caption top, browser frame below |
 | `combo` | kicker, caption, desktop, phone | browser frame plus overlapping phone |
 | `phone` | kicker, caption, points[], phone, optional phone2, flip | text beside a big phone |
-| `phones` | kicker, caption, phones[] (2 or 3) | row of phones bleeding off the bottom |
+| `phones` | kicker, caption, phones[] (2 or 3) | centred row of phones, middle one taller, margin all round |
+| `window` | kicker, caption, sub, desktop (crop to the real aspect) | text beside a narrow tall app window, for panels that are not 16:9 |
 | `art` / `arts` | kicker, caption, art / arts[], artHeight | already-framed or marketing panels shown as is, rounded |
-| `full` | kicker, caption, image | full-bleed screenshot (landing page) with caption band |
-| `stats` | kicker, caption, tiles[{big,label}], chips[] | results and stack |
+| `stats` | kicker, caption, tiles[{big,label}], bullets[], chips[] | one centred block: use twice per deck, a Stack slide (tech tiles + chips) and a My part slide (bullets + number tiles) |
 
 ## Rules
 
+- Every deck ends with a Stack slide and a My part slide (facts from the CV only). No landing-page slides: the slides look better than a page screenshot, and the old `full` type is gone.
+- Nothing touches an edge. The builder keeps a safe margin (80 px sides, 64 px bottom), measures the header first and fits the media into the space below it, centred. Never bleed a phone off the bottom; if a crop is wanted, crop the source image deliberately by a clear amount.
+- Desktop frames are 16:9 (override with `ar`), never a super-wide strip. A tall app panel goes in `window`, not stretched into a desktop frame.
+- No page number and no footer band. The project name is a faint label top left (hidden on the title slide).
+- Do not leave a gap between header and content: stats slides are one vertically centred block, other layouts centre their media in the space under the header. Short one-line captions are fine because of that.
+- A title slide with a single image (creator, hero mockup) centres it vertically in the right half.
+- Drop shots the owner does not recognise or that are marketing filler; replace them or cut the slide.
 - Captions are short (under about 8 words), one idea per slide, no em dashes.
 - Tiles, chips and captions state only facts backed by the CV, repo or product page; no invented numbers.
 - Phone frames are drawn in CSS: pass the bare screen capture, not an image that already contains a device frame (use `art` for those).
 - Placeholder images ("image unavailable") and faces of real people the owner has not cleared stay out or get flagged to the user.
-- Footer carries the project name and `n / total`; `full` slides hide it.
+- `stats` takes `tiles` and `bullets` (two columns) and `chips`; any of them may be omitted.
