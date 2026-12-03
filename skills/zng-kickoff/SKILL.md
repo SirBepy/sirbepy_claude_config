@@ -115,14 +115,16 @@ story for Stevan, filed only after Joe says so.
      **Sentry, every kickoff (Joe, 2026-12-03)**, also this reader's: run the full triage run of
      `~/.claude/skills/sentry/SKILL.md`
      (`& "C:\Users\tecno\.claude\scripts\Invoke-SentryTriage.ps1"` in PowerShell; all 3 ZNG projects,
-     delta against its snapshot, which the run rewrites: the one write this reader's READ-ONLY brief
-     allows). Skip that skill's options card: return findings only, the order card is the one
-     question. Take the ACT and `[NEW]` issues, drill into each with `Get-SentryIssue.ps1`, and drop
-     any already dispositioned (Fixed / Won't-fix / Blocked-upstream / Ignored-noise, unless its
-     count jumped) or already in a todo (search each ZNG repo's `.claude/todos/`, `done/` included,
-     for its short id, numeric id and title). Report the rest with events, delta, users and a
-     verdict: fixable or not, where, why. A failed run, or a `WARN:` line for a project, is
-     `UNREAD: Sentry`.
+     delta against its snapshot, which the run rewrites: its READ-ONLY brief allows that write).
+     Skip that skill's options card: return findings only, the order card is the one question. Take
+     every ACT issue and every new one (`[NEW]`, or delta `new`), drill into each with
+     `Get-SentryIssue.ps1 <permalink>`, and apply that skill's noise gate. Drop any already
+     dispositioned (Fixed / Won't-fix / Blocked-upstream / Ignored-noise in a todo or project
+     memory) or already filed as a todo (search each ZNG repo's `.claude/todos/`, `done/` included,
+     for its short id and numeric id), unless it regressed, its count jumped, or it still fires
+     after the todo was done. Report the rest with short id, permalink, events, delta, users and a
+     verdict: fixable or not, where, why. A failed run or drill-in, a `WARN:` line, or a `Fetching:`
+     line missing a project is `UNREAD: Sentry (<what>)`; still report what was read.
 3. **Count what is pickable.** `kickoff.py eligible` prints the dev's stories in Backlog / To Do that
    are not blocked and not BE-only, with repo, Shortcut priority, bucket and QA-bounce flag, then
    counts by repo and by bucket. Report the total and both splits. A row flagged `MAYBE BLOCKED` has
@@ -138,8 +140,9 @@ story for Stevan, filed only after Joe says so.
    `[sc-N](https://app.shortcut.com/zirtue/story/N)` with its title, repo, a reason, blockers named,
    and the sub kind it becomes: `fix` (bug, QA bounce, leftover), `build` (new feature or event),
    `research` (read-only look, Amplitude, Figma compare), `review` (unpushed commits), `test`
-   (runtime or e2e check). A fixable Sentry issue is a ranked item too, linked by its short id in
-   place of the ticket, as `fix` (or `research` when the cause is unconfirmed). Order: finish what is started (unpushed commits, QA bounces), then
+   (runtime or e2e check). A fixable Sentry issue is a ranked item too, its short id linked to
+   its permalink in place of the ticket, as `fix` (or `research` when the cause is unconfirmed).
+   Order: finish what is started (unpushed commits, QA bounces), then
    anyone waiting on the dev (reply needed, mentions, unsent drafts), then Revenue & Funnel, Partner/Biller,
    the rest. Open the report with the dev's top one-liner: counts and what is most urgent.
 5. **Order card.** ONE `ask_user_question` call with `ordered: true` (Joe, 2026-12-02: "Ask me in

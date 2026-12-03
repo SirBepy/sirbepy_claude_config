@@ -105,6 +105,7 @@ if ($Raw) {
 
 Write-Host ''
 Write-Host "=== ISSUE $issueId ===" -ForegroundColor Cyan
+Write-Host "Short id:    $($issue.shortId)"
 Write-Host "Title:       $($issue.title)"
 Write-Host "Culprit:     $($issue.culprit)"
 Write-Host "Level:       $($issue.level)"
