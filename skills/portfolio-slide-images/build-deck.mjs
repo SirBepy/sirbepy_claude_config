@@ -3,12 +3,13 @@
 // Env:   PLAYWRIGHT_DIR  folder whose node_modules holds `playwright` (default: first of the known installs)
 // Spec:  see SKILL.md. Output: <spec.out>/NN-<slug>.png and <spec.out>/_html/NN.html (kept for debugging).
 //
-// Layout rules baked in (Joe's feedback on the first decks):
+// Layout rules baked in (from the owner's review rounds):
 // - Every slide keeps a safe margin (M left/right, BOT bottom): nothing bleeds off an edge or touches the bottom.
 // - The header is measured first, then the media is fitted into the space that is left and centred in it,
 //   so a one-line and a two-line caption both leave no odd gap.
 // - Desktop frames use a normal 16:9 screen, never a super-wide strip.
-// - The project name is a faint label top left; there is no page number and no footer band.
+// - The project name is a faint label top right; there is no page number and no footer band.
+// - The title slide carries the project's real icon beside its name.
 // - Stats slides are one block (header, tiles, bullets, chips) centred vertically, so there is no gap under the header.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,7 +20,7 @@ const specPath = process.argv[2];
 if (!specPath) { console.error('usage: node build-deck.mjs <spec.json>'); process.exit(1); }
 const spec = JSON.parse(fs.readFileSync(specPath, 'utf8'));
 const W = spec.width || 1600, H = spec.height || 1000;
-const M = 80, BOT = 64, TOP = 62, GAP = 30, BAR = 38;
+const M = 80, BOT = 64, TOP = 62, GAP = 30, BAR = 26;
 
 const candidates = [
   process.env.PLAYWRIGHT_DIR,
@@ -74,13 +75,16 @@ function img(p, crop, extraStyle = '', targetAr) {
 }
 
 // Phone frame around a bare screen capture. The frame is 13px padding on each side.
+// A capture without its own status bar takes `status` (its header colour): a strip is added on top
+// so the camera island does not cover the app header.
+const STATUS = 0.06;
+const phoneImgH = (o, h) => (h - 26) * (o.status ? 1 - STATUS : 1);
+const phoneW = (x, h) => Math.round(phoneImgH(asObj(x), h) * aspect(x) + 26);
 function phone(x, h) {
   const o = asObj(x);
-  const sar = aspect(o);
-  const w = Math.round((h - 26) * sar + 26);
-  return `<div class="phone" style="height:${h}px;width:${w}px"><div class="screen">${img(o.src, o.crop, 'height:100%;width:100%')}</div></div>`;
+  const strip = o.status ? `<div style="height:${(h - 26) - phoneImgH(o, h)}px;background:${esc(o.status)}"></div>` : '';
+  return `<div class="phone" style="height:${h}px;width:${phoneW(o, h)}px"><div class="screen">${strip}${img(o.src, o.crop, `height:${phoneImgH(o, h)}px;width:100%`)}</div></div>`;
 }
-const phoneW = (x, h) => Math.round((h - 26) * aspect(x) + 26);
 
 // Browser frame whose content area is `cw` x `cw / ar` (default 16:9), top bar on top.
 function browser(x, cw, ar = 16 / 9) {
@@ -121,7 +125,10 @@ const layouts = {
   title(s) {
     const phones = (s.phones || []).map(asObj);
     let media = '';
-    if (phones.length) {
+    const duo = s.desktop && s.phone;
+    if (duo) {
+      media = `<div class="duo"><div class="duo-d">${browser(s.desktop, 760)}</div><div class="duo-p">${phone(s.phone, 520)}</div></div>`;
+    } else if (phones.length) {
       const hs = i => (phones.length > 1 && i === Math.floor(phones.length / 2) ? 700 : 620);
       media = phones.map((p, i) => `<div style="${i ? 'margin-left:-40px;' : ''}z-index:${hs(i) > 650 ? 2 : 1}">${phone(p, hs(i))}</div>`).join('');
     } else if (s.desktop) media = browser(s.desktop, 720);
@@ -130,12 +137,13 @@ const layouts = {
       while (s.arts.reduce((a, x) => a + artW(x, ah), 0) + 24 * (s.arts.length - 1) > 700 && ah > 300) ah -= 6;
       media = s.arts.map((a, i) => `<div style="margin-left:${i ? 24 : 0}px">${art(a, ah)}</div>`).join('');
     }
-    return `<div class="title-text">
+    // No chips on the title slide: what they would say belongs in the tagline.
+    const icon = s.icon ? `<img class="icon" src="${url(asObj(s.icon).src)}">` : '';
+    return `<div class="title-text${duo ? ' narrow' : ''}">
       ${s.kicker ? `<div class="kicker">${esc(s.kicker)}</div>` : ''}
-      <h1>${esc(s.title)}</h1>
-      <p class="tag">${esc(s.tagline)}</p>
-      <div class="chips">${(s.chips || []).map(c => `<span>${esc(c)}</span>`).join('')}</div>
-    </div><div class="media">${media}</div>`;
+      <div class="name-row">${icon}<h1>${esc(s.title)}</h1></div>
+      ${s.tagline ? `<p class="tag">${esc(s.tagline)}</p>` : ''}
+    </div><div class="media${duo ? ' wide' : ''}">${media}</div>`;
   },
   // Text and media form one group, centred on the slide with a fixed gap, so the picture sits next to its text.
   phone(s) {
@@ -186,6 +194,22 @@ const layouts = {
     const cw = Math.round(ch * ar);
     return sideGroup(s, header(s), browser(o, cw, ar));
   },
+  // The stack, grouped by part of the product, each tool with what it is used for.
+  // `style`: 'columns' (default, one open column per part, no boxes), 'rows' (a table) or 'flow' (parts joined by labelled arrows).
+  stack(s) {
+    const style = s.style || 'columns';
+    const item = it => `<div class="item"><b>${esc(it.tool)}</b><span>${esc(it.use)}</span></div>`;
+    let body;
+    if (style === 'rows') {
+      body = `<div class="rows">${s.groups.map(g => `<div class="rowgroup"><h3>${esc(g.name)}</h3><div>${g.items.map(item).join('')}</div></div>`).join('')}</div>`;
+    } else {
+      const card = g => `<div class="group"><h3>${esc(g.name)}</h3>${g.items.map(item).join('')}</div>`;
+      const arrow = i => `<div class="link"><span>${esc((s.links || [])[i] || '')}</span><i></i></div>`;
+      body = `<div class="groups ${style}">${s.groups.map((g, i) => (style === 'flow' && i ? arrow(i - 1) : '') + card(g)).join('')}</div>`;
+    }
+    return `<div class="abs" style="left:${M}px;right:${M}px;top:50%;transform:translateY(-50%)">
+      ${header({ kicker: s.kicker, caption: s.caption }, true)}${body}</div>`;
+  },
   // One centred block: header, tiles, optional bullet list, chips.
   stats(s) {
     const tiles = (s.tiles || []).map(t => `<div class="tile"><b>${esc(t.big)}</b><span>${esc(t.label)}</span></div>`).join('');
@@ -199,7 +223,7 @@ const layouts = {
   },
 };
 // Layouts that place their own text block instead of the shared top header.
-const selfHeader = new Set(['title', 'phone', 'art', 'stats', 'window']);
+const selfHeader = new Set(['title', 'phone', 'art', 'stats', 'stack', 'window']);
 
 function css(t) {
   return `
@@ -207,7 +231,7 @@ function css(t) {
   html,body{width:${W}px;height:${H}px;overflow:hidden}
   body{background:${t.bg};color:${t.ink};font-family:${t.font};position:relative}
   .glow{position:absolute;inset:0;background:radial-gradient(900px 700px at 85% 15%,${t.glow},transparent 70%),radial-gradient(700px 600px at 5% 100%,${t.glow2 || t.glow},transparent 70%)}
-  .brand{position:absolute;left:${M}px;top:24px;font-size:18px;letter-spacing:.2em;text-transform:uppercase;color:${t.muted};opacity:.55;font-weight:600;z-index:9}
+  .brand{position:absolute;right:${M}px;top:24px;font-size:18px;letter-spacing:.2em;text-transform:uppercase;color:${t.muted};opacity:.55;font-weight:600;z-index:9}
   .hdr{position:absolute;left:${M}px;top:${TOP}px;width:1200px}
   .kicker{font-size:22px;letter-spacing:.18em;text-transform:uppercase;color:${t.accent};font-weight:700;margin-bottom:18px}
   h1{font-family:${t.display};font-size:112px;line-height:.98;letter-spacing:-.03em;font-weight:${t.h1w || 800}}
@@ -231,12 +255,11 @@ function css(t) {
   .phone .screen{height:100%;border-radius:52px;overflow:hidden;background:#000;position:relative}
   .phone .screen:after{content:"";position:absolute;top:12px;left:50%;transform:translateX(-50%);width:26%;height:3.2%;background:#050505;border-radius:99px}
   .phone img,.phone .crop{display:block}
-  .phone .crop{height:100%}
-  .crop{overflow:hidden;position:relative}
+    .crop{overflow:hidden;position:relative}
   .crop img{display:block;position:relative}
-  .browser{background:${t.frame};border-radius:22px;overflow:hidden;box-shadow:0 0 0 2px ${t.frameEdge},0 40px 90px rgba(0,0,0,.45)}
-  .browser .bar{height:${BAR}px;display:flex;align-items:center;gap:9px;padding:0 18px;background:${t.bar}}
-  .browser .bar i{width:13px;height:13px;border-radius:50%;background:${t.dots}}
+  .browser{background:${t.frame};border-radius:18px;overflow:hidden;box-shadow:0 0 0 2px ${t.frameEdge},0 40px 90px rgba(0,0,0,.45)}
+  .browser .bar{height:${BAR}px;display:flex;align-items:center;gap:7px;padding:0 14px;background:${t.bar}}
+  .browser .bar i{width:9px;height:9px;border-radius:50%;background:${t.dots}}
   .browser img{display:block}
   .art{border-radius:34px;overflow:hidden;box-shadow:0 0 0 2px ${t.frameEdge},0 40px 90px rgba(0,0,0,.4);display:block;flex:none}
   .art img,.art .crop{height:100%;display:block}
@@ -245,6 +268,40 @@ function css(t) {
   .tile{flex:1;border-radius:28px;padding:40px 38px;background:${t.chip};border:2px solid ${t.line}}
   .tile b{display:block;font-family:${t.display};font-size:80px;letter-spacing:-.03em;color:${t.accent};line-height:1}
   .tile span{display:block;font-size:27px;color:${t.muted};margin-top:16px;line-height:1.3}
+  .icon{width:96px;height:96px;object-fit:contain;border-radius:22px;display:block;flex:none;filter:drop-shadow(0 14px 30px rgba(0,0,0,.35))}
+  .name-row{display:flex;align-items:center;gap:28px}
+  .name-row h1{min-width:0}
+  .icon + h1{font-size:74px}
+  .title-text.narrow{width:572px}
+  .title-text.narrow .tag{font-size:36px}
+  .media.wide{width:820px}
+  .duo{position:relative;width:820px;height:620px}
+  .duo-d{position:absolute;left:0;top:30px}
+  .duo-p{position:absolute;right:0;bottom:0;z-index:2}
+  h3{font-size:21px;letter-spacing:.14em;text-transform:uppercase;color:${t.accent};font-weight:700}
+  .item b{display:block;font-family:${t.display};color:${t.ink};line-height:1.2}
+  .item span{display:block;color:${t.muted};line-height:1.32}
+  .groups{display:flex;align-items:stretch;gap:56px;margin-top:52px}
+  .group{flex:1;min-width:0;border-top:3px solid ${t.accent};padding-top:24px}
+  .group h3{margin-bottom:8px}
+  .group .item{padding:17px 0;border-top:2px solid ${t.line}}
+  .group h3 + .item{border-top:0}
+  .group .item b{font-size:29px}
+  .group .item span{font-size:22px;margin-top:6px}
+  .groups.flow{gap:0}
+  .link{width:150px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:0 10px;text-align:center}
+  .link span{font-size:19px;line-height:1.3;color:${t.ink}}
+  .link i{display:block;width:100%;height:4px;background:${t.accent};position:relative}
+  .link i:before,.link i:after{content:"";position:absolute;top:-6px;border:8px solid transparent}
+  .link i:before{left:-8px;border-right-color:${t.accent}}
+  .link i:after{right:-8px;border-left-color:${t.accent}}
+  .rows{margin-top:34px}
+  .rowgroup{display:flex;gap:30px;padding:14px 0;border-top:2px solid ${t.line}}
+  .rowgroup h3{width:260px;flex:none;padding-top:9px}
+  .rowgroup > div{flex:1;min-width:0}
+  .rowgroup .item{display:flex;gap:24px;align-items:baseline;padding:6px 0}
+  .rowgroup .item b{width:380px;flex:none;font-size:28px}
+  .rowgroup .item span{font-size:24px;min-width:0}
   ${t.extraCss || ''}`;
 }
 
@@ -288,6 +345,20 @@ for (let i = 0; i < total; i++) {
   fs.writeFileSync(htmlPath, html);
   await page.goto(pathToFileURL(htmlPath).href, { waitUntil: 'load' });
   await page.evaluate(() => document.fonts.ready);
+  if (s.type === 'title') {
+    // One long unbreakable word in the name would run under the media.
+    const wide = await page.evaluate(() => [...document.querySelectorAll('h1')].some(e => e.scrollWidth > e.clientWidth + 1));
+    if (wide) throw new Error(`title slide ${nn}: the name does not fit beside the media, use a shorter name`);
+  }
+  if (s.type === 'stack') {
+    // The block is centred, not fitted: too many tools spill off the slide, so refuse to render that.
+    const spill = await page.evaluate(([w, h]) => {
+      const r = document.querySelector('.abs').getBoundingClientRect();
+      const wide = [...document.querySelectorAll('.item b, .item span')].some(e => e.scrollWidth > e.clientWidth + 1);
+      return r.top < 56 || r.bottom > h - 64 || wide || document.documentElement.scrollWidth > w;
+    }, [W, H]);
+    if (spill) throw new Error(`stack slide ${nn} does not fit: use fewer groups or tools, or shorter text`);
+  }
   const file = path.join(outDir, `${nn}-${s.slug || s.type}.png`);
   await page.screenshot({ path: file });
   const kb = Math.round(fs.statSync(file).size / 1024);
