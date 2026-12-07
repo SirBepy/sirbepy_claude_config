@@ -18,6 +18,8 @@ UNVERIFIED: that `hooks/dispatch-preamble-guard.py` (autofill, `updatedInput`, a
 
 The retry also means the model retypes the whole prompt plus the appended preamble, thousands of output tokens.
 
+2026-12-07, a zng-app gate sub: same refusal on 3 parallel checker dispatches, and the quoted rewritten input had non-ASCII text mangled (`STIŽE SLOPČINA` came back as `STIĹ˝E SLOPÄŚINA`, UTF-8 read as cp1250). So the hook also corrupts non-ASCII prompts: a checker verifying a Croatian draft reads garbled text. Fix the hook's stdin/stdout encoding too.
+
 ## Approach
 
 Either have the autofill deny with the exact missing lines when the permission mode is auto, or make a READ-ONLY DISPATCH prompt pass unchanged (nothing to stage), and make the Conductor sub prompt's "passes the first time" sentence true.
