@@ -73,13 +73,23 @@ dev says on his own "I answered X on Y", any chat runs `kickoff.py answered <id>
 --note "<what>"`. Never write "no reply" without saying what was checked (2026-11-04: Lenar's two
 questions were answered in Slack under a topic with no ticket id).
 
-## Kickoff (read-only, steps 1-6)
+## Kickoff (read-only, steps 0-6)
 
 The kickoff reads, ranks and asks. It spawns nothing and posts nothing; step 6 hands the plan to the
 hub, which spawns per "After the plan". Axioms that shape every pick (zng-app memory): FE over BE;
 never the dev backend; no scheduling or priority asks to Stevan; no tickets for Liv; a BE ask is a
 story for Stevan, filed only after Joe says so.
 
+0. **Hours gate, before anything else** (Joe, 2026-12-08: "We first check how many more hours we
+   have left for the project. If we have more hours left for the week, then we do the work;
+   otherwise, we stop immediately"). One sonnet reader sums this week's Zirtue time (Monday 00:00
+   Europe/Zagreb to now; a running entry has no end, count now minus start) with `api_read` service
+   `clockify` (deferred: load it with `ToolSearch`),
+   `/api/v1/workspaces/5c404f63b079871b775188fe/user/<user id>/time-entries?start=<UTC>&page-size=200`
+   (`user_id` is in the config named below), keeping only `projectId` `68628e6f3aa1ec7de18f00e6`. The target is
+   `weekly_target_hours` in `~/.claude/skills/clockify-reconciliator/projects/zirtue.md`. Nothing
+   left: say the logged and target hours in one message and **stop**, with no readers, card or
+   spawn. A failed read also stops, and says why. Hours left: report them and go on.
 1. **Plan.** `write_plan` with steps 2-6.
 2. **Read everything, never skip a source.** One turn, three foreground sonnet readers in parallel
    (preamble above). Each returns findings only, no building, no posting; each marks non-actionable
@@ -116,15 +126,31 @@ story for Stevan, filed only after Joe says so.
      `~/.claude/skills/sentry/SKILL.md`
      (`& "C:\Users\tecno\.claude\scripts\Invoke-SentryTriage.ps1"` in PowerShell; all 3 ZNG projects,
      delta against its snapshot, which the run rewrites: its READ-ONLY brief allows that write).
-     Skip that skill's options card: return findings only, the order card is the one question. Take
-     every ACT issue and every new one (`[NEW]`, or delta `new`), drill into each with
-     `Get-SentryIssue.ps1 <permalink>`, and apply that skill's noise gate. Drop any already
-     dispositioned (Fixed / Won't-fix / Blocked-upstream / Ignored-noise in a todo or project
-     memory) or already filed as a todo (search each ZNG repo's `.claude/todos/`, `done/` included,
-     for its short id and numeric id), unless it regressed, its count jumped, or it still fires
-     after the todo was done. Report the rest with short id, permalink, events, delta, users and a
-     verdict: fixable or not, where, why. A failed run or drill-in, a `WARN:` line, or a `Fetching:`
-     line missing a project is `UNREAD: Sentry (<what>)`; still report what was read.
+     Skip that skill's options card: return findings only. Take **every open issue the run lists**,
+     all buckets, drill into each with `Get-SentryIssue.ps1 <permalink>`, and apply that skill's
+     noise gate. Look each up by short id and numeric id in each ZNG repo's `.claude/todos/`
+     (`done/` included) and project memory. Give each one verdict:
+     - **needs a fix**: say where and why. One already filed as an open todo is reported as that
+       todo, not as a new item.
+     - **can close**: only with proof, one of (a) the fix commit's SHA, shipped in a production
+       release (releases list below) and no event from that release or newer; (b) noise or
+       won't-fix per the noise gate or a recorded disposition, with its source; (c) the script's
+       CLOSE bucket, quoting events, users and last-seen date. Name the action: resolve, resolve
+       in next release (fix committed, not yet in production) or archive.
+     - **keep open**: neither is proven; say what is missing.
+
+     Releases list, per project id (`zng-app` 4509843197919232, `zng-admin` 4510109084745728,
+     `zng-biller` 4511412040433664), in PowerShell; each is created by a production deploy:
+     `$h=@{Authorization="Bearer $([Environment]::GetEnvironmentVariable('SENTRY_AUTH_TOKEN','User'))"}; (Invoke-RestMethod "https://sentry.io/api/0/organizations/zirtue-nk/releases/?project=<id>" -Headers $h) | Select-Object -First 10 version,dateCreated`
+     The drill-in shows only the latest event, so proof (a) also reads every event's `release` and
+     `environment` tags, with the same `$h`:
+     `(Invoke-RestMethod "https://sentry.io/api/0/organizations/zirtue-nk/issues/<numeric id>/events/?full=true" -Headers $h) | ForEach-Object { ($_.tags | Where-Object key -in 'release','environment').value -join ' ' } | Group-Object -NoElement`
+     A fix counts as shipped only when its commit predates that release's `dateCreated` on the
+     branch production deploys from; if that cannot be shown, the verdict is **keep open**.
+     Dev and production builds can share a `release` tag, so read the event's `environment` tag
+     too. Report each issue with short id, permalink, events, delta, users, last seen and verdict.
+     The reader changes nothing in Sentry. A failed run or drill-in, a `WARN:` line, or a
+     `Fetching:` line missing a project is `UNREAD: Sentry (<what>)`; still report what was read.
 3. **Count what is pickable.** `kickoff.py eligible` prints the dev's stories in Backlog / To Do that
    are not blocked and not BE-only, with repo, Shortcut priority, bucket and QA-bounce flag, then
    counts by repo and by bucket. Report the total and both splits. A row flagged `MAYBE BLOCKED` has
@@ -142,6 +168,9 @@ story for Stevan, filed only after Joe says so.
    `research` (read-only look, Amplitude, Figma compare), `review` (unpushed commits), `test`
    (runtime or e2e check). A fixable Sentry issue is a ranked item too, its short id linked to
    its permalink in place of the ticket, as `fix` (or `research` when the cause is unconfirmed).
+   Sentry issues that **can close** are listed under the ranked list, one line each with the
+   proposed action and its proof; they go on the closure card (step 5), not into the work chain.
+   **Keep open** ones follow in their own short list with what is missing.
    Order: finish what is started (unpushed commits, QA bounces), then
    anyone waiting on the dev (reply needed, mentions, unsent drafts), then Revenue & Funnel, Partner/Biller,
    the rest. Open the report with the dev's top one-liner: counts and what is most urgent.
@@ -153,7 +182,11 @@ story for Stevan, filed only after Joe says so.
    separate question and the card never asks the dev whether he already answered something (tracked
    in "Tracking what is answered" above; 2026-12-01, Joe: "I don't fkin know"). A reply the dev says
    he already sent is simply left out of the order, and a one-off sonnet subagent then runs
-   `answered` for it. No other question, no free-form text.
+   `answered` for it. No free-form text. The only other question is the **Sentry closure card**,
+   asked after the order card and only when something **can close**: it names every issue by short
+   id with its action and proof, and the dev picks which ones are approved (see "Sentry changes
+   need a yes"). Options: one issue is approve / leave open; several are grouped by action, at most
+   4 options, each listing its short ids, `multiSelect`.
 6. **Hand over the plan.** Take the tapped items in the dev's order, drop the left-out ones, then
    record them with `write_plan`, one row per sub in that order, and keep the same list as the spawn
    input. The work is one sequential chain: one sub at a time (Joe, 2026-12-02: "Don't multi task
@@ -181,7 +214,8 @@ Every spawn prompt stands alone and carries:
 
 - the goal, ticket links and verified state with receipts, absolute file paths, known traps
 - constraints: local zng-api only, never the dev backend; commit via `/commit`; no ticket comment
-  without the dev's OK on the exact text
+  without the dev's OK on the exact text; no Sentry issue closed, resolved, archived, ignored or
+  marked resolved-in-next-release without the dev's yes on a card naming that issue
 - for a chat that works a ticket (`fix`, `build`), with the id filled in: "First read the ticket
   (`kickoff.py story <id>`, latest comments included) and confirm it is buildable: nothing blocked,
   no missing screen or BE endpoint. If it is not, stop and report to the hub without moving it
@@ -210,6 +244,17 @@ Every spawn prompt stands alone and carries:
   message gets a Slack draft: plain text, no markdown links). `write_draft` only reaches this
   chat's own project. Cross-project peers (zng-biller, zng-admin chats): `post_message` with `to`,
   not `target`.
+
+## Sentry changes need a yes
+
+**Nothing in Sentry is ever closed, resolved, archived, ignored or marked resolved-in-next-release
+without Joe's yes on a card naming those exact issues** (Joe, 2026-12-08: "you never close anything,
+archive it, or mark it as ready for the next release unless you check it with me"). This binds the
+hub, its readers and every chat it spawns. A yes covers only the issues and the action the card
+named; an issue found later needs a new card. Tapping a fix on the order card is not that yes.
+`SENTRY_AUTH_TOKEN` is read-only (writes return 403, 2026-09-28), so after a yes give the dev the
+filtered list to action themselves, one link per action:
+`https://zirtue-nk.sentry.io/issues/?query=issue.id%3A%5B<id1>%2C<id2>%5D`
 
 ## Never
 
