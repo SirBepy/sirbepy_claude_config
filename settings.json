@@ -125,7 +125,9 @@
       "PowerShell(Get-Volume *)",
       "Bash(ollama ps *)",
       "Bash(ollama list *)",
-      "Skill(claude-api)"
+      "Skill(claude-api)",
+      "mcp__plugin_brain_brain-py__remember",
+      "mcp__plugin_brain_brain__remember"
     ],
     "deny": [
       "Read(**/*.pem)",
@@ -780,7 +782,8 @@
     "caveman@caveman": false,
     "rust-analyzer-lsp@claude-plugins-official": true,
     "superpowers@claude-plugins-official": false,
-    "figma@claude-plugins-official": false
+    "figma@claude-plugins-official": false,
+    "brain@brain-local": true
   },
   "extraKnownMarketplaces": {
     "caveman": {
@@ -800,10 +803,23 @@
         "source": "github",
         "repo": "anthropics/claude-plugins-official"
       }
+    },
+    "brain-local": {
+      "source": {
+        "source": "directory",
+        "path": "C:\\Users\\tecno\\Desktop\\Projects\\brain"
+      }
     }
   },
   "outputStyle": "Silent",
   "alwaysThinkingEnabled": true,
+  "pluginConfigs": {
+    "brain@brain-local": {
+      "options": {
+        "vault_dir": "C:\\Users\\tecno\\Documents\\ObsidianVault"
+      }
+    }
+  },
   "tui": "fullscreen",
   "voice": {
     "enabled": true,
