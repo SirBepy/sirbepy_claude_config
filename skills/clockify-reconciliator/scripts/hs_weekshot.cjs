@@ -67,6 +67,15 @@ const weeklyUrl = (mon, sun) =>
       const totalHours = totalMatch ? totalMatch[1] : null;
       const isZeroTotal = totalHours != null && /^0+(:0+)*$/.test(totalHours);
 
+      // A hover or click popover ("Time entries") can be open over the grid, which hides day columns
+      // in the shot Cinnamon receives. Park the mouse on blank page space, dismiss it, and wait for it to go.
+      await page.mouse.move(1500, 800);
+      await page.keyboard.press('Escape').catch(() => {});
+      await page.mouse.click(1500, 800).catch(() => {});
+      await page.getByText('Time entries', { exact: true }).first()
+        .waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
+      await page.waitForTimeout(500);
+
       const outPath = path.join(outDir, `hubstaff-weekly-${mon}_to_${sun}.png`);
       await page.screenshot({ path: outPath });
       const sizeBytes = fs.statSync(outPath).size;
