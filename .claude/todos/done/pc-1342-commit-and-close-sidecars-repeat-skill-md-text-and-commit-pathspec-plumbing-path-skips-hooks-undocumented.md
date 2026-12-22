@@ -33,3 +33,4 @@ Per duplicated block pick the authoritative copy (SKILL.md keeps the rule, the s
 ## Notes
 
 - 2026-11-12: `skills/close/` was deleted (todo pc-1365, commit b62c6c8), so every `/close` sidecar item above is moot and the "HARD ORDERING RULE" acceptance check went with it. Only the `/commit` items remain.
+- Archived by /cleanup-todos 2026-12-23 (unattended, not worth doing): worth 3, pure documentation polish (sidecar text duplication, two stale script comments). skills/close/ no longer exists, so half the premise is moot and the rest is churn with no incident behind it.

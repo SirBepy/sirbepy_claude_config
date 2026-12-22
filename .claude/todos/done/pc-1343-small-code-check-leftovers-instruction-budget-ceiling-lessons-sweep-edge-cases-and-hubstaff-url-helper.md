@@ -26,3 +26,7 @@ Lower `CEILING_TOKENS` to CLAUDE.md's current token count plus a small margin; c
 ## Acceptance
 
 `python ci/check_instruction_budget.py` passes at the new ceiling; `python skills/cleanup-memory/test_lessons_sweep.py` (or its sibling in `hooks/test_lessons.py`) covers the `repos` carry-over; `node skills/clockify-reconciliator/scripts/test_hs_retry.cjs` passes.
+
+## Notes
+
+- Archived by /cleanup-todos 2026-12-23 (unattended, not worth doing): worth 3, a bundle of four cosmetic leftovers from one push-gate review (budget ceiling 6558 in ci/check_instruction_budget.py:21, hs_addtime.cjs daily URL at :98, lessons_sweep.py repos carry-over); none has misfired. Re-file a single item if one bites.
