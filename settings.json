@@ -577,6 +577,16 @@
         ]
       },
       {
+        "matcher": "^([A-Za-z0-9_]+__)?send_message$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"C:\\Users\\tecno\\.claude\\hooks\\send-message-receipt-guard.py\"",
+            "statusMessage": "Checking for a ticket post claim without a receipt"
+          }
+        ]
+      },
+      {
         "matcher": "^(AskUserQuestion|([A-Za-z0-9_]+__)?(send_message|post_message|update_message|write_draft|ask_user_question))$",
         "hooks": [
           {

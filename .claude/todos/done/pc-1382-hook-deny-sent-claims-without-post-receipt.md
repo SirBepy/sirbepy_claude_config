@@ -23,3 +23,7 @@
 ## Acceptance
 
 - "posting now" about sc-N with no receipt is denied. The same text after a successful kickoff.py comment passes.
+
+## Notes
+
+- 2026-12-23 (/finish-todos G4): hooks/send-message-receipt-guard.py (PreToolUse on send_message, settings.json entry added before the em-dash-guard one) denies a posted/posting/sent/replied/commented claim within 80 chars of an sc-N or story URL unless the transcript holds a receipt for that story: a successful kickoff.py comment/describe result, a successful Shortcut comment tool result, or a hand-back line saying Posted that names the story. Negated or planned wording (not posted, will be posted) passes. Fails closed: no or unreadable transcript denies; an internal error denies only when the text already holds a claim. Receipt is any time in the session, not tied to the specific post. post_message and finish_subchat text are not guarded. Tests in hooks/test_send_message_receipt_guard.py, red-checked.
