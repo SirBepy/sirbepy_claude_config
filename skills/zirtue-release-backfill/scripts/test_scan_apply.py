@@ -482,5 +482,13 @@ class ScanEndToEndTest(unittest.TestCase):
         self.assertNotIn("\\b", "".join(a for call in seen for a in call))
 
 
+class DeployBranchTest(unittest.TestCase):
+    def test_branch_checked_out_in_another_worktree_still_counts(self):
+        # `git branch --contains` prefixes a branch held by another worktree with "+ ".
+        listing = "  feature/x\n+ develop\n  remotes/origin/HEAD -> origin/main\n"
+        self.assertTrue(scan.on_deploy_branch("/r", "abc", lambda repo, args: listing))
+        self.assertFalse(scan.on_deploy_branch("/r", "abc", lambda repo, args: "  feature/x\n+ feature/y\n"))
+
+
 if __name__ == "__main__":
     unittest.main()

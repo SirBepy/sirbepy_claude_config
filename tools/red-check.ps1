@@ -94,7 +94,7 @@ function Get-InconclusiveReason([string]$Output, [int]$ExitCode) {
     $checks = @(
         @{ Re = '(?im)^\s*Failed to load\b.*(Does not exist|No such file)';           Why = 'a test file the command names does not exist in the pre-fix worktree (Failed to load ... Does not exist)' },
         @{ Re = '(?im)file or directory not found:';                                  Why = 'pytest could not find a test path in the pre-fix worktree' },
-        @{ Re = '(?im)\bno tests ran\b|\bcollected 0 items\b';     Why = 'no tests ran' },
+        @{ Re = '(?im)\bno tests ran\b|\bcollected 0 items\b|\b0 selected\b';     Why = 'no tests ran' },
         @{ Re = '(?im)failed to get .+ as a dependency|failed to load manifest|failed to select a version|no matching package named|failed to read `[^`]*Cargo\.toml'; Why = 'cargo could not resolve a dependency (uninitialised submodule or missing bootstrap input?)' },
         @{ Re = '(?im)is not recognized as (the|a) name of a cmdlet|CommandNotFoundException|^(?:-?(?:ba|z|da|k)?sh: )?(?:\d+: )?[^\r\n]*\bcommand not found\s*$|^(?:-?(?:ba|da|k)?sh: )\d+: [^\r\n]*: not found\s*$'; Why = 'a command in TestCommand does not exist (a cmd-style `&` chain also lands here: use `;`)' }
     )

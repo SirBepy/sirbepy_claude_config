@@ -229,7 +229,7 @@ _ENVIRONMENT_FAILURE_MARKERS = (
 # full disk does not match.
 _TEST_FAILURE_LINE_RE = re.compile(
     r"^\s*(?:FAIL\b|FAILED\b|--- FAIL\b|not ok\b|error\[E\d+\]|[\u2717\u00d7\u2715]|"
-    r"(?:AssertionError|AssertError)\b|.*\.\.\. FAILED\b|.*\b\d+ (?:tests? )?failed\b)",
+    r"(?:AssertionError|AssertError)\b|.*\.\.\. FAILED\b|.*\b[1-9]\d* (?:tests? )?failed\b)",
     re.MULTILINE,
 )
 

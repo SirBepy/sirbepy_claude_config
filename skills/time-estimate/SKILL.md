@@ -19,8 +19,8 @@ description: Use before giving any duration estimate for a task, sub or todo. Gr
    python3 ~/.claude/skills/time-estimate/durations.py --subs --match "kw1" --list 5
    ```
 
-   It reads every `~/.claude*/projects/*/*.jsonl` transcript, so it covers all repos on this
-   machine. `--subs` limits to sub-chat jobs (a brief plus one task, the closest match to a
+   It reads the 500 most recently modified `~/.claude*/projects/*/*.jsonl` transcripts (`--limit N`,
+   0 = all, which takes minutes on a busy machine), so it covers all repos on this machine. `--subs` limits to sub-chat jobs (a brief plus one task, the closest match to a
    delegated job). `active` drops idle gaps over 10 minutes (Joe away); `wall` is first to last
    event.
 3. **Widen when n is small.** Under about 8 matches, drop a keyword or drop `--subs` and say the

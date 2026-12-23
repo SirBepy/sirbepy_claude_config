@@ -140,6 +140,8 @@ def case_innocent_phrases_stay_red(base: Path):
                            "sys.exit(101)"))
     check(r.returncode == 0 and "RED confirmed" in r.stdout,
           "'running 0 tests' and 'Status: not found' beside a real failure stay RED")
+    r = red_check(repo, py("import sys; print(\"collected 1 item / 1 deselected / 0 selected\"); sys.exit(5)"))
+    check(r.returncode == 2 and "INCONCLUSIVE" in r.stdout, "a pytest -k filter that selects nothing is INCONCLUSIVE")
     r = red_check(repo, py("import sys; print(\"sh: 1: foo: not found\"); sys.exit(127)"))
     check(r.returncode == 2 and "INCONCLUSIVE" in r.stdout, "a shell 'not found' line is INCONCLUSIVE")
 

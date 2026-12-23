@@ -6,7 +6,9 @@ Run: python skills/time-estimate/test_durations.py   (exit 0 = all pass)
 import contextlib
 import io
 import json
+import os
 import sys
+import time
 import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -52,6 +54,16 @@ def main():
 
         code, out = run(["--root", str(root), "--subs"])
         assert code == 0 and "n=1" in out, out
+
+        # --limit keeps only the newest transcripts, so a busy machine never parses thousands of files.
+        newest = root / "proj" / "b.jsonl"
+        os.utime(newest, (time.time() + 100, time.time() + 100))
+        code, out = run(["--root", str(root), "--limit", "1"])
+        assert code == 0 and "n=1" in out, out
+
+        (root / "proj" / "weird.jsonl").write_text("123\n[]\n", encoding="utf-8")  # valid JSON, not objects
+        code, out = run(["--root", str(root), "--limit", "0"])
+        assert code == 0 and "n=2" in out, out
 
         code, out = run(["--root", str(root), "--match", "nonexistent"])
         assert code == 1 and "no matching" in out, out

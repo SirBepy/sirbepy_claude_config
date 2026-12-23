@@ -193,6 +193,8 @@ _OPENER_PREFIX_WORDS = {
 def _heredoc_consumer(prefix: str) -> str:
     """Bare lower-case name of the program a heredoc opener hands its body to:
     the first real word of the last statement before `<<` on the opener line."""
+    # An fd redirect (`2>&1`, `&>f`) holds an `&` that is not a statement separator.
+    prefix = re.sub(r"\d*>&\d*-?|&>>?", " ", prefix)
     statement = re.split(r"\$\(|&&|\|\||[|;&(`{]", prefix)[-1]
     saw_prefix = False
     for word in statement.split():

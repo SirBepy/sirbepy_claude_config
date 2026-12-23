@@ -48,6 +48,9 @@ def job_text(obj):
     return None
 
 
+DEFAULT_LIMIT = 500  # a full scan of 1700+ sub-chat dirs ran past 4 minutes
+
+
 def read_session(path, idle_min):
     stamps = []
     job = None
@@ -56,6 +59,8 @@ def read_session(path, idle_min):
             try:
                 obj = json.loads(line)
             except ValueError:
+                continue
+            if not isinstance(obj, dict):
                 continue
             ts = parse_ts(obj.get("timestamp") or "")
             if ts is not None:
@@ -102,21 +107,32 @@ def main(argv=None):
     ap.add_argument("--match", help="comma list of keywords, ALL must appear in the job text")
     ap.add_argument("--subs", action="store_true", help="only sub-chat worktree sessions")
     ap.add_argument("--idle", type=float, default=DEFAULT_IDLE_MIN, help="idle gap cutoff, minutes")
+    ap.add_argument("--limit", type=int, default=DEFAULT_LIMIT,
+                    help="parse only the N most recently modified transcripts (0 = all; a full scan of a busy machine takes minutes)")
     ap.add_argument("--list", type=int, default=0, help="also list the N newest matching sessions")
     args = ap.parse_args(argv)
 
     keywords = [k.strip().lower() for k in (args.match or "").split(",") if k.strip()]
     rows = []
+    candidates = []
     for root in find_roots(args.root):
         for path in root.glob("*/*.jsonl"):
             if args.subs and "worktrees-sub-" not in path.parent.name:
                 continue
-            row = read_session(path, args.idle)
-            if row is None:
+            try:
+                candidates.append((path.stat().st_mtime, path))
+            except OSError:
                 continue
-            text = row["job"].lower()
-            if all(k in text for k in keywords):
-                rows.append(row)
+    candidates.sort(key=lambda c: c[0], reverse=True)
+    if args.limit > 0:
+        candidates = candidates[: args.limit]
+    for _, path in candidates:
+        row = read_session(path, args.idle)
+        if row is None:
+            continue
+        text = row["job"].lower()
+        if all(k in text for k in keywords):
+            rows.append(row)
 
     if not rows:
         print("no matching sessions with measured durations")

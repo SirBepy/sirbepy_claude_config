@@ -96,7 +96,7 @@ def newest_tag(repo: str, sha: str, git: GitRunner = run_git) -> Optional[str]:
 
 def on_deploy_branch(repo: str, sha: str, git: GitRunner = run_git) -> bool:
     for line in git(repo, ["branch", "-a", "--contains", sha]).splitlines():
-        name = line.strip().lstrip("* ").split(" -> ")[0]
+        name = line.strip().lstrip("*+ ").split(" -> ")[0]  # `+` marks a branch checked out in another worktree
         if re.search(r"(^|/)(main|develop)$", name):
             return True
     return False

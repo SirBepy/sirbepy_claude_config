@@ -65,7 +65,7 @@ STORY_ID_RE = re.compile(r"api\.app\.shortcut\.com/api/v3/stories/(\d+)", re.IGN
 # `/stories/bulk` names no id. Only PUT/PATCH/DELETE moves stories; a bulk POST is creation (shortcut-create-guard.py's).
 BULK_URL_RE = re.compile(r"api\.app\.shortcut\.com/api/v3/stories/bulk(?![\w-])", re.IGNORECASE)
 BULK_VERB_RE = re.compile(
-    r"(?:-T\s*|--upload-file\s+)|(?:-X\s*|--request\s+)[\"']?(?:PUT|PATCH|DELETE)\b"
+    r"(?:(?:^|\s)-T(?:\s|$)|--upload-file\s+)|(?:-X\s*|--request\s+)[\"']?(?:PUT|PATCH|DELETE)\b"
     r"|-Method\s+[\"']?(?:Put|Patch|Delete)\b"
     r"|method\s*=\s*[\"'](?:PUT|PATCH|DELETE)[\"']"
     r"|requests\.(?:put|patch|delete)\(",
@@ -85,7 +85,11 @@ WRITE_VERB_RE = re.compile(
     re.IGNORECASE,
 )
 DATA_FLAG_RE = re.compile(r"(?:^|\s)(?:-d\b|--data(?:-raw|-binary|-urlencode)?\b)", re.IGNORECASE)
-DATA_FILE_RE = re.compile(r"(?:^|\s)(?:-d|--data(?:-raw|-binary)?|--json|-T|--upload-file)[=\s]*[\"']?@", re.IGNORECASE)
+# `-T`, `--upload-file` and `-InFile` name the body file directly (no `@`).
+DATA_FILE_RE = re.compile(
+    r"(?:^|\s)(?:-d|--data(?:-raw|-binary)?|--json)[=\s]*[\"']?@|(?:^|\s)(?:-T|--upload-file|-InFile)[=\s]+[\"']?\S",
+    re.IGNORECASE,
+)
 GET_FLAG_RE = re.compile(r"(?:^|\s)(?:-G\b|--get\b)", re.IGNORECASE)
 
 

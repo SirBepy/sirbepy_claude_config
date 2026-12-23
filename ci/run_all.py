@@ -39,7 +39,8 @@ def run_check(label: str, script: Path, root: Path) -> tuple:
         text=True,
         encoding="utf-8",
         errors="replace",
-        timeout=600,
+        # The hook-test runner chains every suite, and one known-slow suite alone gets 600s of its own.
+        timeout=1800 if script.name == "run_hook_tests.py" else 600,
     )
     output = "\n".join(s.rstrip() for s in (result.stdout, result.stderr) if s)
     if output:

@@ -1267,6 +1267,7 @@ def environment_failure_checks() -> list:
         # A failing test that prints or asserts on a marker is a real failure, not a dead machine.
         ("vitest FAIL line plus echoed marker", _testlib.FakeProc(1, stdout="FAIL src/disk.test.ts > full\nAssertionError: expected 'no space left on device'"), False),
         ("cargo test FAILED line plus echoed os error 112", _testlib.FakeProc(101, stdout="test disk::full ... FAILED\nstdout: os error 112"), False),
+        ("cargo ok summary (0 failed) plus a later disk-full death", _testlib.FakeProc(101, stdout="test result: ok. 12 passed; 0 failed; 0 ignored", stderr="No space left on device"), True),
         ("pytest summary plus echoed marker", _testlib.FakeProc(1, stdout="E   OSError: no space left on device\n1 failed, 3 passed in 0.2s"), False),
         ("compile error code plus echoed marker", _testlib.FakeProc(101, stderr="error[E0308]: mismatched types\nnote: 0xc0000005 in a doc string"), False),
         ("marker in a test body, node:test not ok line", _testlib.FakeProc(1, stdout="not ok 1 - handles ENOSPC\n  message: 'no space left on device'"), False),

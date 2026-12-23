@@ -61,7 +61,7 @@ if ($Mode -eq 'idle') {
       $line = $rd.Result
       if ($null -eq $line) { break }
       # A file row carries the /TS timestamp; robocopy's two-line errors ("... ERROR 5 ..." then "Access is denied.") do not qualify.
-      if ($line -match '\d{4}/\d\d/\d\d \d\d:\d\d:\d\d' -and $line -notmatch 'ERROR') { $hit = $line.Trim(); break }
+      if ($line -match '\d{4}/\d\d/\d\d \d\d:\d\d:\d\d' -and $line -notmatch '\bERROR \d+ \(0x') { $hit = $line.Trim(); break }
       $rd = $p.StandardOutput.ReadLineAsync()
     }
     if (((Get-Date) - $t0).TotalSeconds -gt $PerTask) { $hit = 'TIMEOUT'; break }
