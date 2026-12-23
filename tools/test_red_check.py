@@ -131,6 +131,37 @@ def case_real_failures_stay_red(base: Path):
     check(r.returncode == 0 and "RED confirmed" in r.stdout, "plain assertion failure is RED")
 
 
+def case_innocent_phrases_stay_red(base: Path):
+    # Reviewer finding: cargo prints "running 0 tests" for every target without tests, and a
+    # test may print "not found" in its own output; neither makes a real failure inconclusive.
+    repo = make_repo(base)
+    r = red_check(repo, py("import sys; print(\"running 0 tests\"); print(\"running 1 test\"); "
+                           "print(\"Status: not found\"); print(\"test result: FAILED. 0 passed; 1 failed\"); "
+                           "sys.exit(101)"))
+    check(r.returncode == 0 and "RED confirmed" in r.stdout,
+          "'running 0 tests' and 'Status: not found' beside a real failure stay RED")
+    r = red_check(repo, py("import sys; print(\"sh: 1: foo: not found\"); sys.exit(127)"))
+    check(r.returncode == 2 and "INCONCLUSIVE" in r.stdout, "a shell 'not found' line is INCONCLUSIVE")
+
+
+def case_replaced_link_does_not_leak_worktree(base: Path):
+    # Reviewer finding: a test that swaps our link for a real directory must not abort the
+    # teardown and leave the temp worktree behind.
+    repo = make_repo(base)
+    (repo / ".gitignore").write_text("node_modules/\n")
+    git(repo, "add", ".gitignore")
+    git(repo, "commit", "-q", "-m", "ignore")
+    (repo / "fix.py").write_text("VALUE = 5\n")
+    (repo / "node_modules").mkdir()
+    (repo / "node_modules" / "keep.txt").write_text("keep\n")
+    cmd = py("import os,sys; os.remove(\"node_modules\"); os.mkdir(\"node_modules\"); "
+             "open(\"node_modules/own.txt\",\"w\").write(\"x\"); sys.exit(1)")
+    r = red_check(repo, cmd, "-LinkNodeModules", ".")
+    check(r.returncode == 0 and worktrees_left(repo) == 0
+          and (repo / "node_modules" / "keep.txt").exists(),
+          "a link replaced by a real directory still tears down and the live copy survives")
+
+
 def case_passing_test_is_refused(base: Path):
     repo = make_repo(base)
     r = red_check(repo, py("pass"))
@@ -208,6 +239,7 @@ def case_bootstrap_copies_ignored_input(base: Path):
 
 CASES = [case_untracked_dir_is_copied, case_missing_file_is_inconclusive,
          case_cargo_dependency_failure, case_real_failures_stay_red,
+         case_innocent_phrases_stay_red, case_replaced_link_does_not_leak_worktree,
          case_passing_test_is_refused, case_missing_command_is_inconclusive,
          case_comma_joined_fixpaths, case_link_target_survives,
          case_link_node_modules_param, case_bootstrap_copies_ignored_input]

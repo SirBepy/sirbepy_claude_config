@@ -76,13 +76,13 @@ function ConvertTo-RepoRelative([string]$Path, [string]$RepoRoot) {
     $abs = if ($resolved) { $resolved.Path } elseif ([System.IO.Path]::IsPathRooted($Path)) { $Path } else { Join-Path (Get-Location) $Path }
     $abs = $abs -replace '\\', '/'
     $root = $RepoRoot.TrimEnd('/')
-    if ($abs -notlike "$root/*") { throw "Path '$Path' is outside the repo root '$root'." }
+    if (-not $abs.StartsWith("$root/")) { throw "Path '$Path' is outside the repo root '$root'." }
     return $abs.Substring($root.Length + 1)
 }
 
 function Test-UnderFixPath([string]$DirtyPath, [string[]]$FixRel) {
     foreach ($fp in $FixRel) {
-        if ($DirtyPath -eq $fp -or $DirtyPath -like "$fp/*") { return $true }
+        if ($DirtyPath -eq $fp -or $DirtyPath.StartsWith("$fp/")) { return $true }
     }
     return $false
 }
@@ -94,9 +94,9 @@ function Get-InconclusiveReason([string]$Output, [int]$ExitCode) {
     $checks = @(
         @{ Re = '(?im)^\s*Failed to load\b.*(Does not exist|No such file)';           Why = 'a test file the command names does not exist in the pre-fix worktree (Failed to load ... Does not exist)' },
         @{ Re = '(?im)file or directory not found:';                                  Why = 'pytest could not find a test path in the pre-fix worktree' },
-        @{ Re = '(?im)\bno tests ran\b|\bcollected 0 items\b|\bRunning 0 tests\b';     Why = 'no tests ran' },
+        @{ Re = '(?im)\bno tests ran\b|\bcollected 0 items\b';     Why = 'no tests ran' },
         @{ Re = '(?im)failed to get .+ as a dependency|failed to load manifest|failed to select a version|no matching package named|failed to read `[^`]*Cargo\.toml'; Why = 'cargo could not resolve a dependency (uninitialised submodule or missing bootstrap input?)' },
-        @{ Re = '(?im)is not recognized as (the|a) name of a cmdlet|CommandNotFoundException|command not found|: not found\s*$'; Why = 'a command in TestCommand does not exist (a cmd-style `&` chain also lands here: use `;`)' }
+        @{ Re = '(?im)is not recognized as (the|a) name of a cmdlet|CommandNotFoundException|^(?:-?(?:ba|z|da|k)?sh: )?(?:\d+: )?[^\r\n]*\bcommand not found\s*$|^(?:-?(?:ba|da|k)?sh: )\d+: [^\r\n]*: not found\s*$'; Why = 'a command in TestCommand does not exist (a cmd-style `&` chain also lands here: use `;`)' }
     )
     foreach ($c in $checks) {
         if ($Output -match $c.Re) { return $c.Why }
@@ -104,7 +104,7 @@ function Get-InconclusiveReason([string]$Output, [int]$ExitCode) {
     # cargo exits 101 for a failing test AND for a failure before any test ran; only the
     # `test result:` summary line tells them apart. rustc errors in the test itself are a
     # legitimate red (the test cannot compile against pre-fix code).
-    if ($ExitCode -eq 101 -and $Output -notmatch '(?m)^test result:' -and $Output -notmatch '(?m)^error\[E\d+\]') {
+    if ($ExitCode -eq 101 -and $Output -notmatch '(?m)^test result:' -and $Output -notmatch '(?m)^(?:\S+ : )?error\[E\d+\]') {
         return 'exit 101 with no `test result:` line: cargo failed before running a test'
     }
     return $null
@@ -113,6 +113,10 @@ function Get-InconclusiveReason([string]$Output, [int]$ExitCode) {
 # Removes ONE symlink/junction without following it: the link itself goes, the target is
 # never touched. Directory.Delete is non-recursive on a link; File.Delete covers a file link.
 function Remove-Link([string]$Path) {
+    # A test command (npm ci, say) may have replaced our link with a real directory: that is
+    # not a link, so leave it for the worktree removal rather than failing the teardown.
+    $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+    if (-not $item -or -not ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) { return }
     try { [System.IO.Directory]::Delete($Path) } catch {
         try { [System.IO.File]::Delete($Path) } catch { }
     }
@@ -120,14 +124,19 @@ function Remove-Link([string]$Path) {
 }
 
 # Unlinks every symlink/junction under $Root. Mirrors safe-remove-worktree.ps1 for hosts
-# where that script (cmd.exe based) cannot run.
+# where that script (cmd.exe based) cannot run. The walk never descends into a link: Windows
+# PowerShell 5.1's `Get-ChildItem -Recurse` follows junctions, which would list (and then
+# unlink) reparse points inside the live checkout.
+function Find-ReparsePoints([string]$Dir) {
+    foreach ($child in @(Get-ChildItem -LiteralPath $Dir -Force -ErrorAction SilentlyContinue)) {
+        if ($child.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { $child.FullName }
+        elseif ($child.PSIsContainer) { Find-ReparsePoints $child.FullName }
+    }
+}
+
 function Remove-ReparsePoints([string]$Root) {
     if (-not (Test-Path -LiteralPath $Root)) { return }
-    $links = @(Get-ChildItem -LiteralPath $Root -Force -Recurse -Attributes ReparsePoint -ErrorAction SilentlyContinue)
-    # Deepest first so a link nested under another link is handled before its parent.
-    foreach ($l in ($links | Sort-Object { $_.FullName.Length } -Descending)) {
-        if (Test-Path -LiteralPath $l.FullName) { Remove-Link $l.FullName }
-    }
+    foreach ($l in @(Find-ReparsePoints $Root)) { Remove-Link $l }
 }
 
 function Remove-RedCheckWorktree([string]$RepoRoot, [string]$Tmp) {
@@ -141,7 +150,11 @@ function Remove-RedCheckWorktree([string]$RepoRoot, [string]$Tmp) {
         }
     }
     Remove-ReparsePoints $Tmp
-    git -C $RepoRoot worktree remove $Tmp --force 2>&1 | Out-Null
+    # Windows PowerShell 5.1 turns the first native stderr line into a terminating error
+    # under 'Stop'; the remove's result is checked by the worktree being gone, not by that.
+    $prevEAP = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { git -C $RepoRoot worktree remove $Tmp --force 2>&1 | Out-Null } finally { $ErrorActionPreference = $prevEAP }
 }
 
 function New-WorktreeLink([string]$LinkPath, [string]$Target) {
@@ -173,7 +186,7 @@ foreach ($line in (git -C $repoRoot -c core.quotepath=off status --porcelain --u
 }
 
 foreach ($fp in $fixRel) {
-    $covered = $dirty | Where-Object { $_ -eq $fp -or $_ -like "$fp/*" }
+    $covered = $dirty | Where-Object { $_ -eq $fp -or $_.StartsWith("$fp/") }
     if (-not $covered) {
         throw "FixPath '$fp' has no uncommitted changes - refusing to run (see todo 887: a red-check must only revert paths the caller actually touched)."
     }
@@ -223,8 +236,10 @@ try {
 
     if (Test-Path -LiteralPath (Join-Path $tmp '.gitmodules')) {
         Push-Location $tmp
-        try { git submodule update --init --recursive 2>&1 | Out-Null } finally { Pop-Location }
-        if ($LASTEXITCODE -ne 0) { Write-Warning "git submodule update --init failed in the pre-fix worktree; the run may be INCONCLUSIVE." }
+        $prevEAP = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try { git submodule update --init --recursive 2>&1 | Out-Null; $subExit = $LASTEXITCODE } finally { $ErrorActionPreference = $prevEAP; Pop-Location }
+        if ($subExit -ne 0) { Write-Warning "git submodule update --init failed in the pre-fix worktree; the run may be INCONCLUSIVE." }
     }
     foreach ($b in $Bootstrap) {
         $rel = ($b -replace '\\', '/').Trim('/')
