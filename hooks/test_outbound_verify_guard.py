@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -670,6 +671,75 @@ def check_kickoff_e2e() -> bool:
         ):
             results.append((f"comment/describe still clear with {label}", run_hook({"command": command}, three_inline(CLAIM), tool_name=tool) == 0))
         results.append(("create --help sends nothing", run_hook({"command": f"{script} create --help"}, []) == 0))
+        # A UTF-16 body file (PowerShell 5.1 redirect) must be refused, not crash the hook open.
+        utf16 = Path(tmp) / "utf16.md"
+        utf16.write_text(CLAIM, encoding="utf-16")
+        results.append(("a non-UTF-8 body file is refused", run_hook({"command": f"{script} comment 1 --body-file {utf16.as_posix()}"}, three_inline(CLAIM)) == 2))
+        results.append(("a non-UTF-8 body file cannot un-gate a chained unverified post", run_hook(
+            {"command": f"{script} comment 1 --body-file {utf16.as_posix()}; {script} comment 2 --body-file {path}"}, []) == 2))
+        # rg -c / git grep -c count matches; only a shell's or interpreter's -c runs its argument.
+        for label, command in (
+            ("rg -c naming the command", 'rg -c "kickoff.py comment" skills'),
+            ("git grep -c naming the command", 'git grep -c "kickoff.py comment 1 --body-file x.md" -- skills'),
+            ("grep -n with a plain word after the script", "grep -n pattern skills/zng-kickoff/scripts/kickoff.py skills"),
+        ):
+            results.append((f"{label} is not a call", run_hook({"command": command}, []) == 0))
+        results.append(("bash -lc still runs its string", run_hook({"command": f"bash -lc '{script} comment 1 --body-file {path}'"}, []) == 2))
+        # A variable script with a variable subcommand could be a prose post.
+        results.append(("a variable script with a variable subcommand is gated", run_hook(
+            {"command": f'K={script.split(" ")[-1]}; python -I $K "$SUB" 1 --body-file {path}'}, []) == 2))
+        # A literal subcommand that is run but unknown is gated, so a new prose subcommand cannot pass ungated.
+        results.append(("an unknown subcommand that is run is gated", run_hook({"command": f"{script} newprose 1 --body-file {path}"}, []) == 2))
+        results.append(("an unknown subcommand run as a bare path is gated", run_hook({"command": f"./kickoff.py newprose 1 --body-file {path}"}, []) == 2))
+        bare = script.split(" ")[-1]
+        for label, command in (
+            ("time", f"time {bare} newprose 1"),
+            ("env", f"env X=1 {bare} newprose"),
+            ("sudo", f"sudo {bare} newprose"),
+            ("xargs", f"xargs {bare} newprose"),
+            ("nohup", f"nohup {bare} newprose &"),
+            ("a then branch", f"if true; then {bare} newprose; fi"),
+            ("a leading assignment", f"FOO=1 {bare} newprose"),
+        ):
+            results.append((f"an unknown subcommand behind {label} is gated", run_hook({"command": command}, []) == 2))
+        results.append(("a variable script run on its own is gated", run_hook({"command": f"K={bare}; $K comment 1 --body-file {tmp}/nope.md"}, []) == 2))
+        for label, command in (
+            ("a glued ; after a reader", f"git stash; python3 {bare} newprose 1"),
+            ("a glued ; after ls", f"ls {bare}; python3 {bare} newprose"),
+            ("find -exec", f"find . -maxdepth 0 -exec python3 {bare} newprose 1 ';'"),
+            ("vim -c", f"vim -c '!python3 {bare} newprose 1'"),
+            ("a variable script with an unknown word", f"K={bare}; python $K newprose 1"),
+            ("a bare variable script with an unknown word", f"K={bare}; $K newprose 1"),
+        ):
+            results.append((f"an unknown subcommand: {label} is gated", run_hook({"command": command}, []) == 2))
+        for label, command in (
+            ("ruff on the script and a dir", f"ruff check {bare} tests"),
+            ("git log naming the script", f"git log -- {bare} HEAD"),
+            ("a variable script with a prose-free read", f"K={bare}; python $K story 1"),
+        ):
+            results.append((f"{label} passes", run_hook({"command": command}, []) == 0))
+        for label, command in (
+            ("time before a variable script", f"K={bare}; time $K comment 1 --body-file {tmp}/nope.md"),
+            ("env before a variable script", f"K={bare}; env $K comment 1 --body-file {tmp}/nope.md"),
+            ("xargs before a variable script", f"K={bare}; echo 1 | xargs $K comment --body-file {tmp}/nope.md"),
+        ):
+            results.append((f"{label} is gated", run_hook({"command": command}, []) == 2))
+        results.append(("a NUL in the body path is refused, not a crash", run_hook(
+            {"command": f"{script} comment 1 --body-file {tmp}/a\x00b"}, []) == 2))
+        results.append(("a prose-free read behind time passes", run_hook({"command": f"time {bare} story 1"}, []) == 0))
+        for label, command in (
+            ("script -c", f"script -c 'python {bare} comment 1 --body-file {tmp}/nope.md' /dev/null"),
+            ("flock -c", f"flock l -c 'python {bare} comment 1 --body-file {tmp}/nope.md'"),
+        ):
+            results.append((f"{label} runs its string, so it is gated", run_hook({"command": command}, []) == 2))
+        results.append(("an su word before rg -c is still a reader", run_hook({"command": 'rg su -c "kickoff.py comment" skills'}, []) == 0))
+        kick_src = (Path(__file__).resolve().parent.parent / "skills" / "zng-kickoff" / "scripts" / "kickoff.py").read_text(encoding="utf-8")
+        real_subs = set(re.findall(r"sub\.add_parser\('([\w-]+)'", kick_src))
+        known = guard.KICKOFF_PROSE_COMMANDS | guard.KICKOFF_PROSE_FREE_COMMANDS
+        results.append(("every kickoff.py subcommand is classified as prose or prose-free", bool(real_subs) and real_subs <= known))
+        results.append(("the prose-free list names only real subcommands", guard.KICKOFF_PROSE_FREE_COMMANDS <= real_subs))
+        for free in sorted(guard.KICKOFF_PROSE_FREE_COMMANDS):
+            results.append((f"prose-free {free} passes", run_hook({"command": f"{script} {free} 1"}, []) == 0))
         results.append(("create: a second create cannot hide behind a verified one", run_hook(
             {"command": f'{create} && {script} create --title "{TITLE}" --body-file {tmp}/nope.md'}, three_inline(both)) == 2))
     ok = True

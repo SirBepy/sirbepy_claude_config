@@ -83,19 +83,35 @@ SHELL_PREFILTER_RE = re.compile(
     r"shortcut\.com|linear\.app|github\.com|\bgh(?:\.exe)?\b|SHORTCUT_API_TOKEN|kickoff\.env|Shortcut-Token|kickoff\.py|cc_api",
     re.IGNORECASE,
 )
-# zng-kickoff subcommands (skills/zng-kickoff/scripts/kickoff.py) that send no prose; any other one is gated.
+# zng-kickoff subcommands (skills/zng-kickoff/scripts/kickoff.py) that send prose, and the ones known to
+# send none. A subcommand in neither set that is RUN (an interpreter or a statement-leading script path
+# in front of it) is gated, so a new prose subcommand cannot pass ungated by being forgotten here;
+# test_outbound_verify_guard.py fails until every add_parser name in kickoff.py is in one of the two.
+# A literal word that is only an argument of some other command (`grep -n x kickoff.py skills`) is not run.
 KICKOFF_PROSE_COMMANDS = {"comment", "describe", "create"}
-# What precedes a string that a shell then runs: `bash -c`, `-ec`, `/c`, eval, iex, -ArgumentList.
+KICKOFF_PROSE_FREE_COMMANDS = {
+    "leftovers", "drafts", "feed", "handle", "answered", "todos", "todo-verdict", "tickets",
+    "ticket-dismiss", "ticket-undismiss", "sentry-disposition", "eligible", "mine", "story", "move",
+}
+PLAIN_WORD_RE = re.compile(r"[A-Za-z][\w-]*")
 INTERPRETERS_RE = re.compile(r"python[\d.]*w?|py|uv|pipx")
+# Commands that only read or print their arguments, so a script path or a `-c` after them runs nothing
+# (`rg -c`, `git grep -c` count matches). Anything else, a runner this list does not know included,
+# is assumed to run what it is given.
+NON_RUNNERS = {
+    "grep", "egrep", "fgrep", "rg", "ag", "ack", "git", "cat", "bat", "head", "tail", "echo", "printf", "wc",
+    "diff", "cmp", "cp", "mv", "rm", "stat", "file", "ls", "tee", "touch", "chmod", "ln", "test", "sort",
+    "uniq", "cut", "tr", "ruff", "flake8", "pylint", "black", "mypy", "shellcheck",
+}
+# Not here although they look like readers: find (-exec), sed (e), awk (system), vim (-c '!cmd'), less, more.
+LEADING_KEYWORDS = {"then", "do", "else", "elif", "if", "while", "until", "!", "{", "("}
 VARIABLE_REF_RE = re.compile(r"[\"']?\$(?:\w+|\{\w+\})[\"']?")
 ASSIGNMENT_RE = re.compile(r"\w+=")
 SUBSTITUTION_RE = re.compile(r"\$\(|`")
+# What precedes a string that a shell then runs: `bash -c`, `-ec`, `/c`, eval, iex, -ArgumentList.
 SHELL_STRING_PREV_RE = re.compile(r"-[a-z]*c|-command|-encodedcommand|-argumentlist|/c|/k|eval|iex|invoke-expression")
+SHORT_C_RE = re.compile(r"-[a-z]*c")
 PIPE_TO_SHELL_RE = re.compile(r"\|\s*&?\s*(?:\S*[\\/])?(?:bash|sh|zsh|pwsh|powershell|iex|invoke-expression)(?:\.exe)?\b", re.IGNORECASE)
-KICKOFF_PROSE_FREE_COMMANDS = {
-    "leftovers", "drafts", "feed", "handle", "answered", "todos", "todo-verdict", "tickets",
-    "ticket-dismiss", "story", "move",
-}
 
 SHORTCUT_TOOL_RE = re.compile(r"^mcp__shortcut__stories-(create|update|create-comment|create-subtask|add-task|update-task)$")
 LINEAR_TOOL_RE = re.compile(r"^mcp__.*linear.*__.*(create_issue|issue.?create|update_issue|issue.?update|create_comment|comment.?create|save_issue|save_comment).*$", re.IGNORECASE)
@@ -239,7 +255,9 @@ def read_file(path: str, cwd: str | None) -> str:
         p = Path(cwd) / p
     try:
         return p.read_text(encoding="utf-8-sig")
-    except OSError:
+    except (OSError, UnicodeDecodeError, ValueError):
+        # A NUL in the path raises ValueError, a UTF-16 file from PowerShell 5.1 is not text this hook can read; an uncaught decode error
+        # would fail the whole hook open and un-gate every statement chained with it.
         raise Unverifiable(f"cannot read the body file {path}")
 
 
@@ -630,9 +648,35 @@ def shell_string_kind(tokens: list, i: int, shell_fed: bool) -> str:
     message, a grep pattern) that happens to name kickoff.py: "flag" for a string handed to a
     shell (`bash -c`, eval, a pipe into a shell), "subst" for a `$(...)` or backtick span."""
     prev = tokens[i - 1].lower() if i else ""
-    if shell_fed or SHELL_STRING_PREV_RE.fullmatch(prev):
+    if shell_fed:
         return "flag"
-    return "subst" if re.search(r"\$\(|`", tokens[i]) else ""
+    if SHELL_STRING_PREV_RE.fullmatch(prev) and not (SHORT_C_RE.fullmatch(prev) and named_not_run(tokens, i, True)):
+        return "flag"
+    return "subst" if SUBSTITUTION_RE.search(tokens[i]) else ""
+
+
+def statement_words(tokens: list, i: int) -> list:
+    """The words of tokens[i]'s statement before it, minus leading assignments and `then`/`do`."""
+    k = i
+    # A separator can stay glued to the word before it (`git stash;`), which shlex does not split off.
+    while k > 0 and tokens[k - 1] not in SEPARATORS and not tokens[k - 1].endswith((";", "|", "&")):
+        k -= 1
+    words = tokens[k:i]
+    while words and (ASSIGNMENT_RE.match(words[0]) or words[0] in LEADING_KEYWORDS):
+        words = words[1:]
+    return words
+
+
+def named_not_run(tokens: list, i: int, counting_c: bool = False) -> bool:
+    """Whether tokens[i] only sits as an argument of a command that reads or prints it (`grep -n x
+    the script skills`, `rg -c "the script comment"`). An unknown head counts as running it, so `sudo`,
+    `time`, `xargs`, `script -c` and the like stay gated. `git -c alias.x='!...'` runs code, so for
+    a `-c` only `git grep` is a reader."""
+    words = statement_words(tokens, i)
+    head = re.sub(r"\.exe$", "", basename(words[0])).lower() if words else ""
+    if head == "git":
+        return not counting_c or "grep" in words
+    return head in NON_RUNNERS
 
 
 def run_by_interpreter(tokens: list, i: int) -> bool:
@@ -658,7 +702,9 @@ def looks_like_call(tokens: list, i: int, nested: str) -> bool:
 
 def kickoff_calls(tokens: list, posix: bool, shell_fed: bool = False, substitutions_only: bool = False,
                   nested: str = ""):
-    """Yield (subcommand, args) for each `kickoff.py <sub> ...`, args stopping at a separator.
+    """Yield (subcommand, args, run) for each `kickoff.py <sub> ...`, args stopping at a separator;
+    `run` is false only when the script is just named as an argument of `grep`, `git add` and the
+    like (named_not_run).
     A token that is itself a shell string (`bash -c '... kickoff.py ...'`, `eval "..."`, a `$(...)`,
     or any string when the command pipes into a shell) is read too. `substitutions_only` reads
     just the `$(...)` / backtick tokens: a display-only statement such as `echo "$(...)"` still
@@ -672,20 +718,23 @@ def kickoff_calls(tokens: list, posix: bool, shell_fed: bool = False, substituti
                 yield from kickoff_calls(split_tokens(tok, posix), posix, nested=kind)
         elif substitutions_only:
             continue
-        elif VARIABLE_REF_RE.fullmatch(tok) and i + 1 < len(tokens) and tokens[i + 1] in KICKOFF_PROSE_COMMANDS and run_by_interpreter(tokens, i):
+        elif (VARIABLE_REF_RE.fullmatch(tok) and i + 1 < len(tokens) and (run_by_interpreter(tokens, i) or (not named_not_run(tokens, i) and any("kickoff.py" in t.lower() for t in tokens)))
+              and (tokens[i + 1] in KICKOFF_PROSE_COMMANDS or VARIABLE_REF_RE.fullmatch(tokens[i + 1])
+                   or (PLAIN_WORD_RE.fullmatch(tokens[i + 1]) and tokens[i + 1] not in KICKOFF_PROSE_FREE_COMMANDS))):
             # `K=.../kickoff.py; python $K comment ...`: the script is named by a variable, and a
-            # prose subcommand right after one is treated as the call.
-            yield from kickoff_args(tokens, i + 1)
+            # prose subcommand, another variable or an unknown word right after one is treated as the call.
+            yield from kickoff_args(tokens, i + 1, True)
         elif basename(tok) == "kickoff.py" and not (ASSIGNMENT_RE.match(tok) and not SUBSTITUTION_RE.search(tok)) and not (nested and not looks_like_call(tokens, i, nested)):
             j = i + 1
             while j < len(tokens) and tokens[j].startswith("-"):  # `--` ends the options, `-h` sends nothing
                 j += 1
             if j < len(tokens):
-                yield from kickoff_args(tokens, j)
+                run = not named_not_run(tokens, i)
+                yield from kickoff_args(tokens, j, run)
 
 
-def kickoff_args(tokens: list, j: int):
-    """Yield (subcommand, args) for the subcommand at tokens[j], args stopping at a separator."""
+def kickoff_args(tokens: list, j: int, run: bool):
+    """Yield (subcommand, args, run) for the subcommand at tokens[j], args stopping at a separator."""
     args = []
     rest = tokens[j + 1:]
     for k, t in enumerate(rest):
@@ -700,7 +749,7 @@ def kickoff_args(tokens: list, j: int):
                 raise Unverifiable(f"a {t!r} argument sits next to a flag, which could hide later flags from the hook")
             break
         args.append(t)
-    yield tokens[j], args
+    yield tokens[j], args, run
 
 
 def kickoff_body_texts(path: str, cwd: str | None) -> list:
@@ -765,9 +814,9 @@ def detect_kickoff(tokens: list, cwd: str | None, posix: bool = True, shell_fed:
                    raw_tokens: list | None = None) -> Outbound | None:
     """`kickoff.py comment|describe <id> --body-file P` posts P to Shortcut with a token the
     script reads itself, so no URL or header shows up in the command. Only the subcommands that
-    are known to carry no prose (reads, `move`) pass; anything else, a variable or a glob in
-    the subcommand slot included, is gated. A gated call without a readable --body-file (a
-    missing one, or an abbreviation of the flag) is flagged as prose the hook cannot see, which
+    are known to carry no prose (KICKOFF_PROSE_FREE_COMMANDS: reads, `move`) pass when the script
+    is run; anything else, a variable or a glob in the subcommand slot included, is gated. A gated
+    call without a readable --body-file (a missing one, or an abbreviation of the flag) is flagged as prose the hook cannot see, which
     denies it; kickoff.py itself rejects abbreviations."""
     values: list = []
     labels: list = []
@@ -777,12 +826,14 @@ def detect_kickoff(tokens: list, cwd: str | None, posix: bool = True, shell_fed:
     calls = list(kickoff_calls(tokens, posix, shell_fed))
     if raw_tokens is not None:
         calls += list(kickoff_calls(raw_tokens, posix, substitutions_only=True))
-    for sub, args in calls:
+    for sub, args, run in calls:
         # A shell operator can sit glued to the subcommand (`comment>log`, `story|cat`).
         sub = re.split(r"[;|&()<>]", sub)[0]
         # A path (`git add .../kickoff.py .../test_kickoff.py`) or an option (`--help`) is not a
-        # subcommand; a variable or glob in that slot could be one, so it is gated.
-        if sub in KICKOFF_PROSE_FREE_COMMANDS or not (sub in KICKOFF_PROSE_COMMANDS or re.search(r"[$`*?\[{@]", sub)):
+        # subcommand; a variable or glob in that slot could be one, so it is gated. So is a literal
+        # word that is not known to be prose-free when the script is run, not just named.
+        unknown_run = run and PLAIN_WORD_RE.fullmatch(sub) and sub not in KICKOFF_PROSE_FREE_COMMANDS
+        if not (sub in KICKOFF_PROSE_COMMANDS or re.search(r"[$`*?\[{@]", sub) or unknown_run):
             continue
         if args and args[0] in ("-h", "--help"):
             continue  # argparse prints help and exits; a later -h belongs to some other statement
