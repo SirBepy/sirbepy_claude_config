@@ -30,6 +30,12 @@ Joe, 2026-11-20 (claude_conductor pc-1804): a /finish-todos run stalled because 
 
 A `/finish-todos` run over 3+ todos is started with one `run_plan create`; the main chat can be compacted or respawned mid-run and the skill resumes from `run_plan status` without a manual wake.
 
+## Open questions
+
+Written by /finish-todos on 2026-12-23. The next run opens with these.
+
+- [ ] [TOOLING] The claude_conductor repo (`src-tauri/src/mcp/tool_schemas_subchat.rs`, `run_plan_schema`) is not on the Mac, so the tool's real schema could not be read. Do this todo on the PC (or clone the repo here) and read that file first.
+
 ## Notes
 
 - Needs Joe's OK in that session before editing `~/.claude` (global CLAUDE.md: no global work from a project session).
