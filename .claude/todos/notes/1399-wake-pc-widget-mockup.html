@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>pc-1399 Wake PC widget, three looks</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#0e1116;--panel:#171b22;--ink:#e8ecf2;--mute:#8b95a5;--acc:#5eead4;--ease:cubic-bezier(.22,1,.36,1)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif;padding:32px}
+h1{font-size:20px;margin:0 0 4px}p.sub{color:var(--mute);margin:0 0 28px;max-width:62ch}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:24px}
+.card{background:var(--panel);border-radius:18px;padding:20px}
+.card h2{font-size:15px;margin:0 0 2px}.card p{color:var(--mute);margin:0 0 16px;font-size:13px}
+.home{background:linear-gradient(160deg,#243b55,#141e30);border-radius:22px;height:170px;display:grid;place-items:center;position:relative;overflow:hidden}
+.states{display:flex;gap:10px;margin-top:12px;font-size:12px;color:var(--mute)}
+.states span{flex:1;text-align:center}
+.w{border:0;cursor:pointer;font:inherit;color:#fff;transition:transform .14s var(--ease),filter .14s ease,background-color .2s ease}
+.w:active{transform:scale(.95)}
+/* A: stock look, bigger and recoloured */
+.a{width:110px;height:110px;border-radius:28px;background:#1d4ed8;display:grid;place-items:center;gap:2px;padding:12px}
+.a i{font-size:40px;font-style:normal}.a b{font-size:13px;font-weight:600}
+/* B: wide pill with status line */
+.b{width:230px;height:76px;border-radius:38px;background:linear-gradient(135deg,#0f766e,#14b8a6);display:flex;align-items:center;gap:14px;padding:0 20px;text-align:left}
+.b i{font-style:normal;font-size:30px}.b b{display:block;font-size:16px}.b small{opacity:.85;font-size:12px}
+/* C: dark glass tile with ring */
+.c{width:120px;height:120px;border-radius:32px;background:#111827;border:1px solid #ffffff22;display:grid;place-items:center;gap:0;padding:14px}
+.ring{width:56px;height:56px;border-radius:50%;border:3px solid var(--acc);display:grid;place-items:center;font-size:26px;box-shadow:0 0 0 0 transparent}
+.c b{font-size:12px;color:#cbd5e1;font-weight:600}
+.note{margin-top:28px;color:var(--mute);font-size:13px;max-width:70ch}
+code{background:#0003;padding:1px 5px;border-radius:4px}
+</style></head><body>
+<h1>Wake PC widget: three looks</h1>
+<p class="sub">Restyle of the existing HTTP Shortcuts widget (icon, label, colour, size only). The flow stays the same: tunnel <code>home</code> on, FRITZ!Box TR-064 Wake-on-LAN, tunnel off. Placeholder emoji stand in for the icon picked in the app.</p>
+<div class="row">
+ <div class="card"><h2>A. Square tile</h2><p>Closest to today. 2x2 cell, bold icon, saturated blue.</p>
+  <div class="home"><button class="w a"><i>⏻</i><b>Wake PC</b></button></div>
+  <div class="states"><span>Idle: "Wake PC"</span><span>Running: dim</span><span>Done: toast "Sent"</span></div></div>
+ <div class="card"><h2>B. Wide pill</h2><p>4x1 cell, icon plus a second line. The label can read "Tap to wake" so the purpose is obvious.</p>
+  <div class="home"><button class="w b"><i>⏻</i><span><b>Wake PC</b><small>Tap to wake from anywhere</small></span></button></div>
+  <div class="states"><span>Idle: subtitle shown</span><span>Running: dim</span><span>Done: toast "Sent"</span></div></div>
+ <div class="card"><h2>C. Dark tile with ring</h2><p>Matches a dark wallpaper and the rest of the dev tooling. Teal ring icon, quiet label.</p>
+  <div class="home"><button class="w c"><span class="ring">⏻</span><b>Wake PC</b></button></div>
+  <div class="states"><span>Idle: ring teal</span><span>Running: dim</span><span>Done: toast "Sent"</span></div></div>
+</div>
+<p class="note">Limits: HTTP Shortcuts decides what a widget can show. The status subtitle in B and the ring in C are done with a custom icon image and the shortcut name, not live state. The press scale and dim are the app's own, so no custom animation is possible there. If Joe wants live state or real motion, that needs the small-app option, which was not chosen.</p>
+</body></html>

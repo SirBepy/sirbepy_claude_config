@@ -32,3 +32,8 @@ Compare restyling the HTTP Shortcuts widget with a small own app, and show Joe t
 ## Notes
 
 - 2026-12-23: Joe chose to restyle the HTTP Shortcuts widget, mockup first.
+- 2026-12-23: mockup built at `.claude/todos/notes/1399-wake-pc-widget-mockup.html`: three looks (A square tile, B wide pill with subtitle, C dark tile with ring). Icon image, name and colour only; no live state or custom motion in HTTP Shortcuts.
+
+## Open questions
+
+- Joe picks A, B or C. Then his physical step on the phone: set the icon, colour and name on the Wake PC shortcut and re-add the widget, then check one tap still wakes the PC on mobile data. Not applied from here.
