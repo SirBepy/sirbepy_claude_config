@@ -1,7 +1,7 @@
 """Data dump and mechanical checks for /grill (spec: the skill's SKILL.md and suspect.md).
 
 Subcommands:
-  dump            writes chats/clusters/complaints/git/phase0 JSONL plus summary.md into --out
+  dump            writes chats/clusters/complaints/git/phase0/sources JSONL plus summary.md into --out
   check-receipts  verifies every candidate's receipt quote is really on its file:line
   gate            checks the main chat's L2 rows before refuters run
   cost            prints one cost line for a session and its subagents, writes nothing

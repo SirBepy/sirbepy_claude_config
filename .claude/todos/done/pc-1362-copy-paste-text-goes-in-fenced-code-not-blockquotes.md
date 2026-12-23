@@ -3,7 +3,7 @@
 <!-- duplicate-checked -->
 # Copy-paste text goes in fenced code, not blockquotes
 
-**Type:** global-rule
+**Type:** task
 **Origin:** ai
 **Summary:** Move the copy-paste rule from "copyable text in a blockquote" to "copyable text in a fenced code block", because Conductor now draws every blockquote as a reply-style quote of a person.
 

@@ -339,8 +339,8 @@ full set with "These will be moved to Complete (say 'don't move to completed' to
 move-to-Complete opt-out (step 1) skips every move, no question asked.
 
 **Gate E - Testing for shipped work stuck earlier, default ON.** A shipped in-scope ticket sitting
-in `Backlog`, `To Do` or `In Progress`, not REJECTED, moves to `Testing` (`500018257`) with no
-Release set (the dev often forgets to move his own tickets forward). QA takes it from there, and a
+in `Backlog`, `To Do` or `In Progress`, not REJECTED, moves to `Testing` (`500018257`), and this
+run writes no Release for it, whether or not it already has one (the dev often forgets to move his own tickets forward). QA takes it from there, and a
 later run sets its Release and closes it once it reaches `Ready for deploy`. List them in the report
 with "These will be moved to Testing". A REJECTED ticket, and anything in `Blocked`, `On hold` or
 `PR Review`, stays untouched.
@@ -381,7 +381,7 @@ if estimate_to_set is not None:
     payload['estimate'] = estimate_to_set
 if sid in gate_d_ids and fresh['workflow_state_id'] == 500018659:  # fresh = GET right before this PUT
     payload['workflow_state_id'] = 500018258
-elif sid in gate_e_ids and fresh_state_name in ('Backlog', 'To Do', 'In Progress'):
+elif sid in gate_e_ids and fresh['workflow_state_id'] in (500018253, 500018254, 500018255):  # Backlog, To Do, In Progress
     payload['workflow_state_id'] = 500018257
 ```
 

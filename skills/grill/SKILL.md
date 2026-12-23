@@ -1,28 +1,28 @@
 ---
 name: grill
-description: "Monthly grill of Joe's recent product calls in one scope: right problems, right solutions, better calls? /grill."
+disable-model-invocation: true
+description: "Monthly grill of the dev's recent product calls in one scope: right problems, right solutions, better calls? /grill."
 argument-hint: "[--measure]"
 ---
 
 # /grill
 
-> Grills Joe's recent PRODUCT decisions in one scope. For each one: was this the right problem,
-> was it solved the right way, would a different product call have been better?
+> Grills the dev's recent PRODUCT decisions in one scope: right problem, solved the right way, or would a different product call have been better?
 
-Joe runs it about once a month, attended, in a visible Conductor chat. **Success is picks, not a
-report:** it surfaces product calls Joe would actually change, and he ticks them on a card that
+The dev runs it about once a month, attended, in a visible Conductor chat. **Success is picks, not a
+report:** it surfaces product calls the dev would actually change, and he ticks them on a card that
 turns them into todos.
 
 It is the claude_usage_in_taskbar pilot chat (session a6b0b8fa, 2026-11-11/12) made repeatable. The
 chat's own model keeps all judgment and invents goal-specific measurements, and free scouts pick
 their own measurements from the scope's logs, code and decision docs, which is where the pilot's
 best finds came from (restart causes, lost wakes, writer-slot waits, RAM, a push-guard gap). The
-skill only guarantees the steps the pilot skipped: judging Joe's settled decisions instead of
+skill only guarantees the steps the pilot skipped: judging the dev's settled decisions instead of
 designing around them, cost per chat kind up front, commit outcomes as a standing source, a refute
 pass on every candidate, and an ending in a card plus todos.
 
-**The main input is Joe's own card answers.** The dump ranks them before anything else; a digest
-line counts only when it is marked `Joe:`. On 2026-11-12 the first build examined 0 of Joe's 175
+**The main input is the dev's own card answers.** The dump ranks them before anything else; a digest
+line counts only when it is marked `Joe:`. On 2026-11-12 the first build examined 0 of the dev's 175
 card answers in claude_usage_in_taskbar because Claude's after-job notes took all 40 slots.
 
 Sibling files:
@@ -37,7 +37,7 @@ Sibling files:
 
 ## What this is not
 
-- Not `/audit` (defects in code) and not `/rate-it` (a score for one idea). This judges calls Joe
+- Not `/audit` (defects in code) and not `/rate-it` (a score for one idea). This judges calls the dev
   already made, against what happened afterwards.
 - Not a report. A run that ends without a card has failed.
 - Never a taste verdict on UI.
@@ -59,16 +59,16 @@ commit sees it. Call it `<rundir>` below.
    only when its output exists.
 2. **Card 1 and Card 2** (`ask_user_question`, `domain` and `badges` set, 2-4 options each).
    - Card 1, two questions:
-     - **Scope** (multiSelect, at most two): the 2-3 repos with the most recent Joe turns, from
+     - **Scope** (multiSelect, at most two): the 2-3 repos with the dev's most recent turns, from
        `python -I C:\Users\tecno\.claude\skills\recall\recall.py activity --since <today - 30 days> --json`
-       (each row has `repo`, `cwd`, `human_turns`; sum `human_turns` per `cwd` repo root), plus
+       (one row per session, each with `repo`, `cwd` and `human_turns`, a list of turn timestamps; count the entries of `human_turns` per `cwd` repo root), plus
        `C:\Users\tecno\.claude` tooling.
      - **Window:** 30 days, 60 days, or since the last archive. "Since the last archive" is the
        days from the newest archive date in `C:\Users\tecno\.claude\.claude\grill\<scope-slug>\`
        (for two scopes, the older of the two) to today; with no archive it is 30.
    - Card 2, one question per chosen scope: **its goal.** Propose one from the scope's open plans
      and todos (`<scope>\.claude\todos\`, its `PLAN.md`) as the recommended option, plus
-     alternatives. Joe may restate it in his own words.
+     alternatives. The dev may restate it in his own words.
 3. **Dump.**
    `python -I C:\Users\tecno\.claude\skills\grill\grill_dump.py dump --scope <path>[,<path>] --days <n> --out <rundir> [--logs <dir>[,<dir>]]`
    `--logs` names the app's own log folders outside the repo, when the scope's `CLAUDE.md` or
@@ -76,7 +76,7 @@ commit sees it. Call it `<rundir>` below.
    `C:\Users\tecno\AppData\Roaming\claude-conductor`). In-repo `*.log` files are found anyway.
    Read `<rundir>\summary.md`, then only the specific JSONL lines a lane needs. Its table cells are
    cut to fit, so full text always comes from the cited JSONL line. Surface every `WARNING:` line
-   (stderr, and the summary's `## Warnings` section) to Joe as-is: a log-format warning means the
+   (stderr, and the summary's `## Warnings` section) to the dev as-is: a log-format warning means the
    month is not quiet, the reader is blind.
 4. **Phase 0** is the `## Phase 0` section of `summary.md`: every slug from every past archive of
    the scope, each from the newest archive holding it, with its state (open / closed / missing /
@@ -92,8 +92,8 @@ commit sees it. Call it `<rundir>` below.
       `python -I C:\Users\tecno\.claude\skills\grill\grill_dump.py cost --session $env:CLAUDE_CODE_SESSION_ID`
       prints `Cost: main <N> input-equiv tokens, <k> agents, <m> min` and writes nothing. Print it.
       (`rename-session.ps1 -GetId` is the wrong id here: it prints `<pid>-<ticks>`, not the transcript stem.)
-   5. the archive, with `joe` and `todo` filled and the cost line copied into its body;
-   6. `/commit` for the todos and the archive.
+   5. the archive, with `joe` and `todo` filled and the cost line copied into its body (local only, never committed);
+   6. `/commit` for the todos.
 
 ## Lanes
 
@@ -107,7 +107,7 @@ No receipt, no row.
   499 chats in the main bucket on 2026-11-12, when 5 were real mains). The pilot's 22x
   question-sub cost came from exactly this split.
 - [ ] **L2, decisions as suspects (the core lane).**
-  1. `clusters.jsonl` holds Joe's calls in the window, ranked. Card answers come first; a digest
+  1. `clusters.jsonl` holds the dev's calls in the window, ranked. Card answers come first; a digest
      line is in only when marked `Joe:` (the rest are Claude's own calls and are only counted). A
      sub's card answers form one **thread** (a sub is one job on one surface): its `size` is the
      number of rounds and `revisits` the rounds after the first, the cost of the first call.
@@ -117,7 +117,7 @@ No receipt, no row.
      `--include-refs`. Ranking: logistics last, cards before digest lines, then most rounds, then
      the oldest call first; at most 40 are `examined`, shared
      round-robin across scopes so one busy scope cannot take every slot.
-  2. **Every age counts** (Joe, 2026-11-13: "even 1/4 days old is fine"). Each cluster carries
+  2. **Every age counts** (the dev, 2026-11-13: "even 1/4 days old is fine"). Each cluster carries
      `age_days` and a `basis_hint`: `reasoning` when it is under 7 days old with no later round,
      else `outcome`. A `reasoning` call has had no time to show an outcome: judge it on its
      reasoning at the time, never as if it had failed.
@@ -146,7 +146,7 @@ No receipt, no row.
   - **Measuring scouts** (up to 4): the main chat invents a measurement for the confirmed goal,
     anchored to an L2 cluster id or a goal clause (`anchor`). Pilot examples that worked: the
     median wait of a question sub, daemon restarts by cause, the share of transcripts ever compacted.
-  - **Free scouts** (at least 2, Joe's call 2026-11-13: "scouts pick what to measure"): each gets
+  - **Free scouts** (at least 2, the dev's call 2026-11-13: "scouts pick what to measure"): each gets
     the goal and the `## Sources for scouts` rows (decision docs with their who-decided marks,
     plans, app logs, the code root) and picks its own measurements there. One free scout per
     source kind that exists: logs, then decision docs and plans, then code.
@@ -160,17 +160,17 @@ No receipt, no row.
   totals; the lists are samples of 10). `.claude/` paths (todos, plans, memory) are left out. A
   standing source, but hotspots and rework are never a PRIMARY candidate source: they are
   evidence for a ruling.
-- [ ] **L5, complaints traced upstream.** `complaints.jsonl` holds one hit per Joe message (with
+- [ ] **L5, complaints traced upstream.** `complaints.jsonl` holds one hit per message the dev sent (with
   every regex `categories` it matched) over main and other chats. Sentences Claude wrote before
   the turn (a respawn brief, a scheduled prompt, a pasted card question), tagged blocks and
-  daemon relays are removed first, so `text` is Joe's own words. A hit becomes a candidate only
+  daemon relays are removed first, so `text` is the dev's own words. A hit becomes a candidate only
   when you can name the upstream decision (a cluster id); list the rest by session and date as
   `unlinked`. Low counts are normal.
 - [ ] **UI scopes:** show the real screen (a screenshot) next to a UI candidate. Never a taste verdict.
 
 ## Refute every candidate
 
-Joe settled this: hunt wide, refute every candidate.
+The dev settled this: hunt wide, refute every candidate.
 
 1. **Rank and fill.** Write `<rundir>\candidates.jsonl`: every L1/L3/L4/L5/open candidate plus
    each L2 CHANGE-CANDIDATE (field map in `suspect.md`), with `rank` = PRODUCT first, then
@@ -210,7 +210,7 @@ One `ask_user_question` call; no question count limit, 2-4 options per question.
 - At most 10 survivor questions per card, plus an optional "Show the rest (N more)?" (Yes / No).
   Yes sends a second card built the same way. Nothing is hidden by a cap.
 - Labels state the outcome in plain words; descriptions carry the receipt in plain words. No
-  commit hashes, no code: Joe does not read code.
+  commit hashes, no code: the dev does not read code.
 - A `basis: reasoning` row's description opens with "No outcome yet, judged on the reasoning at
   the time:". A call someone else made names them ("Dane's call:").
 
@@ -219,17 +219,18 @@ One `ask_user_question` call; no question count limit, 2-4 options per question.
 Each pick becomes a todo in the repo it changes (often `C:\Users\tecno\.claude` for TOOLING), per
 `C:\Users\tecno\.claude\refs\ai-todos-format.md`:
 
-- `Origin: dev` (written after Joe's pick, so it is his decision);
+- `Origin: dev` (written after the dev's pick, so it is his decision);
 - a Context section with a receipt per cause sentence;
 - `Why: picked on /grill card <YYYY-MM-DD>`;
 - a multi-step pick gets a short step plan in the body, not a separate file.
 
 Commit them through `/commit`; client repos (`refs/client-repos.txt`) follow its commit window.
 
-### Archive (the only committed run artifact)
+### Archive (local only, never committed)
 
-`C:\Users\tecno\.claude\.claude\grill\<scope-slug>\<YYYY-MM-DD>.md`, one file per scope, committed in
-the `~/.claude` repo through `/commit`. Scope slug: the repo folder name, lowercased;
+`C:\Users\tecno\.claude\.claude\grill\<scope-slug>\<YYYY-MM-DD>.md`, one file per scope, never committed
+(the dev, 2026-12-23): its receipts quote transcripts and client-repo decision docs, and `.gitignore` leaves
+`.claude/grill/` out. Scope slug: the repo folder name, lowercased;
 `C:\Users\tecno\.claude` is `claude-tooling`. The run-dir files under Temp do not last, so the
 archive copies everything it needs.
 
@@ -246,7 +247,7 @@ cell as `\|`, and `dump` warns when it cannot read a row):
 | `verdict` | survives / refuted / unrefuted / kept / reopened |
 | `joe` | picked / declined / not-shown |
 | `todo` | `<absolute repo path>:<todo id>` when picked, else empty |
-| `declined` | Phase 0's count for the slug (0 when new), +1 when the card showed the row and Joe did not pick it; unchanged for not-shown rows |
+| `declined` | Phase 0's count for the slug (0 when new), +1 when the card showed the row and the dev did not pick it; unchanged for not-shown rows |
 
 Every survivor goes in, picked or not. Below the table:
 
@@ -266,17 +267,17 @@ judge's 2026-11-12 review session cost 4.38M main input-equiv with 32 agents, an
 
 1. **Shakedown (not counted):** `/grill` on the `~/.claude` scope, over a window that includes the
    chats that designed and built it. Tests the dump, gate, card and archive mechanically.
-2. **Blind label card (before counted run 1):** Joe labels 5 card decisions from the pilot window in
+2. **Blind label card (before counted run 1):** the dev labels 5 card decisions from the pilot window in
    claude_usage_in_taskbar KEEP or CHANGE (at least 2 KEEP), named by decisions-log D-number. The
    run passes them as `dump --include-refs <stem>#D<n>[,..]`, so they are examined even when
    reversed or ranked low; a reversed one is scored for the label check only and never becomes a
-   candidate. Labels stay hidden from the run. Pass: at least 2 of Joe's CHANGE labels (all of them
+   candidate. Labels stay hidden from the run. Pass: at least 2 of the dev's CHANGE labels (all of them
    if he gave 2 or fewer) are ruled CHANGE-CANDIDATE, and none of his KEEP labels is.
 3. **Counted run 1, claude_usage_in_taskbar:** L3 must resurface at least 2 of the pilot's 3
    measurement finds (question-sub wait and cost, daemon restarts by cause, compaction rate) or
    comparably strong ones; otherwise L3 switches to the fixed menu in `suspect.md`. The free
    scouts must not be told the pilot's finds: that would contaminate this check.
-4. **Kill rule** (a pick = a row Joe ticked; the `closed` rate at the next Phase 0 is information only):
+4. **Kill rule** (a pick = a row the dev ticked; the `closed` rate at the next Phase 0 is information only):
    - fewer than 5 PRODUCT picks across the first two counted runs: delete the skill;
    - L2 (devil-sourced) picks 0 after two counted runs: cut the devil step;
    - L3 supplies most picks: shrink to `--measure` (L1, L3, L4).

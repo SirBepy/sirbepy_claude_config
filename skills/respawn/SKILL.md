@@ -46,7 +46,7 @@ decides the other.
 | | **Attended** (default) | **Unattended** (`/respawn unattended`) |
 |---|---|---|
 | Used by | Joe typing `/respawn`; `/brainstorm`'s greenfield design-to-build hand-off | `/auto-respawn`, the automatic respawn |
-| Save step | `refs/save-step.md` | the same step; an unfinished item only Joe can unblock is filed as a `task` todo, never asked |
+| Save step | `refs/save-step.md` | the same step; an unfinished item only Joe can unblock by a decision is filed as a `task` todo, never asked; a physical-action blocker is named in the handoff, no file |
 
 A leading `unattended` token selects Unattended. Any other argument is a freeform note or a model
 override.
@@ -88,8 +88,9 @@ to read up front.
 Before the handoff is written, run `~/.claude/refs/save-step.md`. Attended and unattended run the
 same step. Unfinished work Joe asked for is filed as a todo by its step 2, and Step 2 below lists
 those todo ids to the successor on top of that, it doesn't replace the todo. Unattended adds one
-rule: an unfinished item that only Joe can unblock is filed as a `task` todo, never asked, because
-nobody is there to answer. The step prints nothing; Steps 1 and 2 below consume what it produced.
+rule: an unfinished item that only Joe can unblock with a decision is filed as a `task` todo with the
+question in its `## Open questions`, never asked, because nobody is there to answer; one that needs his
+physical action gets no file and is named in the handoff instead. The step prints nothing; Steps 1 and 2 below consume what it produced.
 
 ## Step 1 - Write the detail file
 
