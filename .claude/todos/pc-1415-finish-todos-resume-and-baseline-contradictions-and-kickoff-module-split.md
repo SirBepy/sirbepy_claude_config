@@ -29,3 +29,7 @@ Do the `/finish-todos` text fixes in one commit after pc-1383 lands. Do the kick
 ## Acceptance
 
 Each bullet is fixed, or recorded in `.claude/todos/dropped-findings.log` with its reason.
+
+## Notes
+
+- 2026-12-23: the three /finish-todos bullets (baseline under --plan-only, resume rule and Phase 5 marker, scout tree) were fixed with pc-1378 in skills/finish-todos; only the kickoff.py split is left.

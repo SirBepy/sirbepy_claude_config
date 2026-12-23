@@ -31,22 +31,28 @@ that mode, stop and tell Joe; there is no in-chat fallback.
 
 The run's state is `.for_bepy/finish-<YYYY-MM-DD>/` in the repo (gitignored scratch):
 `triage.md`, `queue.md`, `review-findings.md` (and `plan-only.md` for `--plan-only`, same shape as `triage.md`). Shapes are in `skills/finish-todos/templates.md`.
-A run is resumed by re-invoking `/finish-todos` after a `/respawn`: `queue.md` is first written in
-Phase 3, after the card, so when the newest `.for_bepy/finish-*/` folder (a run can cross midnight)
-that has a `queue.md` with no Log line starting `RUN COMPLETE` (Phase 7 writes it, also after a red stop), skip to Phase 4 and continue from its Log, or to Phase 6 when `review-findings.md`
-also exists; never restart the opening. With no such folder, start over at Phase 0. Re-read the
-main `.claims/` and the live subs (`list_peers`) before spawning anything. The orchestrator
-holds nothing the files do not.
+A run is resumed by Joe re-invoking `/finish-todos` after a `/respawn` (the skill cannot be
+model-invoked, so a respawned chat waits for him). Parse flags first: `--plan-only` never resumes,
+it plans. Otherwise `queue.md` is first written in Phase 3, after the card, with a header line
+`phase: queued`; the newest `.for_bepy/finish-*/` folder (a run can cross midnight) whose `queue.md`
+has no Log line starting `RUN COMPLETE` (Phase 7 writes it, also after a red stop) is the run to
+resume. Continue at the phase its header names, from its Log, and ignore any todo-id arguments (the
+run's lanes are already fixed); never restart the opening. A `plan-only.md` alone is not a run:
+with no such folder, start over at Phase 0. Set `phase:` to `run` when Phase 4 spawns the first
+sub, `closing` when Phase 5 starts (re-asking is harmless: write-back removes an answered question
+from its todo), `review` at Phase 6 and `report` at Phase 7. Re-read the main `.claims/` and the
+live subs (`list_peers`) before spawning anything. The orchestrator holds nothing the files do not.
 
 ## Phase 0 - Preflight
 
 A worktree sub branches from HEAD, so it cannot see uncommitted or untracked files and cannot merge
 back over a dirty one. Before any spawn:
 
-1. `git status`. Commit every dirty tracked file and every untracked `.claude/todos/*.md` via
-   `/commit`. A dirty file that is not this run's to commit becomes a question on Phase 3's card
-   (so the dev is asked once, before work starts): leave it uncommitted, never sweep it in, and name
-   it in the final report. A worktree sub never sees it.
+1. `git status`. Commit every dirty or untracked file under `.claude/todos/` via `/commit`: those
+   are the run's to commit. Any other dirty file is the dev's: never commit it, list it in
+   `triage.md` under "Left dirty" and name it in the final report. A worktree sub never sees it, and
+   cannot merge back over it, so Phase 2 excludes any lane whose owned paths contain one, and
+   Phase 3's card asks about it.
 2. Record `START_SHA` and `EXPECTED_BRANCH` in `triage.md`'s header (Phase 3 copies them into `queue.md`).
 3. Run `/test` on master at `START_SHA` and write each failing check into `triage.md`'s "Known
    baseline failures". Phase 4 compares a merged lane's failures against that list by identity, so
@@ -113,8 +119,7 @@ The scout's checks, which the orchestrator re-verifies:
   input guard (2026-08-12). For a todo that adds an entry to a remote-callable allowlist, the review
   diffs its input validation against the sibling entries.
 
-The orchestrator appends the result to `triage.md`, or to `plan-only.md` under `--plan-only` (the scout is read-only; keep the baseline
-section) and applies the exclusions below. Ids the scout did not report (a partial result) get ONE
+The orchestrator appends the result to `triage.md`, or to `plan-only.md` under `--plan-only` (the scout is read-only; Phase 0 never ran, so `plan-only.md` has no baseline section) and applies the exclusions below. Ids the scout did not report (a partial result) get ONE
 re-scout; any still missing are parked and listed in the report.
 
 ### Exclusions
@@ -132,6 +137,8 @@ count:
 - **Anything a Hard Stop covers:** credentials, destructive or irreversible operations, physical
   action.
 - **UI or visual judgment calls** with no approved mockup to match.
+- **A lane that owns a "Left dirty" file** (Phase 0), unless Phase 3's card answers "commit it".
+  Report the file and the lane's ids.
 - **Anything already claimed in `.claims/`.** Re-read the claims directory at every wake-up and drop
   a newly claimed todo from lanes not yet started.
 - **The skip list:** every todo matching `loop-skip`, plus Joe's named exclusions.
@@ -162,11 +169,12 @@ ONE `ask_user_question` call, with these parts:
    unticked stay untouched in the backlog and are named in the final report.
 3. **One question per blocked todo's open question,** each with 2-4 options, a recommendation, and
    two standing options: "you decide - autopilot it" and "skip this todo".
-4. **One question for the dev-origin cleanup candidates** from Phase 1, and for any dirty file
-   from Phase 0 that is not this run's: per candidate "archive" or "merge into <id>" with the
-   reason, or "keep" (recommended). No standing autopilot option: a dev-origin todo is never
-   archived without Joe's answer, so an unanswered candidate stays and a dirty file stays
-   uncommitted. Omit when there is nothing to ask.
+4. **One question for the dev-origin cleanup candidates** from Phase 1: per candidate "archive" or
+   "merge into <id>" with the reason, or "keep" (recommended). Plus one per "Left dirty" file that
+   a lane owns: "leave it, exclude the lane" (recommended) or "commit it via /commit" (only then does
+   the lane run). No standing autopilot option: a dev-origin todo is never archived, and a dirty file
+   never committed, without Joe's answer, so an unanswered item stays as it is. Omit when there is
+   nothing to ask.
 
 No answer after about 30 minutes means Joe left: all groups, autopilot for every question in
 part 3, and part 4 left at "keep".
@@ -179,13 +187,13 @@ neither heading. Answering or autopiloting a todo's deferred question also delet
 <date> -->` comment, so it no longer matches the skip list. Approved dev-origin archives or merges are done by the orchestrator per
 `skills/cleanup-todos/SKILL.md` (a Notes line, the move to `done/`). The skip list is every todo matching `loop-skip`, plus Joe's named exclusions: it
 never reaches a lane. Commit the write-back (Phase 0 step 1: worktree subs branch from HEAD), then
-delete any stale `review-findings.md` from an earlier run that day, write `queue.md` (copying `START_SHA` and `EXPECTED_BRANCH` from `triage.md`) with every ticked lane's chain and each follower's FULL brief, up front. Conductor
+delete any stale `review-findings.md` from an earlier run that day, write `queue.md` (copying `START_SHA` and `EXPECTED_BRANCH` from `triage.md`) with `phase: queued` and every ticked lane's chain and EVERY sub's FULL brief (first subs of lanes past the fifth, which Phase 4's refill spawns, and followers), up front. Conductor
 caps a chat at 5 subs counting queued ones and refuses `after=` for a sub not yet registered, so a
 follower is spawned only when its predecessor reports back, from the stored brief, verbatim.
 
 ## Phase 4 - Run
 
-1. Spawn up to 5 first subs: `writes: true`, `files` = the lane's owned paths, `report_back: true`,
+1. Set `phase: run`, then spawn up to 5 first subs (from `queue.md`): `writes: true`, `files` = the lane's owned paths, `report_back: true`,
    Sonnet at high. Brief shape in `templates.md`. Every brief names `triage.md`, the archive
    command (todos arrive already claimed), `/commit` for every commit, and "never call ask_user_question: park a fork in
    the todo's `## Open questions`".
@@ -215,7 +223,7 @@ follower is spawned only when its predecessor reports back, from the stored brie
 
 ## Phase 5 - Closing question round and second pass
 
-When every lane is done, apply Phase 2's recommendation gate and Phase 3's write-back over the
+When every lane is done, set `phase: closing` and apply Phase 2's recommendation gate and Phase 3's write-back over the
 `## Open questions` blocks the subs wrote, as ONE more `ask_user_question` call (same standing
 options, same 30-minute rule). The todos the Phase 3 card unblocked are in no scouted group, so they
 join this pass too. If any todo is now AUTO, commit the write-back and any other dirty todo files
@@ -225,6 +233,8 @@ to the same `queue.md` and keeping the ORIGINAL `START_SHA` for the review. Afte
 leave anything still open for the next run.
 
 ## Phase 6 - Independent review
+
+Set `phase: review` first.
 
 A sub's own "reviewer: ran" is not enough: the 2026-11-07 run's separate pass found 26 real issues,
 two of them false auto-approves in live guards.
@@ -237,6 +247,8 @@ two of them false auto-approves in live guards.
 3. `/test` on master. Red stops the run and goes in the report.
 
 ## Phase 7 - Report and push
+
+Set `phase: report` first.
 
 Push only if the invocation asked for it, and then only through `/gate-chat`: `spawn_chat` with
 `gate: true` and a prompt quoting Joe's push request word for word. Otherwise leave the commits

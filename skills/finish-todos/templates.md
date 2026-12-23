@@ -10,8 +10,8 @@ the 2026-11-07 run's files.
 
 START_SHA: <sha>   EXPECTED_BRANCH: <branch>
 
-Read-only scout read every open todo (after the Phase 1 cleanup) on <date> against the tree
-at <START_SHA>. Every sub gets this file. Your lane's todos are in your brief; use this for their scout notes, the settled decisions,
+Read-only scout read every open todo on <date> against the tree after the Phase 1 cleanup merged
+(HEAD then, which is later than <START_SHA>). Every sub gets this file. Your lane's todos are in your brief; use this for their scout notes, the settled decisions,
 and which files other lanes own.
 
 ## Settled decisions (Joe, or decided by the orchestrator) - do not revisit
@@ -21,6 +21,10 @@ and which files other lanes own.
 ## Known baseline failures at <START_SHA> (not yours to fix unless your lane says so)
 
 - <check>: <failure>. Compare failures by identity against this list.
+
+## Left dirty (the dev's files, never committed by the run)
+
+- <path>: <owned by lane <group> | no lane owns it>.
 
 ## Totals
 
@@ -59,6 +63,7 @@ block (format in `refs/todo-run-contract.md`), leave the todo open, move on.>
 # Sub queue (orchestrator state, <date>)
 
 START_SHA: <sha>   EXPECTED_BRANCH: <branch>
+phase: queued   <!-- queued | run | closing | review | report: the resume point, see SKILL.md -->
 
 Conductor caps a chat at 5 subs (queued included) and refuses `after=` for a sub that is not yet
 registered, so a follower is spawned when its predecessor reports back, from the brief below.
@@ -67,9 +72,9 @@ registered, so a follower is spawned when its predecessor reports back, from the
 
 - <lane>: <sub-1> (<ids>) -> <sub-2> (<ids>) -> <sub-3> (<ids>)
 
-## Follower briefs (spawn verbatim)
+## Sub briefs, first subs and followers (spawn verbatim)
 
-### <sub-2>
+### <sub-1 or sub-2>
 task: <under 80 chars>
 goal: <what the lane is for>
 done_when: <ids archived, tests named below green>
