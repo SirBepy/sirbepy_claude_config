@@ -194,6 +194,12 @@ def _statement_words(text: str):
 _CURL_VERB_RE = re.compile(r"^-[sSkLiIvfgjOZ#]*X(?P<v>.*)$")
 _NON_POST_VERBS = {"PUT", "PATCH", "DELETE", "GET"}
 _NEXT_REQUEST = ("--next", "-:")
+# curl options that take the next word as their value, which can be shaped like a verb flag.
+_CURL_VALUE_FLAGS = frozenset({
+    "-d", "--data", "--data-raw", "--data-binary", "--data-urlencode", "--json", "-H", "--header",
+    "-F", "--form", "-T", "--upload-file", "-o", "--output", "-u", "--user", "-A", "--user-agent",
+    "-e", "--referer", "-b", "--cookie", "-w", "--write-out", "-x", "--proxy", "--url",
+})
 
 
 def bulk_is_not_a_post(command: str, pos: int) -> bool:
@@ -229,7 +235,9 @@ def bulk_is_not_a_post(command: str, pos: int) -> bool:
     while k < len(request):
         text = request[k]["text"]
         flag = _CURL_VERB_RE.match(text)
-        if flag or text.lower() in ("--request", "-method"):
+        if text in _CURL_VALUE_FLAGS:
+            k += 1  # its value is data, even when it looks like `-XPUT`
+        elif flag or text.lower() in ("--request", "-method"):
             value = flag.group("v") if flag else ""
             if not value:
                 k += 1
@@ -244,6 +252,7 @@ def bulk_is_not_a_post(command: str, pos: int) -> bool:
 _KICKOFF_WRITES = ("create", "describe")
 _KICKOFF_CALL_RE = re.compile(r"\bkickoff\.cmd_(?:create|describe)\b|\bcmd_(?:create|describe)\s*\(")
 _MAX_KICKOFF_DEPTH = 3
+_COMMAND_LINE_FLAGS = frozenset({"-c", "/c", "-command", "-encodedcommand", "eval", "-lc", "-ic"})
 
 
 def runs_kickoff_write(command: str) -> bool:
@@ -282,13 +291,22 @@ def _kickoff_write_reading(command: str, depth: int) -> bool:
         texts = [w["text"] for w in words]
         for k, text in enumerate(texts[:-1]):
             is_script = re.split(r"[\\/]", text)[-1].lower() == "kickoff.py"
-            is_variable = text.startswith("$") and bool(re.search(r"kickoff\.py", command, re.IGNORECASE))
-            if (is_script or is_variable) and texts[k + 1] in _KICKOFF_WRITES:
+            is_module = text.lower() == "kickoff" and k > 0 and texts[k - 1] == "-m"
+            is_variable = text.startswith("$") and (
+                "kickoff" in text.lower() or bool(re.search(r"kickoff\.py", command, re.IGNORECASE)))
+            if (is_script or is_module or is_variable) and texts[k + 1] in _KICKOFF_WRITES:
+                # `create --help` prints usage and writes nothing.
+                if not (k + 2 < len(texts) and texts[k + 2] in ("-h", "--help")):
+                    return True
+        # A word that is itself a command line: the argument of `-c` / `/c` / `-Command` / `eval`, or a
+        # `$(...)` / backtick substitution. A commit message or `--body` that merely names the script is
+        # not one, and neither is a `$(cat <<EOF ...)` heredoc that only prints text.
+        for k, t in enumerate(texts):
+            if depth >= _MAX_KICKOFF_DEPTH or "kickoff" not in t.lower() or not re.search(r"\s", t):
+                continue
+            is_command_line = (k > 0 and texts[k - 1].lower() in _COMMAND_LINE_FLAGS) or t.startswith(("$(", "`"))
+            if is_command_line and not re.match(r"\$\(\s*cat\b", t) and _kickoff_write_reading(_open_substitutions(t), depth + 1):
                 return True
-        if depth < _MAX_KICKOFF_DEPTH and any(
-            "kickoff" in t.lower() and re.search(r"\s", t) and _kickoff_write_reading(_open_substitutions(t), depth + 1) for t in texts
-        ):
-            return True
     return False
 
 
