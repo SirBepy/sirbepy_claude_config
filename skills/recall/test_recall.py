@@ -211,6 +211,13 @@ def test_digest_merge():
         code, _ = recall.cmd_digest_save(index, SID, incoming, False, merge=True)
         check(code == 0 and dest.read_text(encoding="utf-8") == text, "merging the same body twice changes nothing")
 
+        with_lead = "Session summary line before any heading.\n\n" + incoming
+        recall.cmd_digest_save(index, SID, with_lead, False, merge=True)
+        merged = dest.read_text(encoding="utf-8")
+        check("Session summary line before any heading." in merged and merged.count("# Digest:") == 1,
+              "--merge keeps text the incoming body holds before its first heading")
+        recall.cmd_digest_save(index, SID, incoming, False, merge=True)
+
         sparse = "## Done\n- none\n## Decided\n- none\n## Rejected\n- none\n## Open\n- one more thing\n"
         recall.cmd_digest_save(index, SID, sparse, False, merge=True)
         after = dest.read_text(encoding="utf-8")
