@@ -117,6 +117,19 @@ check(
     "release/SKILL.md points at the commit skill's Push pipeline",
 )
 
+# pc-1400: a push folds same-ticket follow-up commits into their feature commit first, in the chat
+# that made them, so the fold step sits right after the commit step and ahead of the gate hand-off.
+check("1e" in labels and labels.index("1") < labels.index("1e") < labels.index("1c"),
+      "fold step 1e sits after the commit step and before the gate hand-off")
+fold_section = commit_text.split("\n## Fold same-ticket follow-ups", 1)
+check(len(fold_section) == 2, "push.md has a Fold same-ticket follow-ups section")
+if len(fold_section) == 2:
+    fold_body = re.split(r"\n## ", fold_section[1], maxsplit=1)[0]
+    check("/commit fold" in fold_body and "@{u}..HEAD" in fold_body,
+          "fold section lists @{u}..HEAD and folds with /commit fold")
+    check("same ticket" in fold_body and "nothing here asks Joe" in fold_body,
+          "fold section groups by ticket and asks nothing")
+
 if failures:
     print(f"FAIL: {len(failures)} check(s) failed")
     sys.exit(1)

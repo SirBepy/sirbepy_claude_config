@@ -2,7 +2,7 @@
 
 Read on demand from `skills/commit/SKILL.md` when the dev types `/commit fold <sha>`.
 
-Folds newly-staged-or-named fixes into an existing commit `<sha>` that is not yet pushed, preserving every other commit's original message, author, and timestamp. This is the explicit, dev-named counterpart to `~/.claude/snippets/auto-commit.md`'s "Folding a correction into the last commit" section, not a replacement for it - if `<sha>` is HEAD and nothing has landed on top of it since, that snippet's own atomic `update-ref` recipe (its Case A) is simpler and applies directly, use it instead. This mode exists for the case that snippet marks unsafe for silent/automatic action (its Case B, other commits sitting on top of the target) but which is fine once a dev explicitly names the sha and no file overlap blocks a clean split.
+Folds newly-staged-or-named fixes into an existing commit `<sha>` that is not yet pushed (named by the dev, or by `push.md`'s "Fold same-ticket follow-ups" step for a later commit of the same ticket), preserving every other commit's original message, author, and timestamp. This is the explicit, dev-named counterpart to `~/.claude/snippets/auto-commit.md`'s "Folding a correction into the last commit" section, not a replacement for it - if `<sha>` is HEAD and nothing has landed on top of it since, that snippet's own atomic `update-ref` recipe (its Case A) is simpler and applies directly, use it instead. This mode exists for the case that snippet marks unsafe for silent/automatic action (its Case B, other commits sitting on top of the target) but which is fine once a dev explicitly names the sha and no file overlap blocks a clean split.
 
 **Preconditions, checked in this order, before anything is written:**
 
