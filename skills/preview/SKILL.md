@@ -38,6 +38,20 @@ Every preview is a real HTML page, and Conductor's panel puts a **template** aro
 - "Open in browser" writes the page with the same template, so it matches the panel.
 - A bundled app-CSS board (`/mockup`'s `bundle-board.mjs`) re-applies the template after its bundled CSS, because the app's own `html, body { padding: 0 }` reset would otherwise win; a board override must be written `html body.<root> { ... }`.
 
+## Keeping Joe's place (`ccPreview.state`)
+
+A page with a position worth keeping (slide, tab) saves it so the panel, the pop-out window and the phone reopen where he was. The daemon stores one JSON value per preview (under 64KB), keeps it when the same slug is re-pushed, and shared-mockup controls persist on their own. Call `save` on every change, `onRestore` once at load, and never `save` from inside the restore. The inline chat card has no `ccPreview`, so guard it:
+
+```js
+let slide = 0;
+const show = (i) => { slide = i; /* render slide i */ };
+window.ccPreview && window.ccPreview.state.onRestore((v) => { if (v) show(v.slide); });
+document.querySelector('#next').onclick = () => {
+  show(slide + 1);
+  window.ccPreview && window.ccPreview.state.save({ slide });
+};
+```
+
 ## Markdown branch
 
 When the input is one or more `.md` paths, or a directory of them, render first, then fall through to the same HTML steps below - there is no second delivery path.

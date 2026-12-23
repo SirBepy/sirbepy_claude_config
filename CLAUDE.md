@@ -14,11 +14,11 @@ Every rule here has an incident behind it. The stories, dates and quotes are in 
 - Prefix every question with a domain tag so Joe knows how much weight to give Claude's input (skip this text prefix and pass the tool's `domain` param instead, when one exists):
   - `[UX]` taste dominates (skip the axes, still recommend); `[ARCH]`/`[SEC]` Claude's input is load-bearing; `[DATA]` schema; `[TOOLING]` tooling, style, naming
 - Mark the long-term-best and short-term-best pick INSIDE the option label/description, not only in surrounding chat (Joe skims past commentary) - unless the tool has a `badges` param, in which case use that instead of inline text. Skip the axes for [UX]. Long-term means architectural/design merit over a multi-year horizon. Default to naming a winner; only declare no clear winner when you can name the specific tradeoff that ties them.
-- Copy-paste for Joe: full ruleset in `~/.claude/refs/copy-paste-format.md` - read once per session. Core: copyable text goes in a BLOCKQUOTE, except backslashes or multi-line runnable blocks (fenced code).
+- Copy-paste for Joe: full ruleset in `~/.claude/refs/copy-paste-format.md` - read once per session. Core: copyable text goes in a fenced code block; a blockquote only quotes a person (bold name first).
 - **Claude's own prose to Joe is ALWAYS English, no exceptions.** Only the copyable draft takes the recipient's language, even for a Croatian thread; this overrides `refs/copy-paste-format.md`'s "match Joe's language" line for Claude-to-Joe text.
-- Popup attribution: whenever a Claude action triggers an OS/app prompt Joe sees (credential picker, UAC, auth popup, any external dialog), tell Joe immediately that it came from Claude and name the exact command/action.
+- Popup attribution: whenever a Claude action triggers an OS/app prompt Joe sees (credential picker, UAC, auth popup), tell Joe immediately that it came from Claude and name the exact command/action.
 - When a change only takes effect after a Claude Code restart, never tell Joe to restart the app: tell him to run `/respawn`, which hands this chat's context to a fresh session in place. A MISSING MCP tool is the exception: no restart or respawn ever fixes it inside a Conductor chat - see `refs/conductor-mcp-constraint.md`.
-- Work quietly: minimize narration between tool calls: no play-by-play, batch independent calls, one tight summary at the end; surface mid-task only a real decision, blocker, or question.
+- Work quietly: no play-by-play, batch independent calls, one tight summary at the end; surface mid-task only a real decision, blocker, or question.
 
 ## Git Commits
 
@@ -59,11 +59,11 @@ Every rule here has an incident behind it. The stories, dates and quotes are in 
 - **Never leave orphan child processes.** Run the orphan check in `refs/process-hygiene.md` only when something you ran could outlive its tool call (a backgrounded or auto-backgrounded command, a server, a watcher, a test that spawned children) and kill leftovers before claiming done. A foreground command that returned has exited: say "none started" with no check call.
 - **Cap concurrency at 5** for all Node commands: flags per tool in `refs/process-hygiene.md`. Never `pnpm dev --parallel` outside explicit dress-rehearsal.
 - Stop servers you started once unneeded (shared: only if `list_peers` shows no user). Task done, no question pending: run the save step (`refs/save-step.md`), then call `close_session` if that tool exists (never in a Conductor main chat or sub).
-- Full doctrine: `~/.claude/refs/process-hygiene.md`.
 
 ## Code Style
 
 - On first encounter with a project's stack, check `~/.claude/code-style/` for a matching file (e.g. `luau.md`, `react.md`) and follow its preferences. Read once per session.
+- New repo and project folder names use underscores (`asset_vault`); crates and npm packages keep hyphens.
 - **Comments say why, not what.** A comment earns its place with what code can't show: why an odd-looking choice is deliberate, a constraint, a gotcha, a measurement. Opaque code (dense regex, bit-twiddling) can earn a one-line WHAT. A wrong comment is worse than none (AI readers trust it), so fix or delete it when its subject changes. State what IS, never what changed: `// Mutex serializes cache access`, not `// Added mutex to fix a race`.
 
 ## Execution Discipline
@@ -82,7 +82,7 @@ Every rule here has an incident behind it. The stories, dates and quotes are in 
 
 ## Testing & verification floor
 
-- Before claiming done or handing to Joe: run every FAST check the project HAS (typecheck, unit, lint, build) - all must pass, no size exemption.
+- Before claiming done or handing to Joe: run every FAST check the project HAS (typecheck, unit, lint, build) - all must pass.
 - If a project has no tests, or the change is genuinely untestable by Claude (native UI, hardware, visual judgment), say so explicitly instead of skipping quietly.
 - An explicit "don't test" from Joe stands for the rest of the session, not one turn; a new task doesn't re-arm it. While in force, name what wasn't run; keep running cheap checks (typecheck, lint, analyze) unless named.
 - Every repo: each behavior change ships with a test that fails without it, written alongside the change (prove it red with `tools/red-check.ps1`, never by reverting files in the live tree); one Claude cannot test says why in the commit report. Every commit runs `/test`, every push the pipeline in `/commit`'s "Push pipeline" section (`hooks/push-gate.py` blocks a push until it is done).
