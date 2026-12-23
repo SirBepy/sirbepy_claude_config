@@ -2106,6 +2106,26 @@ else
   echo "PASS: todo 1368 - untrack.txt stays untracked after the untrack commit"
 fi
 
+# An untrack whose file was also edited is ambiguous (the same shape as a replacement, minus the
+# staged rename): the script refuses instead of re-adding the path and silently undoing the untrack.
+r99=$(new_repo); tmp_dirs+=("$r99")
+printf 'tracked once\n' > "$r99/edited.txt"
+git -C "$r99" add edited.txt
+git -C "$r99" commit -q -m "seed edited"
+git -C "$r99" rm -q --cached edited.txt
+printf 'tracked once, then edited\n' > "$r99/edited.txt"
+branch=$(git -C "$r99" rev-parse --abbrev-ref HEAD)
+sha=$(git -C "$r99" rev-parse HEAD)
+out=$("$cp" -C "$r99" --expect-branch "$branch" --expect-sha "$sha" -m "untrack and edit" -- edited.txt 2>&1); rc=$?
+check "an edited git rm --cached path is refused as ambiguous, never re-added (todo 1368)" \
+  1 'REFUSED: edited\.txt is absent from the index' 'committed' "$out" "$rc"
+if [ "$(git -C "$r99" rev-parse HEAD)" = "$sha" ]; then
+  echo "PASS: todo 1368 - the ambiguous path left HEAD untouched"
+else
+  echo "FAIL: todo 1368 - the ambiguous path still produced a commit"
+  fail=1
+fi
+
 # --- the root commit of a freshly initialised repo: HEAD is unborn, so the branch comes from the
 # symbolic ref, `--expect-sha none` is the HEAD guard's sentinel, and the history-based checks are
 # skipped ---

@@ -424,7 +424,7 @@ print_taken_hunks() {
   printf '%s' "$out"
 }
 
-# live/untracked/index-removed/deleted-staged/deleted-unstaged/unknown. Neither overlap-check.sh
+# live/untracked/index-removed/ambiguous-removed/deleted-staged/deleted-unstaged/unknown. Neither overlap-check.sh
 # nor foreign-hunk-check.sh understands a deleted path (both crash or misreport on one, the second
 # defect this script exists to remove) - deleted-staged and deleted-unstaged both leave nothing
 # in the working tree to diff, whether the deletion was ever `git rm`'d or not (todo 1033 item
@@ -434,25 +434,56 @@ print_taken_hunks() {
 # path's CURRENT WORKING-TREE content, which is unchanged, silently undoing the untrack), so it
 # gets its own commit path below rather than being folded into "untracked" (which would try to
 # `git add` it back, failing outright once a fresh .gitignore line covers it).
-# A path absent from the index but holding content that differs from its HEAD blob is a NEW file
-# written at the path a `git mv`/`git rm` just vacated, not a bare `git rm --cached` untrack (that
-# leaves the working copy equal to HEAD). Treating it as index-removed commits the removal and
-# leaves the new file untracked, so the commit's HEAD loses a file the working tree has. A
-# hash-object that fails reads as "differs": the safer side, since "untracked" stages the file.
+# ambiguous-removed is the same shape with different working-tree content: either a NEW file
+# written at the path a staged `git mv` vacated (untracked here: stage it as a replacement, since
+# index-removed would commit the removal and leave the new file untracked, a HEAD that lost a file
+# the working tree has), or a `git rm --cached` path that was also edited, where re-adding would
+# silently undo the untrack. Only a staged rename whose source is this path proves the first
+# reading; anything else, including a content hash that cannot be computed, is refused below.
+#
+# Exit 0: disk content differs from the HEAD blob; 1: identical; 2: could not tell. hash-object
+# --path runs the same clean filter `git add` would, so an unchanged CRLF copy compares equal.
 disk_differs_from_head() {
   local disk head
-  disk=$(git_c hash-object --path="$1" -- "$repo_root/$1" 2>/dev/null) || return 0
-  head=$(git_c rev-parse --verify -q "HEAD:$1" 2>/dev/null) || return 0
+  if [ -L "$repo_root/$1" ]; then
+    disk=$(printf '%s' "$(readlink -- "$repo_root/$1")" | git_c hash-object --stdin 2>/dev/null) || return 2
+  else
+    disk=$(git_c hash-object --path="$1" -- "$repo_root/$1" 2>/dev/null) || return 2
+  fi
+  head=$(git_c rev-parse --verify -q "HEAD:$1" 2>/dev/null) || return 2
   [ "$disk" != "$head" ]
+}
+# True when the staged diff holds a rename whose old side is $1 (a `git mv` away from that path).
+staged_rename_source() {
+  local status old new
+  # -z prints `<status>\0<path>\0` and, for a rename or copy, a second path.
+  while IFS= read -r -d '' status && IFS= read -r -d '' old; do
+    case "$status" in
+      R*|C*) IFS= read -r -d '' new || return 1
+             [ "${status:0:1}" = R ] && [ "$old" = "$1" ] && return 0 ;;
+    esac
+  done < <(git_c diff --cached -M --name-status -z 2>/dev/null)
+  return 1
 }
 
 classify_path() {
-  local f="$1"
+  local f="$1" d
   if [ -e "$repo_root/$f" ]; then
     if git_c ls-files --error-unmatch -- "$f" >/dev/null 2>&1; then
       echo live
-    elif file_has_head_blob "$f" && ! disk_differs_from_head "$f"; then
-      echo index-removed
+    elif file_has_head_blob "$f"; then
+      if [ -d "$repo_root/$f" ]; then
+        echo index-removed
+        return
+      fi
+      disk_differs_from_head "$f"; d=$?
+      if [ "$d" -eq 1 ]; then
+        echo index-removed
+      elif [ "$d" -eq 0 ] && staged_rename_source "$f"; then
+        echo untracked
+      else
+        echo ambiguous-removed
+      fi
     else
       echo untracked
     fi
@@ -476,8 +507,19 @@ for f in "${files[@]}"; do
     printf 'ERROR: %s is not on disk, not in the index, and not staged for deletion in %s\n' "$f" "$repo_root"
     exit 2
   fi
-  [ "$c" != "deleted-staged" ] && [ "$c" != "deleted-unstaged" ] && [ "$c" != "index-removed" ] && diffable_files+=("$f")
+  [ "$c" != "deleted-staged" ] && [ "$c" != "deleted-unstaged" ] && [ "$c" != "index-removed" ] && [ "$c" != "ambiguous-removed" ] && diffable_files+=("$f")
 done
+refuse_ambiguous_removed() {
+  local -a hits=()
+  local p
+  for p in "${files[@]}"; do
+    [ "${class_of[$p]}" = "ambiguous-removed" ] && hits+=("$p")
+  done
+  [ "${#hits[@]}" -gt 0 ] || return 0
+  printf '[pathspec] REFUSED: %s is absent from the index (a `git rm --cached` or a `git mv` away) but the file on disk differs from HEAD, so this script cannot tell an untrack from a replacement - `git add` the path to commit the disk content as a replacement, or restore it to its HEAD content to commit the untrack, then rerun (never overridable)\n' "${hits[*]}"
+  exit 1
+}
+refuse_ambiguous_removed
 
 # Directory pathspec expansion: an already-tracked directory entry
 # (classified "live" above, since `git ls-files --error-unmatch` matched at least one tracked
@@ -541,6 +583,8 @@ for f in "${files[@]}"; do
     diffable_files+=("$newf")
   done < <(git_c -c core.quotePath=false ls-files -z --others --exclude-standard -- "$f")
 done
+
+refuse_ambiguous_removed
 
 echo "=== commit-pathspec: $repo_root ==="
 printf '[pathspec] classification:\n'
