@@ -16,6 +16,10 @@ Subcommands:
   todo-verdict <repo> <file> <urgent|not-urgent> [--reason T]
   tickets                           pickable unstarted FE tickets, minus dismissed-and-unchanged ones
   ticket-dismiss <story_id>... --reason T
+  sentry-disposition <issue_id>:<count>... --disposition D [--reason T]
+                                    record a Sentry disposition (D: fixed, wont-fix, blocked-upstream, noise) with
+                                    the event count seen now; Invoke-SentryTriage.ps1 hides the issue until it
+                                    regresses or its count jumps past that count
   eligible                          read-only: the dev's pickable stories (Backlog / To Do, not blocked, not BE-only) with
                                     repo, priority, bucket and QA-bounce flags, then counts by repo and bucket
   story <story_id>...               read-only: print each ticket with named state, owners, requester,
@@ -822,6 +826,22 @@ def cmd_ticket_dismiss(args):
     print(f'dismissed: {", ".join(args.story_ids)} ({args.reason})')
 
 
+SENTRY_DISPOSITIONS = ('fixed', 'wont-fix', 'blocked-upstream', 'noise')
+
+
+def cmd_sentry_disposition(args):
+    # Same file Invoke-SentryTriage.ps1 reads (scripts/SentryState.ps1, Get-SentryDispositionPath).
+    store = load('sentry.json', {})
+    for pair in args.issues:
+        issue_id, sep, count = pair.partition(':')
+        if not sep or not issue_id.isdigit() or not count.isdigit():
+            sys.exit(f'bad issue spec {pair!r}: expected <numeric issue id>:<event count now>')
+        store[issue_id] = {'disposition': args.disposition, 'count': int(count),
+                           'reason': args.reason or '', 'at': iso(now_utc())}
+    save('sentry.json', store)
+    print(f'sentry disposition {args.disposition}: {", ".join(args.issues)}')
+
+
 # ---------------------------------------------------------------- story
 
 STORY_DESC_MAX = 1500
@@ -1205,6 +1225,11 @@ def main():
     d.add_argument('story_ids', nargs='+')
     d.add_argument('--reason', required=True)
     d.set_defaults(fn=cmd_ticket_dismiss)
+    sd = sub.add_parser('sentry-disposition')
+    sd.add_argument('issues', nargs='+', help='<numeric issue id>:<event count now>')
+    sd.add_argument('--disposition', required=True, choices=SENTRY_DISPOSITIONS)
+    sd.add_argument('--reason')
+    sd.set_defaults(fn=cmd_sentry_disposition)
     args = p.parse_args()
     args.fn(args)
 

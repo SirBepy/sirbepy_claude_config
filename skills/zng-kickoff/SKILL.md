@@ -153,6 +153,10 @@ story for Stevan, filed only after Joe says so.
      branch production deploys from; if that cannot be shown, the verdict is **keep open**.
      Dev and production builds can share a `release` tag, so read the event's `environment` tag
      too. Report each issue with short id, permalink, events, delta, users, last seen and verdict.
+     The run hides issues with a stored disposition (`sentry.json`, listed under "Hidden by a stored
+     disposition") unless they regressed or their count jumped; report that count in one line. The hub (not
+     this reader) records a call the dev approves, won't-fix or noise, with `kickoff.py sentry-disposition`
+     (see the sentry skill) so the next kickoff does not raise it again.
      The reader changes nothing in Sentry. A failed run or drill-in, a `WARN:` line, or a
      `Fetching:` line missing a project is `UNREAD: Sentry (<what>)`; still report what was read.
 3. **Count what is pickable.** `kickoff.py eligible` prints the dev's stories in Backlog / To Do that

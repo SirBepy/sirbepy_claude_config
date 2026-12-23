@@ -77,4 +77,16 @@ Each field is its own bullet on its own line, never collapse fields into one par
 ---
 ```
 
-Carry disposition across `/sentry` runs when re-triaging the same issue, don't re-diagnose an issue already marked Fixed/Won't-fix/Blocked-upstream unless its event count jumped since the last snapshot.
+## Storing dispositions
+
+Do not re-diagnose an issue already marked Fixed/Won't-fix/Blocked-upstream/Ignored-noise. The disposition is stored, not remembered:
+
+```
+python -I ~/.claude/skills/zng-kickoff/scripts/kickoff.py sentry-disposition <numeric issue id>:<event count now>... --disposition fixed|wont-fix|blocked-upstream|noise [--reason T]
+```
+
+It writes `~/.claude/state/zng-kickoff/sentry.json` (or `$ZNG_KICKOFF_STATE_DIR`). `Invoke-SentryTriage.ps1` then lists the issue under "Hidden by a stored disposition" instead of a bucket, until it regresses or its count rises by at least max(10, half the stored count). Record a disposition after the dev agrees to it, never on a guess.
+
+## Snapshot
+
+`.sentry_snapshot.json` maps issue id to `{count, project}` (older runs stored a bare count; both load). A project that printed `WARN:` or matched no slug keeps its previous entries, so its deltas survive a failed fetch. Helpers: `scripts/SentryState.ps1`, tests: `tools/test_sentry_state.py`.

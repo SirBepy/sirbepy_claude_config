@@ -12,9 +12,13 @@ Config (hardcoded, matches the sentry skill's documented values):
 - Projects: zng-app, zng-admin, zng-biller
 
 Invoked verbatim by the sentry skill, do not regenerate inline.
+Dispositions: $env:ZNG_KICKOFF_STATE_DIR or ~/.claude/state/zng-kickoff, file
+sentry.json (written by `kickoff.py sentry-disposition`); see SentryState.ps1.
 #>
 
 $ErrorActionPreference = 'Stop'
+
+. (Join-Path $PSScriptRoot 'SentryState.ps1')
 
 $token = [Environment]::GetEnvironmentVariable('SENTRY_AUTH_TOKEN', 'User')
 if (-not $token) { $token = $env:SENTRY_AUTH_TOKEN }
@@ -43,14 +47,13 @@ Write-Host "Fetching: $($slugs -join ', ')"
 
 # --- Load snapshot ---
 $snapshotPath = "$env:USERPROFILE\.claude\.sentry_snapshot.json"
-$snapshot     = @{}
 $snapshotAge  = $null
 if (Test-Path $snapshotPath) {
     $mtime       = (Get-Item $snapshotPath).LastWriteTime
     $snapshotAge = [int](((Get-Date) - $mtime).TotalHours)
-    $raw         = Get-Content $snapshotPath -Raw | ConvertFrom-Json
-    $raw.PSObject.Properties | ForEach-Object { $snapshot[$_.Name] = [int]$_.Value }
 }
+$snapshot     = Read-SentrySnapshot $snapshotPath
+$dispositions = Read-SentryDispositions (Get-SentryDispositionPath)
 if ($snapshotAge -gt 36) {
     Write-Host "SNAPSHOT STALE (${snapshotAge}h) - delta values unreliable" -ForegroundColor Yellow
     Write-Host ''
@@ -69,8 +72,11 @@ function Get-NextPageUrl($linkHeader) {
 
 $now    = Get-Date
 $issues = [System.Collections.Generic.List[PSCustomObject]]::new()
+$fetchedOk = [System.Collections.Generic.List[string]]::new()
+$failed    = [System.Collections.Generic.List[string]]::new()
 
 foreach ($slug in $slugs) {
+    $slugFailed = $false
     $url       = "$base/projects/$org/$slug/issues/?query=is:unresolved&sort=date&limit=100"
     $pageCount = 0
     $projCount = 0
@@ -80,12 +86,13 @@ foreach ($slug in $slugs) {
             $resp = Invoke-WebRequest -UseBasicParsing -Uri $url -Headers $headers
         } catch {
             Write-Host "WARN: $slug - $($_.Exception.Message)" -ForegroundColor Yellow
+            $slugFailed = $true
             break
         }
         $page = $resp.Content | ConvertFrom-Json
         foreach ($iss in $page) {
             $evts  = [int]$iss.count
-            $delta = if ($snapshot.ContainsKey($iss.id)) { $evts - $snapshot[$iss.id] } else { $null }
+            $delta = if ($snapshot.ContainsKey($iss.id)) { $evts - $snapshot[$iss.id].count } else { $null }
             $fs    = [datetime]$iss.firstSeen
             $ls    = [datetime]$iss.lastSeen
             $issues.Add([PSCustomObject]@{
@@ -105,6 +112,20 @@ foreach ($slug in $slugs) {
         }
         $url = Get-NextPageUrl $resp.Headers['Link']
     }
+    if ($slugFailed) { $failed.Add($slug) } else { $fetchedOk.Add($slug) }
+}
+# A target slug the org listing did not return was never fetched either.
+$unmatched = @($targets | Where-Object { $slugs -notcontains $_ })
+$anyFailed = ($failed.Count -gt 0) -or ($unmatched.Count -gt 0)
+
+# --- Hide dispositioned issues unless they regressed or their count jumped ---
+$allIssues = $issues
+$hidden    = [System.Collections.Generic.List[PSCustomObject]]::new()
+$issues    = [System.Collections.Generic.List[PSCustomObject]]::new()
+foreach ($iss in $allIssues) {
+    $disp = $dispositions[$iss.id]
+    if ($disp -and -not (Test-SentryResurfaced $disp $iss.events $iss.isRegr)) { $hidden.Add($iss) }
+    else { $issues.Add($iss) }
 }
 
 # --- Bucket ---
@@ -167,10 +188,16 @@ Write-Bucket 'CLOSE'  $closeList  'DarkGray'
 
 Write-Host ''
 Write-Host "Total: $($issues.Count) issues across $($slugs.Count) projects" -ForegroundColor DarkGray
+if ($hidden.Count -gt 0) {
+    Write-Host "Hidden by a stored disposition: $($hidden.Count) (unchanged since it was recorded)" -ForegroundColor DarkGray
+    foreach ($iss in $hidden) { Write-Host "  $($iss.id) [$($dispositions[$iss.id].disposition)] $($iss.title)" -ForegroundColor DarkGray }
+}
+if ($anyFailed) {
+    Write-Host "WARN: not fetched in full: $((@($failed) + $unmatched) -join ', '); their previous snapshot entries were kept" -ForegroundColor Yellow
+}
 
 # --- Atomic snapshot save ---
-$newSnap = @{}
-foreach ($iss in $issues) { $newSnap[$iss.id] = $iss.events }
+$newSnap = Merge-SentrySnapshot $snapshot $allIssues $fetchedOk $anyFailed
 $tmpPath = "$snapshotPath.tmp"
 $newSnap | ConvertTo-Json | Out-File -FilePath $tmpPath -Encoding utf8
 Move-Item -Path $tmpPath -Destination $snapshotPath -Force

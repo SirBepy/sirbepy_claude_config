@@ -18,12 +18,13 @@ skills/.trash/
 !output-styles/**
 !aiusage-hook.sh
 !aiusage-hook.ps1
-# scripts/ mostly holds symlinks into revaire-claude-tools, so allow only the two files
+# scripts/ mostly holds symlinks into revaire-claude-tools, so allow only the Sentry scripts
 # skills/sentry/SKILL.md calls by path, not the whole directory
 !scripts/
 scripts/*
 !scripts/Get-SentryIssue.ps1
 !scripts/Invoke-SentryTriage.ps1
+!scripts/SentryState.ps1
 !commands/
 !commands/**
 !agents/
