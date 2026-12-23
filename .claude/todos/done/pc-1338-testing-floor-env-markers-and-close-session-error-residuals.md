@@ -35,4 +35,4 @@ Add the payloads to `hooks/test_testing_floor_guard.py` (the `environment_failur
 
 ## Notes
 
-- Done: environment markers only count when no failing-test line appears; close_session exemption ignores an errored result (hooks/_hooklib.py iter_turn_tool_calls). The dev-server-guard and build_executor_regex residuals in Context were not addressed here: they are separate surfaces (see pc-1337 family).
+- Done: environment markers only count when no failing-test line appears; close_session exemption ignores an errored result (hooks/_hooklib.py iter_turn_tool_calls). The Context residuals were fixed in a follow-up commit: (a) dev-server-guard treats a heredoc handed to any program outside a data-sink list as a script, (b) is_dev_server_command scans in one forward pass instead of walking back from every token, (c) build_executor_regex uses per-wrapper flag tables (long flags, su -c, command, flock, chroot, fractional timeout) and only reads then/do/else after a separator.

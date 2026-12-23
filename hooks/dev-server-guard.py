@@ -82,32 +82,8 @@ def _norm(token: str) -> str:
     return token.lower().rstrip("".join(_SEPARATOR_END))
 
 
-def _is_argument_of_text_command(tokens, i) -> bool:
-    """True when tokens[i] sits in the argument list of a TEXT_COMMANDS word
-    in the same statement (walking back until a separator token)."""
-    for j in range(i - 1, -1, -1):
-        t = tokens[j]
-        if t.endswith(_SEPARATOR_END) or t in ("&&", "||"):
-            return False
-        if basename(t) in TEXT_COMMANDS:
-            return True
-    return False
-
-
-def _is_argument_of_package_verb(tokens, i) -> bool:
-    """True when tokens[i] sits after `<package manager> <install/inspect verb>`
-    in the same statement (walking back until a separator token)."""
-    for j in range(i - 1, -1, -1):
-        t = tokens[j]
-        if t.endswith(_SEPARATOR_END) or t in ("&&", "||"):
-            return False
-        if (
-            basename(t) in PACKAGE_TOOLS
-            and j + 1 < i
-            and tokens[j + 1].lower() in PACKAGE_VERBS
-        ):
-            return True
-    return False
+def _is_separator(token: str) -> bool:
+    return token.endswith(_SEPARATOR_END) or token in ("&&", "||")
 
 
 def is_dev_server_command(tokens):
@@ -115,13 +91,32 @@ def is_dev_server_command(tokens):
     lc = [_norm(t) for t in tokens]
     bases = [basename(t).rstrip("".join(_SEPARATOR_END)) for t in tokens]
     n = len(lc)
+    # One forward pass: the two "is an argument of" facts are carried per statement
+    # (reset at a separator token) instead of re-walking the tokens before each one,
+    # which made a single huge statement quadratic. A TEXT_COMMANDS word makes every
+    # later token of its statement an argument; a package tool followed by a verb makes
+    # every token after that verb one.
+    after_text_command = False
+    after_package_verb = False
 
     for i in range(n):
         base = bases[i]
         nxt = lc[i + 1] if i + 1 < n else None
-        if nxt in INFO_FLAGS:
-            continue
-        if _is_argument_of_text_command(tokens, i) or _is_argument_of_package_verb(tokens, i):
+        if _is_separator(tokens[i]):
+            skip = nxt in INFO_FLAGS or after_text_command or after_package_verb
+            after_text_command = after_package_verb = False
+        else:
+            skip = nxt in INFO_FLAGS or after_text_command or after_package_verb
+            if base in TEXT_COMMANDS:
+                after_text_command = True
+            if (
+                i > 0
+                and not _is_separator(tokens[i - 1])
+                and bases[i - 1] in PACKAGE_TOOLS
+                and lc[i] in PACKAGE_VERBS
+            ):
+                after_package_verb = True
+        if skip:
             continue
 
         if base in ("vite", "vite.cmd") and nxt != "build":
@@ -178,6 +173,52 @@ _INTERPRETER_RE = re.compile(
 )
 
 
+# Programs known to treat a heredoc as plain data. A heredoc handed to any OTHER program
+# (an interpreter missing from _INTERPRETER_RE, say `lua`) is scanned as a script: unknown
+# consumers fail closed, so adding a sink here is the only way a body escapes the scan.
+_HEREDOC_DATA_SINKS = {
+    "cat", "tee", "git", "gh", "glab", "echo", "printf", "cp", "mv", "sed", "awk", "grep", "egrep",
+    "fgrep", "rg", "head", "tail", "wc", "sort", "uniq", "tr", "cut", "diff", "cmp", "patch", "jq",
+    "curl", "wget", "base64", "xxd", "openssl", "less", "more", "read", "done", "mail", "sendmail",
+    "psql", "mysql", "sqlite3", "set-content", "add-content", "out-file", "write-output", "write-host",
+    "tee-object", "clip", "pbcopy",
+}
+# Words that only prefix the real program on an opener line.
+_OPENER_PREFIX_WORDS = {
+    "sudo", "doas", "env", "time", "nohup", "nice", "command", "builtin", "exec", "!",
+    "if", "while", "until", "then", "do", "else", "elif",
+}
+
+
+def _heredoc_consumer(prefix: str) -> str:
+    """Bare lower-case name of the program a heredoc opener hands its body to:
+    the first real word of the last statement before `<<` on the opener line."""
+    statement = re.split(r"\$\(|&&|\|\||[|;&(`{]", prefix)[-1]
+    saw_prefix = False
+    for word in statement.split():
+        is_assignment = "=" in word.split("/")[0]
+        if word.startswith("-") and saw_prefix:
+            # A wrapper's flag may carry its own argument (`sudo -u git lua`), so the next word
+            # cannot be trusted to be the program: report an unknown consumer.
+            return "?"
+        if is_assignment or word in _OPENER_PREFIX_WORDS:
+            saw_prefix = saw_prefix or word in _OPENER_PREFIX_WORDS
+            continue
+        if word.startswith("-"):
+            continue
+        return re.split(r"[\\/]", word.strip("\"'"))[-1].lower().removesuffix(".exe")
+    return ""
+
+
+def _unlisted_heredoc_consumer(command: str) -> bool:
+    """True when a heredoc body is handed to a program that is not a known data sink."""
+    for m in HEREDOC_BODY_RE.finditer(command):
+        prefix = command[command.rfind("\n", 0, m.start()) + 1:m.start()]
+        if _heredoc_consumer(prefix) not in _HEREDOC_DATA_SINKS:
+            return True
+    return False
+
+
 def _statements(command: str) -> list[str]:
     """Every statement to check, including `bash -c "..."` arguments and command
     substitutions. split_command_segments drops heredoc and here-string bodies,
@@ -187,7 +228,7 @@ def _statements(command: str) -> list[str]:
     and the body of each here-string are scanned as well."""
     # The opener line (`<<'EOF' | bash`) stays: that is where the interpreter shows up.
     outside_bodies = HERESTRING_BODY_RE.sub("", HEREDOC_BODY_RE.sub(lambda m: m.group(0).split("\n", 1)[0], command))
-    if not _INTERPRETER_RE.search(outside_bodies):
+    if not _INTERPRETER_RE.search(outside_bodies) and not _unlisted_heredoc_consumer(command):
         statements = split_gate_segments_deep(HERESTRING_BODY_RE.sub("", HEREDOC_BODY_RE.sub("", command)))
         statements += split_command_segments(command)
         # An unquoted heredoc still expands `$(...)` and backticks, which run whatever interpreter is absent.

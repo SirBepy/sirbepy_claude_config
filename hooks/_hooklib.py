@@ -784,16 +784,46 @@ def build_executor_regex(names: str = _EXECUTOR_NAMES) -> re.Pattern:
     name (`git -C ~/repos/php commit`, `docs/perl.md`, `s.sh`) is an argument, not
     the program. Also matches the dot-source command (`. /dev/stdin <<EOF`) at
     a statement start."""
-    # After a wrapper only flags (`-u root`, `-n 5`), durations and VAR=value are skipped, never a bare
-    # word, so `sudo git -C /x/node commit` leaves `git` unskipped and `node` is not at command position.
+    # After a wrapper only flags (`-u root`, `--user root`, `-n 5`), durations and VAR=value are skipped,
+    # never a bare word, so `sudo git -C /x/node commit` leaves `git` unskipped and `node` is not at
+    # command position. A long flag's separate argument is skipped only for the flags known to take
+    # one: skipping any `--flag word` pair would let `sudo --preserve-env git -C /x/node` read the
+    # directory as a program. A wrapper with a positional argument (flock FILE, chroot ROOT) has its
+    # own branch; `command` skips only `-p`, so `command -v node` still names a program without running it.
+    # then/do/else open a statement only right after a separator or line start, so `-m 'fix: do node'`
+    # in a quoted message is prose.
+    long_arg_flags = (
+        r"--(?:user|group|chdir|chroot|host|prompt|role|type|other-user|login-class|close-from"
+        r"|command-timeout|signal|kill-after|adjustment|userspec)"
+    )
+    # Short flags that take a separate argument, per wrapper: `sudo -n git -C /x/node` must not read
+    # `-n git` as a flag pair, while `sudo -u root bash` and `timeout -s KILL 10 bash` must.
+    wrapper_arg_flags = (
+        ("sudo|doas", "ugCDRTphU"), ("env", "uCS"), ("timeout", "sk"), ("nice", "n"), ("ionice", "cnp"),
+        ("stdbuf", "ioe"), ("time", "fo"), ("xargs", "nIPLdaEs"), ("exec", "a"), ("wsl", "du"),
+        ("su|nohup|setsid|busybox", ""),
+    )
+
+    def wrapper_branch(wrapper_names: str, arg_flags: str) -> str:
+        pairs = (r"-[" + arg_flags + r"]\s+\S+|" if arg_flags else "") + long_arg_flags + r"\s+\S+|"
+        return (
+            r"\b(?:" + wrapper_names + r")(?:\.exe)?\s+"
+            r"(?:(?:" + pairs + r"-\S+|\d+(?:\.\d+)?[smhd]?|\w+=\S*)\s+){0,6}"
+        )
+
     start = (
-        r"(?:^|[|;&({\[`!]|\b(?:then|do|else)\b"
-        r"|\b(?:sudo|doas|su|env|exec|time|nohup|nice|ionice|timeout|setsid|stdbuf|busybox|wsl|xargs)(?:\.exe)?\s+"
-        r"(?:(?:-[ugCUDRTphniecs]\s+\S+|-\S+|\d+[smhd]?|\w+=\S*)\s+){0,6})"
+        r"(?:^|[|;&({\[`!]|(?:^|[;&|({])[ \t]*(?:then|do|else)\b|"
+        + "|".join(wrapper_branch(n, f) for n, f in wrapper_arg_flags)
+        + r"|\bsu(?:\.exe)?\s+(?:(?:-[^c\s]\S*|\w+)\s+){0,3}-c\s+"
+        r"|\bcommand\s+(?:-p\s+)?"
+        # The flag alternatives of flock are mutually exclusive and chroot's repeat is bounded:
+        # overlapping unbounded alternatives backtrack exponentially on a long run of flags.
+        r"|\bflock\s+(?:-[wE]\s+\S+\s+|-[^wE\s]\S*\s+|-[wE]\S+\s+)*\S+\s+"
+        r"|\bchroot\s+(?:-\S+\s+|" + long_arg_flags + r"\s+\S+\s+){0,6}\S+\s+)"
     )
     return re.compile(
         start + r"[ \t]*(?:\w+=\S*[ \t]+)*[\"']?(?:[^\s|;&()`\"']*[/\\])?(?:" + names + r")(?:\.exe)?[\"']?(?![\w.:/\\-])"
-        r"|(?:^|[|;&({`]|\b(?:then|do|else)\b)[ \t]*\.[ \t]",
+        r"|(?:^|[|;&({`]|(?:^|[;&|({])[ \t]*(?:then|do|else)\b)[ \t]*\.[ \t]",
         re.IGNORECASE | re.MULTILINE,
     )
 

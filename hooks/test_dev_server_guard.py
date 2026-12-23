@@ -16,6 +16,7 @@ MAIN_CASES entries reproduce and confirm the fix.
 """
 
 import sys
+import time
 from pathlib import Path
 
 import _testlib
@@ -238,6 +239,29 @@ MAIN_CASES = [
     ("FOO=1 bash <<EOF\nnpm run dev\nEOF", 2, "bash behind an env assignment runs the body"),
     ("cat <<'EOF' |bash\nnpm run dev\nEOF", 2, "bash right after a pipe runs the body"),
     ("\"bash\" <<EOF\nnpm run dev\nEOF", 2, "a quoted bash runs the body"),
+    # Wrapper flags that take a separate argument, and wrappers with a positional argument.
+    ("sudo --user root bash <<'EOF'\nnpm run dev\nEOF", 2, "bash behind a sudo long flag with its own argument runs the body"),
+    ("sudo --chdir /x bash <<'EOF'\nnpm run dev\nEOF", 2, "bash behind sudo --chdir /x runs the body"),
+    ("su root -c 'bash' <<'EOF'\nnpm run dev\nEOF", 2, "bash handed to su -c runs the body"),
+    ("exec -a x bash <<'EOF'\nnpm run dev\nEOF", 2, "bash behind exec -a NAME runs the body"),
+    ("command bash <<'EOF'\nnpm run dev\nEOF", 2, "bash behind the command builtin runs the body"),
+    ("flock f bash <<'EOF'\nnpm run dev\nEOF", 2, "bash behind flock FILE runs the body"),
+    ("chroot /x bash <<'EOF'\nnpm run dev\nEOF", 2, "bash behind chroot ROOT runs the body"),
+    ("timeout 1.5 bash <<'EOF'\nnpm run dev\nEOF", 2, "bash behind a fractional timeout runs the body"),
+    ("command -v node && git commit -F - <<'EOF'\nnpm run dev\nEOF", 0, "command -v still names a program without running it"),
+    # Prose on the opener line is not a statement keyword.
+    ("git commit -m 'fix: do node thing' -F - <<'EOF'\nnpm run dev\nEOF", 0, "a quoted 'do node' in a commit message is prose"),
+    ("git commit -m 'else bash is used' -F - <<'EOF'\nnpm run dev\nEOF", 0, "a quoted 'else bash' in a commit message is prose"),
+    ("for f in a; do bash <<'EOF'\nnpm run dev\nEOF\ndone", 2, "bash after a do keyword still runs the body"),
+    # An interpreter missing from the allow-list still runs its heredoc: only known data sinks are data.
+    ("lua <<'EOF'\nnpm run dev\nEOF", 2, "an unlisted interpreter runs the heredoc body"),
+    ("sudo -u git lua <<'EOF'\nnpm run dev\nEOF", 2, "a wrapper flag's argument is not taken for the program"),
+    ("if x; then git commit -F - <<'EOF'\nnpm run dev\nEOF\nfi", 0, "a data sink after then is still a data sink"),
+    ("some-tool --flag <<EOF\nvite\nEOF", 2, "an unknown consumer of a heredoc is not assumed to treat it as data"),
+    ("gh pr create --body-file - <<'EOF'\nnpm run dev\nEOF", 0, "a PR body heredoc into gh is data"),
+    ("tee notes.md <<'EOF'\nnpm run dev\nEOF", 0, "a heredoc into tee is data"),
+    ("FOO=1 cat > x.md <<'EOF'\nnpm run dev\nEOF", 0, "a heredoc into cat behind an env assignment is data"),
+    ("git commit -m \"$(cat <<'EOF'\ndocs\nnpm run dev\nEOF\n)\" && lua <<'EOF'\nnpm run dev\nEOF", 2, "a data heredoc earlier does not hide an unlisted interpreter later"),
     ("echo vite", 0, "vite named as an echo argument is text"),
     ("npm install vite\necho done", 0, "vite installed, not launched"),
     ("git commit -m \"npm run dev\"", 0, "a quoted commit message is text"),
@@ -253,5 +277,39 @@ def check_main(case) -> bool:
 
 
 fails += _testlib.run_cases(MAIN_CASES, check_main)
+
+# --- interpreter regex: a wrapper's own flag argument never turns a directory into a program ---
+
+for _cmd, _label in (
+    ("sudo --user root git -C /x/node commit -F - <<'EOF'", "a node directory after sudo --user root git is an argument"),
+    ("flock f git -C /x/node commit -F - <<'EOF'", "a node directory after flock FILE git is an argument"),
+    ("sudo -n git -C /x/node commit -F - <<'EOF'", "a node directory after sudo -n git is an argument"),
+    ("chroot /x git -C /y/bash commit -F - <<'EOF'", "a bash directory after chroot ROOT git is an argument"),
+):
+    _ok = guard._INTERPRETER_RE.search(_cmd) is None
+    print(f"{'PASS' if _ok else 'FAIL'}: {_label}")
+    if not _ok:
+        fails.append(_label)
+
+# --- regex cost: a long run of wrapper flags must not backtrack exponentially ---
+
+for _cmd in ("flock " + "-w " * 40 + "x", "chroot " + "--user " * 40 + "x", "sudo " + "-u " * 40 + "x"):
+    _started = time.monotonic()
+    guard._INTERPRETER_RE.search(_cmd)
+    _elapsed = time.monotonic() - _started
+    _ok = _elapsed < 0.5
+    print(f"{'PASS' if _ok else 'FAIL'}: interpreter regex stays fast on {_cmd[:12]!r} x40 ({_elapsed:.2f}s, limit 0.5s)")
+    if not _ok:
+        fails.append("interpreter regex backtracks on " + _cmd[:12])
+
+# --- cost: one huge statement must not take quadratic time (a hook timeout shorter than that fails open) ---
+
+_started = time.monotonic()
+guard.is_dev_server_command(["echo"] + ["$(echo"] * 3000)
+_elapsed = time.monotonic() - _started
+_ok = _elapsed < 1.0
+print(f"{'PASS' if _ok else 'FAIL'}: 3000 command-substitution tokens are scanned in linear time ({_elapsed:.2f}s, limit 1s)")
+if not _ok:
+    fails.append("is_dev_server_command is quadratic in token count")
 
 sys.exit(_testlib.summarize(fails, style="count"))
