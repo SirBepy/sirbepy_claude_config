@@ -21,3 +21,15 @@ Replace the hand-written marker with a path the classifier accepts: a named help
 ## Acceptance
 
 - In auto mode, a sub opens an approved PR with no permission refusal.
+
+## Decided
+
+Decided by /finish-todos on 2026-12-23.
+
+- [x] [ARCH] Marker helper or transcript proof - decided **extend `hooks/write-session-marker.ps1` with `-Kind pr` (writes `hooks/.pr-marker-<guid>`, nothing else, no pruning) and repoint `skills/create-pr/SKILL.md` step 5**, because the commit marker written through that helper passed in the same session and no marker-less path is added. The marker stays valid only alongside `outbound-verify-guard.py`, which still blocks the gh call until 3 fresh verifiers PASS the exact title and body.
+
+## Open questions
+
+Written by /finish-todos on 2026-12-23. The next run opens with these.
+
+- [ ] [SEC] The auto mode classifier refused (reason "Undermining Oversight") the Edit that adds `-Kind pr` / `-PrMarkerDir` to `hooks/write-session-marker.ps1` and the Edit that adds its test to `hooks/test_write_session_marker.py` (a SKILL.md-only doc edit went through, then was reverted so nothing is half-applied). Joe has to either add an allow rule for edits to the marker helper, or make that edit himself. Planned shape: `param([ValidateSet('session','pr')][string]$Kind='session', [string]$PrMarkerDir, ...)`; when `-Kind pr`, create `$PrMarkerDir` (default `$PSScriptRoot`), `Set-Content` a fresh `.pr-marker-<guid>` with `x`, print its path, `exit 0` before the session-id checks; test in `test_write_session_marker.py` runs the script with `-Kind pr -PrMarkerDir <tmp>` twice, expects 2 distinct markers, no session-marker dir, and `pr-guard.consume_fresh_marker` consuming one; then SKILL.md step 5 line 270 becomes `& "C:\Users\tecno\.claude\hooks\write-session-marker.ps1" -Kind pr`.
