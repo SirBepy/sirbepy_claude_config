@@ -249,6 +249,13 @@ Not read at all (UNVERIFIED): Bazzar, Telebit, Protis.
 - Workflow trap: the shell hook blocks `>` redirects, so run the per-host listing scans from a small python runner
   (subprocess.Popen per host, stdout to a log file opened in python); one process per host keeps the 3 s per-host delay.
 
+## Smart home (SwitchBot Bot, Hub Mini), first run 2026-12-01
+
+- No roster category exists yet for smart home. eu.switch-bot.com answered HTTP 429 (Retry-After 60 s) to the web fetch tool and to
+  the honest-UA `.js` product endpoints, so its price was unread. Amazon.de and .it gave 503, Galaxus timed out, Alza.hr redirects to
+  alzashop.com/see-you-soon, mall.hr and idealo stay dropped. A sub-agent fan-out of 17 calls produced no shop-page price: read the
+  EU store by hand in a browser, or retry later with one request per minute.
+
 ## Black Friday facts (2026-11-25 read, for the next campaign)
 
 - Croatian campaigns announced for 2026-11-27 (hgspot opens 00:30) to Cyber Monday 2026-11-30 23:59.

@@ -261,39 +261,6 @@ At END of scan, append any new KNOWN-SAFE spots, NEVER-TOUCH additions, or a SCA
 
 Cap: 5 entries max. When at cap, drop the entry with the earliest date field before appending; if dates tie, drop the topmost entry. Never reorder remaining entries.
 
-- 2026-10-30: 2 read-only sonnet scouts (standard sweep, plus a per-repo inventory for a "delete stale
-  repos" idea that Joe dropped after /rate-it scored it 3/10). C: free 216.0/930.5G at scan, 211.2G at
-  delete time because other sessions were writing, 222.1G after. Deleted (each approved per item): 20
-  build-output dirs idle 21+ days, ~2.7G (git tracked none of them; VS Code extension `dist` dirs left
-  out), 3,546 Temp items older than 2 days (2 locked, left), and client-repo screenshots (zng-app/admin/
-  biller, revaire-mobile + its rev-7068 worktree, ~224M). Joe declined C:\tmp\cc-target 20.6G and
-  ~/.gradle caches 9.1G because both were used within 3 weeks, and HotS because he plays it. Both rules
-  are now in NEVER-TOUCH. In use, not offered: Ollama 111.8G (dashboard-a eval had qwen3.8:27b loaded),
-  Docker vhdx 34.5G, and HF/whisper 21.8G (the Conductor stt-sidecar, sirbepy_assistant and odysseus
-  load those models). Joe chose to keep the other ~8.7k Claude screenshots (~0.8G) in case he wants them.
-  Every big build (zng-app, joes_tabs, revaire-mobile, zng-biller, 16.6G) was under 21 days old.
-  Second round, same day, 222.1 to 267.3G free: 2 unpinned NDKs, 8 idle caches, ~/develop\flutter (not on
-  PATH), HF parakeet + whisper.cpp and ~/.cache\whisper\large-v3.pt (a scout confirmed nothing loads them,
-  dashboard-a's eval included), Meetily uninstalled with /S (its notes DB went to D:\Archive\Meetily
-  first, hash-checked), Zoom (its registered uninstaller was gone, so tmp_bin\Installer.exe /uninstall
-  ran instead), the Hytale game (`Roaming\Hytale\install` only, launcher kept), and ~7.6G of personal
-  files moved to D:\Archive. HF Qwen3-14B GGUF (8.4G) was kept: odysseus's app.db has a dormant endpoint
-  pinned to it. Facts worth reusing:
-  - robocopy double-counts HF cache dirs (a symlink plus its blob), so real size is about half.
-  - The "unattributed 80G" was a stale used-figure. Get-PSDrive was right and nothing was hidden.
-  - Docker prune never shrinks the vhdx, so it frees nothing on C:.
-  Third round, 274.4 to 291.3G free (31.3%, past the 30% target). HF Qwen3-14B deleted, plus odysseus,
-  which Joe has stopped using: its 9 unpushed commits were pushed to his fork first (gate skipped with his
-  OK, remote tip confirmed equal), then the clone and its AppData dirs were deleted. Joe ran
-  `powercfg /h off` for 12.7G after three scouts said remote wake doesn't need it. That wake runs on
-  WOL from S3 sleep and S5 shutdown, via the FRITZ!Box. Hibernation was on only as the Windows default,
-  and nobody had enabled it. /sleep-when-done and Conductor's sleep_pc now do a real S3 sleep instead of
-  an accidental hibernate. Joe also ran the C:\tmp 21-day sweep, with the keepers above excluded. Claude
-  then ran `git worktree prune` in cueline for the two C:\tmp worktrees. Yarn (1.0G) is still pending.
-  - The Claude Code harness's built-in system-path block ("Remove-Item on system path ... is blocked",
-    not destructive-command-guard) also refuses a Remove-Item call whose command line contains `\Yarn\`, a
-    robocopy `/E`, or a `C:\Program Files` Test-Path. Keep Remove-Item in its own call, with only literal
-    user paths in it.
 - 2026-11-04: Joe asked for "both disks", so D: was scanned (scanning only; deletes still need the gate).
   4 read-only sonnet scouts plus 2 verifiers. C: 293.8/930.5G free (31.6%, past the 30% target), so Joe
   said to skip C: deletes (about 8G of candidates: Temp over 2 days 4G, sirbepy_tauri_kit target 2G, 3 idle
@@ -371,6 +338,29 @@ Cap: 5 entries max. When at cap, drop the entry with the earliest date field bef
   - A scout left a scratch file `C:\tmp\__sweep_unused.xml` (55 KB) that Claude cannot delete (drive-root block).
   - After the worktree-target sweep, all other C: build output is under 21 days old; real headroom is the
     128G game and the pagefile, not caches.
+- 2026-12-15: C: 85.6G free (9.2%) at start, 148.0G after (other sessions also freed space during the hour-long scan). 1 sonnet scout, chart `c-drive-storage-map`.
+  Deleted (each approved): 6 idle Conductor sub `target` dirs 18.3G (newest file 11-23), 6 repos' screenshots over 30 days
+  (~1.5G), C:\tmp\av-v2 1.2G (per-path Remove-Item worked), fibo backend .venv 0.36G (delete ran, post-check blocked by the
+  working-dir sandbox, so unverified). Not offered: cargo-scratch ceb7895b (its sub-ceb7895b worktree still exists),
+  pomodoro-overlay .build-base (pomodoro-overlay.exe is running), Temp over 7 days 6.3G (named-dir reference grep timed out).
+  Facts worth reusing:
+  - Conductor per-sub target dirs live INSIDE each worktree (`.claude\worktrees\<sub>\target`, via the sub's `.cargo\config.toml`), not in cargo-scratch.
+  - `ollama ps` auto-starts the Ollama server; the scout had to kill it. Skip that line unless ollama.exe is already running.
+  - Round 2 same day (Joe: "we need to start deleting stuff"), 148 to ~215G free: 43 stale claude_conductor subs 26G (junctions unlinked
+    one by one; safe-remove-worktree.ps1 refuses them because their gitdir pointed at the old repo name claude_usage_in_taskbar), 150 closed,
+    clean, merged-or-pushed subs in 14 other repos ~24G via safe-remove-worktree.ps1 (branches kept), 3 `.build-base` seeds 17.5G,
+    Temp scratch patterns, cargo-scratch ceb7895b, job-hunt dl-godot, sirbepy_assistant hf-cache. Joe skipped Steam (HELLDIVERS 2 never launched, 23G).
+  - Sub worktrees are the main sink: Conductor's on_ended should remove a landed sub's tree but leaves `closed` ones, so cleanup is a repeat job.
+    Left behind: 69 risky (unpushed or dirty), 32 young, 4 handy parents with a `src` dir, fibo 37 closed subs holding 130-240 unpushed commits each (branch-only).
+  - Docker vhdx 63.8G is as big as its ~68G content; recreating it needs a volume backup first (n8n, dashboard-a pg, joes_tabs supabase). Joe asked "is this safe?", not yet decided.
+  - Ollama: all 6 models are referenced by dashboard-a (eval harness plus dev.ts:15 for qwen3.8:27b), nothing orphaned.
+  - Tool notes: a tool-made scout wrote C:\tmp scratch files; Claude CAN delete them per path. `ollama ps` starts the server.
+- 2026-12-20: C: 215.1G (12-16) had fallen to 99.0G in 4 days. Scout evidence: Conductor subs ~13G/day (63 subs since 12-16, 8 on 12-20 = ~30G of
+  their own `target`), plus Steam HELLDIVERS 2 23G, proposal-denoise 13.7G, Docker +5.5G, Temp +6.9G. daemon.log: the hourly sweep keeps closed
+  trees holding git-ignored files (.for_bepy, .dart_tool, test-results) and logs "freed 0 bytes" for the target sweep; filed into todo pc-2013.
+  Removed (approved): 160 closed subs idle 7+ days, 74.6G listed but C: gained only ~48.5G (concurrent writes by other chats, unmeasured gap).
+  Chart `c-drive-storage-map` now covers both disks with a free-space trend and a causes/improvements table. D: was 349.3G free (auto-sweep freed 118.8G on 12-19).
+  - Closed old-layout subs (`sub-<id>\tree`) are all BROKEN-LINK (gitdir points at old repo folder); compare tree to branch with a temp index, unlink junctions, then delete.
 - 2026-11-25: C: 156.5 to 211.5G free (22.7%), +55G. 1 sonnet scout (a full scan took about 50 min because builds were
   running), chart `c-drive-storage-map`. Deleted (each approved): Recycle Bin 6.4G, cargo-scratch ctx-limit, broker1,
   wt-dryrun-1714 (15.6G), 8,026 Temp items over 7 days (~1G only, most of Temp is loose), and C:\tmp\cc-target +

@@ -82,8 +82,8 @@ Handoff mode's confirm wording is defined in the contract's "Handoff mode" secti
 
 ## Cross-repo filing (target repo != current repo)
 
-Known target: claude-conductor is `C:\Users\tecno\Desktop\Projects\claude_usage_in_taskbar`
-(remote `SirBepy/claude_conductor`; the folder name predates the rename), so a report about the
+Known target: claude-conductor is `C:\Users\tecno\Desktop\Projects\claude_conductor`
+(remote `SirBepy/sir`; the folder and remote were renamed since the earlier `claude_usage_in_taskbar`), so a report about the
 Conductor app goes to `<that path>\.claude\todos\` without searching for the repo. Never answer
 such a report with a Drafts-panel message (Step 0).
 

@@ -106,7 +106,11 @@ story for Stevan, filed only after Joe says so.
      `kickoff.py eligible` (step 3) and `kickoff.py tickets` for Peter's or title-matched FE tickets,
      dropping legacy-flow-only (`lib/ui/loan_application/`), BE-waiting and already-implemented ones
      with `ticket-dismiss`.
-   - **Repo reader:** `kickoff.py leftovers` (unpushed commits, dirty files, claims per repo, then the
+   - **Repo reader:** first bring zng-api up to date, every kickoff (Joe, 2026-12-16: local zng-api was
+     behind): from the zng-app cwd run `git -C ../zng-api fetch`, then `git -C ../zng-api status -sb`;
+     if behind origin, `git -C ../zng-api pull --ff-only` (dirty tree: stash, pull, pop, never ask; a
+     failed pull is reported, never skipped). Report "zng-api: up to date" or the commits pulled; if
+     local zng-api is running, say it needs a restart to load them. Then `kickoff.py leftovers` (unpushed commits, dirty files, claims per repo, then the
      unsent drafts from every chat; a `no drafts store` line means unreadable, never report zero) and
      `kickoff.py todos` (open, claimed and stale todos per repo; read each TRIAGE file and record
      `todo-verdict`: urgent if dev-origin and recent, a stated precondition is now met per git, top of
