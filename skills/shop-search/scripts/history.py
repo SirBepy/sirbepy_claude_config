@@ -124,17 +124,21 @@ def main() -> None:
     s.add_argument("match_key")
     a = ap.parse_args()
     conn = connect(a.db)
-    if a.cmd == "ingest":
-        rows = json.load(open(a.rows_json, encoding="utf-8"))
-        new = sum(record(conn, r) for r in rows)
-        print(f"{len(rows)} rows read, {new} new observations appended to {a.db or default_path()}")
-    elif a.cmd == "show":
-        for r in snapshot(conn, a.category, max_price=a.max_price):
-            # last_seen, not price_changed_at: the latter is when the price last CHANGED, which can be weeks old.
-            print(f"{r['price']:>8.2f}  {r['shop']:<22} {r['name']}  [{r['last_seen'][:16]}]")
-    else:
-        for r in trend(conn, a.match_key):
-            print(f"{r['observed_at'][:16]}  {r['price']:>8.2f}  {r['shop']:<22} {r['name']}")
+    # Closed explicitly: an open handle on the db file blocks deleting it on Windows (a test's temp dir).
+    try:
+        if a.cmd == "ingest":
+            rows = json.load(open(a.rows_json, encoding="utf-8"))
+            new = sum(record(conn, r) for r in rows)
+            print(f"{len(rows)} rows read, {new} new observations appended to {a.db or default_path()}")
+        elif a.cmd == "show":
+            for r in snapshot(conn, a.category, max_price=a.max_price):
+                # last_seen, not price_changed_at: the latter is when the price last CHANGED, which can be weeks old.
+                print(f"{r['price']:>8.2f}  {r['shop']:<22} {r['name']}  [{r['last_seen'][:16]}]")
+        else:
+            for r in trend(conn, a.match_key):
+                print(f"{r['observed_at'][:16]}  {r['price']:>8.2f}  {r['shop']:<22} {r['name']}")
+    finally:
+        conn.close()
 
 
 if __name__ == "__main__":
