@@ -292,11 +292,15 @@ For each row include: Story ID, Title, Literal Shortcut state, Current Release, 
 
 ### 9. Confirmation gates
 
-**Scope rule, before any gate (dev, 2026-11-06): only the dev's own FE work.** Drop any ticket
-whose title starts `BE:` or whose matched work is another developer's (Stevan's backend tickets,
-even when the dev owns the card or one FE commit references it): no Release, no fields, no move.
-The dev's words: "dont move any of stevans tickets, move just the FE stuff... that should be
-obvious". Drop tickets in another workflow too (the `UI Design` workflow's design tickets).
+**Scope rule, before any gate (dev, 2026-11-06): only the FE work, decided by what the work is, never by who owns the card.**
+Drop a ticket whose title starts `BE:` or whose shipped commits are all in zng-api (Stevan's
+backend work, even when the dev owns the card or one FE commit references it): no Release, no
+fields, no move. Keep a ticket with shipped commits in zng-app, zng-admin or zng-biller, whoever
+owns the card, and flag it "owned by <name>" in the report and the gates. The dev's words: "dont
+move any of stevans tickets, move just the FE stuff... that should be obvious". Past incident
+(2026-11-10): sc-56647, an FE ticket Stevan owned with commits in zng-app, was recommended "leave it
+for Stevan" by the old owner-based reading; the dev chose "Include it" and it was closed on FE
+1.1.0+5. Drop tickets in another workflow too (the `UI Design` workflow's design tickets).
 
 **Plain words in the report and the card.** The dev does not know this skill's internal
 `high`/`medium`/`low` confidence or `D1`/`D2` labels ("idk what these high/medium things are").
