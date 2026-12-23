@@ -193,28 +193,6 @@ At END of scan, append any new KNOWN-SAFE spots, NEVER-TOUCH additions, or a SCA
 
 Cap: 5 entries max. When at cap, drop the entry with the earliest date field before appending; if dates tie, drop the topmost entry. Never reorder remaining entries.
 
-- 2026-11-15 (evening): C: was at 4.2/930.5G free (12G at start) after a 128G game plus about 50G/day of Conductor
-  sub builds. Joe was in a hurry, so no chart, and the two sonnet scouts were stopped part-way. Claude sized the
-  likely spots itself: Docker 48.6G and Ollama 47.9G (both in use), cc-target 20.6G and cargo-target-c 15.1G
-  (under the 21-day rule), gradle caches 8.9G (12 days idle), LocalAppData\Temp 10.7G (only 1.25G over 7 days).
-  The real hit was Conductor's per-sub cargo targets: 29 dirs, 248.7G under claude_usage_in_taskbar and
-  asset-vault. 22 idle ones (newest file 4.4h+, no process naming the sub folder, no reparse points) went on one
-  card and were deleted: C: 4.18 to 169.81G free (+165.6G, 0 paths left). Skipped 7 (touched under 3h or named
-  by a process). Facts worth reusing:
-  - Go straight to the Conductor worktree `target` dirs (now the `worktree` group of `quick-scan.ps1`, which sizes whole worktree dirs; project memory conductor-sub-target-dirs-fill-c); it refills
-    about 50G/day until todo pc-1757 ships. Skipping the broad scan is right when C: is under 5% free.
-  - The auto-mode classifier denied a Temp `Remove-Item` pipeline (hex/tmp names, 2 days) even after the card
-    was approved, but allowed a per-path `Remove-Item -LiteralPath` loop over an explicit list file.
-  - A shell write with `Out-File` or `>>` is blocked by shell-content-write-guard; use `[System.IO.File]::WriteAllLines`.
-  Second pass the same evening (full 2-scout scan, chart `c-drive-storage-map`): C: 168.1 to 169.8G. Only
-  `rustup toolchain uninstall 1.93.1` (1.6G) ran; Joe declined `AppData\Local\sirbepy` whisper models+venv (5.1G).
-  Kept by rule or evidence: Granblue Relink 128.4G (Steam, played 2026-11-12), Docker and Ollama (in use), HF
-  `faster-whisper-large-v3-turbo` 3G (default model of Conductor `stt-sidecar\engine.py:69`), NDK versions
-  (pinned by barnahus, mindful, zng-app builds). Pagefile is 30G and machine peak use 3.9G of 31.7G RAM, so
-  capping it near 8G would free about 20G (system setting, not offered as a delete). Facts worth reusing:
-  - A scout left a scratch file `C:\tmp\__sweep_unused.xml` (55 KB) that Claude cannot delete (drive-root block).
-  - After the 2026-11-15 worktree `target` sweep, all other C: build output is under 21 days old; real headroom is the
-    128G game and the pagefile, not caches.
 - 2026-12-15: C: 85.6G free (9.2%) at start, 148.0G after (other sessions also freed space during the hour-long scan). 1 sonnet scout, chart `c-drive-storage-map`.
   Deleted (each approved): 6 idle Conductor sub `target` dirs 18.3G (newest file 11-23), 6 repos' screenshots over 30 days
   (~1.5G), C:\tmp\av-v2 1.2G (per-path Remove-Item worked), fibo backend .venv 0.36G (delete ran, post-check blocked by the
@@ -253,3 +231,14 @@ Cap: 5 entries max. When at cap, drop the entry with the earliest date field bef
   Biggest rows: Conductor worktrees 286G over 463 dirs (14.5G top), Docker vhdx 69.3G, Ollama 47.9G (running), Temp 21.3G, .cache 22.1G, pagefile 38G, HELLDIVERS 2 23G.
   - robocopy `/MT:4` plus a 4-wide pool is gentle enough to run beside builds; `/MT:8` serial walks were not faster than a pool of small tasks.
   - A .NET `EnumerateFiles` size walk was 2x slower than robocopy /L on Temp (92 s vs 48 s for 817k files): keep robocopy.
+- 2026-12-23 (same day, the run before the speed rewrite): C: 84.6 to 119.1G free (9.1% to 12.8%), +34.5G, other chats also wrote and freed during the 74 min scout.
+  The scout (1 sonnet, 30 tool calls, 74 min) was the slow part, which the rewrite above fixes. Deleted (each approved on one card): 12 idle Conductor subs 14.6G
+  (newest file 25 to 37 days; tree compared with its branch via a temp index with `core.autocrlf=true`, 0 diffs; 1,653 node_modules junctions each unlinked with
+  `[IO.Directory]::Delete`, branches kept, 3 of them unmerged and not on origin), Temp over 7 days 31,531 items 10.7G (per-path loop over a list file, 4 min with
+  `ForEach-Object -Parallel -ThrottleLimit 12`), claude_conductor android `app\build` 2.78G, 4 idle C:\tmp dirs 1.7G (amp56410, av-d06e, av-v4, sentry-linux-proof).
+  Joe kept `stt-sidecar\.venv` 2.23G. Not offered: Docker 76G, Ollama 48G, HF cache 21G (all in use), 28 subs spawned at 00:30 today (3.66G each, young), mc263 (Minecraft rule),
+  git-email-backup (maybe a backup). Left on the list: 215G of young Conductor worktrees, claude_conductor target 37G (cargo running), cueline worktrees 21G.
+  - `git diff` against a temp index shows every file as modified on this PC unless `core.autocrlf=true`; the first pass read as thousands of dirty files.
+  - `git status` in these broken-link trees dies on the dead submodule gitdir; use `diff --name-only --ignore-submodules=all` plus `ls-files -o --exclude-standard`.
+  - A `-Parallel` Temp walk of 34k dirs is 305 s; the named-dir regex needs `{19,22}` for the 21-char random names or 9k of them look descriptive.
+  - Joe asked the Conductor chats to be told: posted a broadcast to peers that old subs are being deleted, with the 00:30 fan-out figure.
