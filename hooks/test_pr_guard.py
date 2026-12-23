@@ -192,6 +192,8 @@ with tempfile.TemporaryDirectory() as tmp:
         ("gh pr edit 99 -R other/repo", [("99", "other/repo")], "-R after the target reaches the lookup"),
         ("gh pr edit 99 --repo=other/repo", [("99", "other/repo")], "--repo=value after the target reaches the lookup"),
         ("gh -R other/repo pr edit 99", [("99", "other/repo")], "-R before pr reaches the lookup"),
+        ("gh pr edit 99 -Rother/repo", [("99", "other/repo")], "a glued -Rvalue after the target reaches the lookup"),
+        ("gh -Rother/repo pr edit 99", [("99", "other/repo")], "a glued -Rvalue before pr reaches the lookup"),
         ("gh pr edit 99", [("99", None)], "no repo flag means the cwd's repo"),
     ):
         seen.clear()

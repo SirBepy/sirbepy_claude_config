@@ -107,6 +107,15 @@ _EDIT_VALUE_FLAGS = {
 }
 
 
+def _glued_repo(tok: str) -> str | None:
+    """The repo named by a one-word repo flag: `--repo=o/r` or the short `-Ro/r`."""
+    if tok.startswith("--repo="):
+        return tok.split("=", 1)[1]
+    if tok.startswith("-R") and not tok.startswith("--") and len(tok) > 2:
+        return tok[2:]
+    return None
+
+
 def _edit_operands(operands: list[str]) -> tuple[list[str], str | None]:
     """`(targets, repo)` of a `gh pr edit` operand list: every word that is not a flag
     or a flag's value, and the `-R`/`--repo` value if one is given."""
@@ -115,8 +124,8 @@ def _edit_operands(operands: list[str]) -> tuple[list[str], str | None]:
     i = 0
     while i < len(operands):
         tok = operands[i]
-        if tok.startswith("--repo="):
-            repo = tok.split("=", 1)[1]
+        if _glued_repo(tok):
+            repo = _glued_repo(tok)
         elif tok.startswith("-"):
             if tok in _EDIT_VALUE_FLAGS and i + 1 < len(operands):
                 if tok in ("-R", "--repo"):
@@ -174,8 +183,7 @@ def _pr_calls(tokens: list[str]):
                     repo = tokens[j + 1]
                 j += 2
             else:
-                if tokens[j].startswith("--repo="):
-                    repo = tokens[j].split("=", 1)[1]
+                repo = _glued_repo(tokens[j]) or repo
                 j += 1
         if j < len(tokens) and command_word(tokens[j]) == "pr":
             k = j + 1
@@ -186,8 +194,7 @@ def _pr_calls(tokens: list[str]):
                         repo = tokens[k + 1]
                     k += 2
                 else:
-                    if tokens[k].startswith("--repo="):
-                        repo = tokens[k].split("=", 1)[1]
+                    repo = _glued_repo(tokens[k]) or repo
                     k += 1
             if k < len(tokens):
                 action = command_word(tokens[k])

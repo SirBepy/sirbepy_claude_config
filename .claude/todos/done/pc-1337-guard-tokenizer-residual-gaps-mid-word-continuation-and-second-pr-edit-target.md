@@ -33,4 +33,5 @@ Add the payloads to `hooks/test_commit_guard.py`, `hooks/test_push_read_gate.py`
 
 ## Notes
 
-- 2026-12-23 /finish-todos: shell_word_variants also reads a bash backslash-newline as nothing (join_bash_continuations), pr-guard requires every gh pr edit target owned (edit_targets), commit pathspec stops at redirection tokens, commit-guard regex fallback tries both continuation readings. Red-first via tools/red-check.ps1; tests in test_commit_guard.py, test_push_read_gate.py, test_pr_guard.py.
+- 2026-12-23 /finish-todos: shell_word_variants also reads a bash backslash-newline as nothing (join_bash_continuations), pr-guard requires every gh pr edit target owned (edit_calls: operands parsed with a value-flag table, -R/--repo/-Rvalue reach the ownership lookup), commit pathspec skips redirect tokens and their targets but keeps later paths, commit-guard regex fallback tries both continuation readings. Red-first via tools/red-check.ps1; tests in test_commit_guard.py, test_push_read_gate.py, test_pr_guard.py.
+- 2026-12-23 residuals not built (found by fresh review): a `GH_REPO=o/r` env prefix is not read as the repo; in the commit pathspec a `&>file` or `>|file` redirect still stops the scan at its `&` or `|`, so paths written after it skip the prefilter re-check.
