@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Measured wall-clock durations of past Claude sessions, for grounding time estimates.
 
-Reads every session transcript (~/.claude*/projects/*/*.jsonl, or the dirs named by
---root), takes the first and last event timestamp as wall time, and sums only the gaps
+Reads the --limit (default 500) most recently modified session transcripts
+(~/.claude*/projects/*/*.jsonl, or the dirs named by --root; 0 = all), takes the first and last event timestamp as wall time, and sums only the gaps
 shorter than --idle minutes as active time (a gap longer than that is Joe away, not work).
 The job text is the first queued brief or first user message, so a keyword search finds
 comparable past jobs.
 
-    python3 durations.py                      # summary over all sessions
+    python3 durations.py                      # summary over the newest sessions
     python3 durations.py --match "skill,todo" # only sessions whose job text has ALL keywords
     python3 durations.py --subs --list 10     # only sub-chat worktree sessions, list newest 10
 
