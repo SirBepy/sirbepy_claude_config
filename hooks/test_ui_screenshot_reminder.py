@@ -127,7 +127,7 @@ def integration_checks() -> list[str]:
         t0 = time.time()
         ui_file = repo_c / "lib" / "ui" / "widget.dart"
         touch(ui_file, t0)
-        transcript_c = write_transcript(repo_c, [("Edit", {"file_path": str(ui_file)})])
+        transcript_c = write_transcript(repo_c, [("Edit", {"file_path": str(ui_file)}), ("mcp__cc_conductor__show_preview", {"slug": "frame"})])
         touch(repo_c / ".for_bepy" / "screenshots" / "sess-1" / "shot.png", t0 + 100)
         # Sanity: screenshot already postdates the only edit -> quiet here.
         pre = run_hook(str(repo_c), session_c, str(transcript_c))
@@ -152,7 +152,7 @@ def integration_checks() -> list[str]:
         t0 = time.time()
         ui_file_d = repo_d / "lib" / "ui" / "widget.dart"
         touch(ui_file_d, t0)
-        transcript_d = write_transcript(repo_d, [("Edit", {"file_path": str(ui_file_d)})])
+        transcript_d = write_transcript(repo_d, [("Edit", {"file_path": str(ui_file_d)}), ("mcp__cc_conductor__show_preview", {"slug": "frame"})])
         touch(repo_d / ".for_bepy" / "screenshots" / "sess-1" / "shot.png", t0 + 100)
         proc = run_hook(str(repo_d), session_d, str(transcript_d))
         silent = proc.stdout.strip() == "" and proc.returncode == 0
@@ -367,6 +367,7 @@ def run_multirepo_freshness_regression() -> list[str]:
         transcript = write_transcript(repo_a, [
             ("Write", {"file_path": str(ui_file_a)}),
             ("Edit", {"file_path": str(ui_file_b)}),
+            ("mcp__cc_conductor__show_preview", {"slug": "frame"}),
         ])
         proc = run_hook(str(repo_a), session, str(transcript))
         silent = proc.stdout.strip() == "" and proc.returncode == 0
@@ -406,6 +407,49 @@ def run_stop_feedback_boundary_regression() -> list[str]:
     return fails
 
 
+def run_shown_to_joe_regression() -> list[str]:
+    """A PNG on disk that nothing showed to Joe does not silence the reminder
+    (a `test:view` harness once wrote 29 frames Joe never saw). Only a show call
+    AFTER the last UI edit does: show_preview, SendUserFile, or a Read of an
+    image under .for_bepy/screenshots/."""
+    fails: list[str] = []
+    tmp = Path(tempfile.mkdtemp(prefix="ui-reminder-shown-"))
+    show = ("mcp__cc_conductor__show_preview", {"slug": "frame"})
+    try:
+        def case(label: str, name: str, blocks_for, expect_fire: bool) -> None:
+            repo = tmp / name
+            repo.mkdir()
+            init_repo(repo)
+            t0 = time.time()
+            ui_file = repo / "src" / "App.tsx"
+            touch(ui_file, t0)
+            touch(repo / ".for_bepy" / "screenshots" / "s1" / "shot.png", t0 + 100)
+            transcript = write_transcript(repo, blocks_for(repo, ui_file))
+            proc = run_hook(str(repo), f"test-{uuid.uuid4()}", str(transcript))
+            fired = '"decision": "block"' in proc.stdout
+            ok = fired == expect_fire and proc.returncode == 0
+            print(f"[{'PASS' if ok else 'FAIL'}] shown-to-Joe: {label} -> exit={proc.returncode} stdout={proc.stdout.strip()!r}")
+            if not ok:
+                fails.append(f"shown: {label}")
+
+        edit = lambda f: ("Edit", {"file_path": str(f)})
+        case("harness PNG on disk, nothing shown, fires", "none", lambda r, f: [edit(f), ("Bash", {"command": "pnpm test:view"})], True)
+        case("show_preview after the edit stays quiet", "show", lambda r, f: [edit(f), show], False)
+        case("show_preview BEFORE a later edit fires", "before", lambda r, f: [edit(f), show, edit(f)], True)
+        case("SendUserFile after the edit stays quiet", "send", lambda r, f: [edit(f), ("SendUserFile", {"file_path": str(r / "x.png")})], False)
+        case(
+            "Read of a screenshots-folder image after the edit stays quiet", "readshot",
+            lambda r, f: [edit(f), ("Read", {"file_path": str(r / ".for_bepy" / "screenshots" / "s1" / "shot.png")})], False,
+        )
+        case(
+            "Read of an unrelated image does not count", "readother",
+            lambda r, f: [edit(f), ("Read", {"file_path": str(r / "assets" / "logo.png")})], True,
+        )
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return fails
+
+
 def run() -> int:
     fails = (
         _testlib.run_cases(UNIT_CASES, check_unit)
@@ -415,6 +459,7 @@ def run() -> int:
         + run_cwd_drift_regression()
         + run_multirepo_freshness_regression()
         + run_stop_feedback_boundary_regression()
+        + run_shown_to_joe_regression()
     )
     return _testlib.summarize(fails)
 

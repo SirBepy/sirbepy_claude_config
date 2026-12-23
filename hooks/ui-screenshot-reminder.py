@@ -21,6 +21,10 @@ for the screenshot-freshness scan is resolved from the edited file's own git
 root, not payload["cwd"] (which follows the last Bash cwd and can drift to a
 different repo than the one actually edited).
 
+A PNG on disk is not proof Joe saw it (a `test:view` harness once wrote 29
+frames he never saw), so the mtime compare is only the cheap first gate: the
+turn must also show a frame after its last UI edit (shown_after_last_ui_edit).
+
 Non-blocking by design: any internal error must exit 0 silently (see the
 bottom try/except), same as em-dash-guard. A missed reminder is fine; a
 wedged Stop event is not.
@@ -85,6 +89,41 @@ def turn_edited_paths(transcript_path: str) -> list[str]:
         if isinstance(p, str) and p:
             paths.append(p)
     return paths
+
+
+SHOW_TOOL_SUFFIXES = {"show_preview", "SendUserFile"}
+IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+
+
+def is_show_call(name: str, tool_input: dict) -> bool:
+    """A tool call that puts an image in front of Joe: a preview push, a file
+    send, or a Read of an image under a screenshots folder (the chat renders a
+    Read image inline). Reading an arbitrary image elsewhere shows nothing of
+    the change, so it does not count."""
+    suffix = name.rsplit("__", 1)[-1] if "__" in name else name
+    if suffix in SHOW_TOOL_SUFFIXES:
+        return True
+    if suffix != "Read":
+        return False
+    p = (tool_input.get("file_path") or "").replace("\\", "/")
+    return Path(p).suffix.lower() in IMAGE_EXTENSIONS and "/.for_bepy/screenshots/" in p
+
+
+def shown_after_last_ui_edit(transcript_path: str) -> bool:
+    """True when this turn shows Joe a frame AFTER its last UI edit, judged by
+    transcript order: a PNG a test harness wrote to disk was never seen, and a
+    frame shown before a later edit no longer covers it."""
+    if not transcript_path:
+        return False
+    last_ui = last_show = -1
+    for i, (name, tool_input) in enumerate(iter_turn_tool_uses(transcript_path)):
+        suffix = name.rsplit("__", 1)[-1] if "__" in name else name
+        p = tool_input.get("file_path") or tool_input.get("notebook_path")
+        if suffix in EDIT_TOOL_SUFFIXES and isinstance(p, str) and is_ui_path(p):
+            last_ui = i
+        if is_show_call(name, tool_input):
+            last_show = i
+    return last_show > last_ui
 
 
 def newest_mtime(paths: list[Path]) -> float | None:
@@ -152,7 +191,7 @@ def main() -> None:
     newest_ui_file = newest_path(ui_files)
     repo_root = git_repo_root(newest_ui_file.parent) or payload.get("cwd") or "."
     screenshot_mtime = newest_screenshot_mtime(repo_root)
-    if screenshot_mtime is not None and screenshot_mtime >= ui_mtime:
+    if screenshot_mtime is not None and screenshot_mtime >= ui_mtime and shown_after_last_ui_edit(transcript_path):
         sys.exit(0)
 
     print(json.dumps({"decision": "block", "reason": REMINDER_TEXT}))

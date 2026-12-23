@@ -30,3 +30,7 @@
 - A turn that edits a `.css` file, runs a harness that writes PNGs, and shows nothing gets the reminder.
 - A turn that shows a fresh frame does not.
 - `python ci/run_hook_tests.py` is green and the hook still finishes inside its Stop timeout.
+
+## Notes
+
+- 2026-12-23 (/finish-todos G4): ui-screenshot-reminder.py stays quiet only when the mtime gate passes AND the turn made a show call (show_preview, SendUserFile, or a Read of an image under .for_bepy/screenshots/) after its last UI edit, by transcript order. Harness-written PNGs with no show call, a show before a later edit, and a Read of an unrelated image all still remind. Tests in hooks/test_ui_screenshot_reminder.py run_shown_to_joe_regression, red-checked. Not covered: a show_preview of an inline HTML mockup with no PNG on disk still reminds (mtime gate unchanged, per Approach step 3).
