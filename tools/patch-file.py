@@ -18,6 +18,8 @@ of earlier pairs. `old`/`new` content is matched line-ending-agnostically
 restored on write.
 """
 
+from __future__ import annotations
+
 import argparse
 import json
 import sys

@@ -20,6 +20,8 @@ Claude Code (`git -C ~/.claude checkout -- hooks/_hooklib.py`), and write this
 file in ONE Write call so no reader ever sees it half-finished.
 """
 
+from __future__ import annotations
+
 import json
 import os
 import re

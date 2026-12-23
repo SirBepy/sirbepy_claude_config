@@ -65,6 +65,8 @@ those out of the fast-checks floor, and a Stop hook is the worst place to
 violate that (todo's own Notes section).
 """
 
+from __future__ import annotations
+
 import json
 import os
 import re

@@ -7,6 +7,8 @@ with a stub `gh` prepended onto PATH that logs every invocation instead of
 touching the real gh CLI or its real logged-in accounts.
 """
 
+from __future__ import annotations
+
 import json
 import os
 import shutil

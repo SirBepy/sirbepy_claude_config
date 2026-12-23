@@ -15,6 +15,8 @@ Pure structural check on the string - no HTML parsing, no DOM diffing. Fails
 open on any hook error so a bug here can never block a legitimate preview.
 """
 
+from __future__ import annotations
+
 import sys
 from pathlib import Path
 

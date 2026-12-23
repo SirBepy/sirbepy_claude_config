@@ -57,6 +57,8 @@ in the pruning helper is swallowed locally so a bug there can never affect
 this guard's own allow/deny decision.
 """
 
+from __future__ import annotations
+
 import os
 import re
 import shutil

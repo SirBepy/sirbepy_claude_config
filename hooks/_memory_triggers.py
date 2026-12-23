@@ -33,6 +33,8 @@ State lives in hooks/.memory-triggers/ (gitignored): table.json, plus one
 fired-set file per session so a memory is injected once per session.
 """
 
+from __future__ import annotations
+
 import json
 import os
 import re

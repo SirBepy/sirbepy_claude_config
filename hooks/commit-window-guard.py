@@ -64,6 +64,8 @@ Fails open on any hook error, same as push-gate.py: a bug here must never
 block every commit everywhere.
 """
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import importlib.util

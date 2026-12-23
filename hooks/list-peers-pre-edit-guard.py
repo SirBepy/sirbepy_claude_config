@@ -40,6 +40,8 @@ PreToolUse sensor above still catches any peer commit that lands between two
 of this session's edits, which is the case todo 895 was filed for.
 """
 
+from __future__ import annotations
+
 import hashlib
 import json
 import shlex

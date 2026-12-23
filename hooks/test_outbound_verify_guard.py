@@ -11,6 +11,8 @@ three delivery shapes the harness actually uses (checked against live transcript
 a sync hand-back enqueued BEFORE the tool_result that names its agentId.
 """
 
+from __future__ import annotations
+
 import hashlib
 import json
 import os

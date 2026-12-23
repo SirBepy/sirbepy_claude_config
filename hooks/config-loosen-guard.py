@@ -43,6 +43,8 @@ literal escape route, since in a headless run `ask` is enforced as deny.
 Fails open on any hook error.
 """
 
+from __future__ import annotations
+
 import difflib
 import re
 import sys

@@ -11,6 +11,8 @@ way it judges the curl twin, that the old command-string path still works, and t
 test_outbound_verify_guard.py.
 """
 
+from __future__ import annotations
+
 import contextlib
 import io
 import json

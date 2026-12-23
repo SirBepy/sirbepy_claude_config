@@ -28,6 +28,8 @@ Fails open on any hook error, same philosophy as every other guard here: a
 bug in this file must never permanently block git push in every session.
 """
 
+from __future__ import annotations
+
 import re
 import sys
 from pathlib import Path

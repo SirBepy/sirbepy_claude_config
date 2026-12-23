@@ -16,6 +16,8 @@ hook that misfires blocks every live session's turn from ending, with no
 in-session way to flip it off.
 """
 
+from __future__ import annotations
+
 import json
 import os
 import re

@@ -33,6 +33,8 @@ CLI, for skills and scripts:
                                                    records HEAD as pushable
 """
 
+from __future__ import annotations
+
 import argparse
 import importlib.util
 import json

@@ -23,6 +23,8 @@ marker prefix (`.commit-marker-session-`), which shares this directory and
 this glob but is a persistent marker, not a disposable one.
 """
 
+from __future__ import annotations
+
 import time
 from pathlib import Path
 

@@ -31,6 +31,8 @@ Also checks the dispatch's own `model` input is present and non-empty (todo
 design, so it has no `model` param to give.
 """
 
+from __future__ import annotations
+
 import sys
 from pathlib import Path
 

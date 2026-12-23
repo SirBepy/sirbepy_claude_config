@@ -29,6 +29,8 @@ pin logic above. `fvm` is missing from Bash's PATH on this machine, so
 silently skipped check. PowerShell commands are untouched.
 """
 
+from __future__ import annotations
+
 import os
 import re
 import sys

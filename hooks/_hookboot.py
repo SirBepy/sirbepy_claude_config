@@ -31,6 +31,8 @@ Keep this file tiny and stdlib-only: it is the one module every hook imports
 before anything else can be retried.
 """
 
+from __future__ import annotations
+
 import importlib
 import os
 import sys

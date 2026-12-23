@@ -37,6 +37,8 @@ on the command itself does not reach this hook. If you do, use a real
 reachable phone number, never a generated one, and run no negative tests.
 """
 
+from __future__ import annotations
+
 import os
 import re
 import sys

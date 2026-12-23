@@ -30,6 +30,8 @@ bottom try/except), same as em-dash-guard. A missed reminder is fine; a
 wedged Stop event is not.
 """
 
+from __future__ import annotations
+
 import json
 import sys
 from pathlib import Path

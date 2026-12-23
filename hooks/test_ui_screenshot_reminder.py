@@ -6,6 +6,8 @@ Run directly: python hooks/test_ui_screenshot_reminder.py
 Exits 0 on all-pass, 1 on any failure, printing a PASS/FAIL line per case.
 """
 
+from __future__ import annotations
+
 import json
 import os
 import shutil

@@ -22,6 +22,8 @@ Names proven loaded are cached per session in the temp dir so the transcript
 Fails open on any internal error: this runs on every Conductor tool call.
 """
 
+from __future__ import annotations
+
 import json
 import re
 import sys

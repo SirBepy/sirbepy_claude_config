@@ -22,6 +22,8 @@ Override: set CLAUDE_GIT_WORKDIR_GUARD_BYPASS=1 to bypass if this hook
 itself misfires.
 """
 
+from __future__ import annotations
+
 import os
 import re
 import shlex

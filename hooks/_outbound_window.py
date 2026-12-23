@@ -15,6 +15,8 @@ a commit does not post a ticket. Joe's yes is recorded with, in its own tool cal
 Fails open on any error, like the commit window: a bug here must never block every ticket.
 """
 
+from __future__ import annotations
+
 import importlib.util
 import sys
 from pathlib import Path

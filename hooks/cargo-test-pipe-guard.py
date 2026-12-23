@@ -57,6 +57,8 @@ of statement, or right after `|`/`;`/`&`/`(`/`{`/newline, mod whitespace) -
 naive `|` split, same day 780 shipped (todo 881).
 """
 
+from __future__ import annotations
+
 import json
 import re
 import sys

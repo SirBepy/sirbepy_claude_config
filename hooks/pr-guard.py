@@ -22,6 +22,8 @@ Override: set CLAUDE_PR_HOOK_BYPASS=1 in this session's environment
 this hook.
 """
 
+from __future__ import annotations
+
 import os
 import shutil
 import subprocess

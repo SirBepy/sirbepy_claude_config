@@ -10,6 +10,8 @@ shared module broken at start and repaired while the guard sleeps in its retry.
 A module that stays broken must still fail closed (exit 2), never go quiet.
 """
 
+from __future__ import annotations
+
 import json
 import re
 import shutil

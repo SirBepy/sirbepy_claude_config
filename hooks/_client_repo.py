@@ -9,6 +9,8 @@ CLI, for skills and scripts that cannot import this:
                                                      (F defaults to refs/client-repos.txt)
 """
 
+from __future__ import annotations
+
 import argparse
 import re
 import subprocess

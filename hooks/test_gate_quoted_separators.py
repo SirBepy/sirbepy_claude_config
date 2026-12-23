@@ -10,6 +10,8 @@ a case where the same text is unquoted and MUST still split (these are
 fail-closed gates, so the negative proves a real chained command is still seen).
 """
 
+from __future__ import annotations
+
 import json
 import os
 import subprocess

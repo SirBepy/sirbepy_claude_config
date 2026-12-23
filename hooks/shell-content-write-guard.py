@@ -36,6 +36,8 @@ config/authored-content write. Carved out narrowly below: bare `git show`/
 `>>`) to a path outside the current repo.
 """
 
+from __future__ import annotations
+
 import re
 import sys
 from pathlib import Path

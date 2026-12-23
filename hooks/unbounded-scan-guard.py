@@ -23,6 +23,8 @@ the accepted gap for staying out of quoted text. Fails open on any hook
 error so a bug here can never block shell work.
 """
 
+from __future__ import annotations
+
 import os
 import re
 import sys

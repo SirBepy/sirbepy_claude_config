@@ -30,6 +30,8 @@ todo's own body points mostly at paths outside the repo being written to.
 heuristic cannot have, so a false positive here must never refuse the write.
 """
 
+from __future__ import annotations
+
 import re
 import sys
 from pathlib import Path

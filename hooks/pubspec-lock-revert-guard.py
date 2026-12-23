@@ -20,6 +20,8 @@ Any git/marker failure fails open silently; a missed revert is a future
 manual chore, never worth surfacing or blocking a Flutter session over.
 """
 
+from __future__ import annotations
+
 import hashlib
 import json
 import re

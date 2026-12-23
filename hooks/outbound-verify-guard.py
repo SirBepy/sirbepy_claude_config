@@ -42,6 +42,8 @@ PASS verdicts cover a given text) lives in the sibling `_outbound_verify_transcr
 imported below alongside `_hooklib`.
 """
 
+from __future__ import annotations
+
 import hashlib
 import json
 import os

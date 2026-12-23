@@ -17,6 +17,8 @@ Imported through the guards' own loud try/except, like `_hooklib`: a broken file
 guards that import it (fail closed), never disarms them.
 """
 
+from __future__ import annotations
+
 import json
 import os
 import re

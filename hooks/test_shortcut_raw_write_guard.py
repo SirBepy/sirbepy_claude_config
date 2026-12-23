@@ -5,6 +5,8 @@ Exits 0 on all-pass, 1 on any failure. No network: the story fetch and the
 env loader are stubbed, and transcripts are temp files.
 """
 
+from __future__ import annotations
+
 import json
 import tempfile
 from pathlib import Path

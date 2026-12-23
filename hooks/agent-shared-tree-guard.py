@@ -39,6 +39,8 @@ the payload, so `is_agent_call` is false and this hook exits 0 before any
 command matching happens.
 """
 
+from __future__ import annotations
+
 import shlex
 import sys
 from pathlib import Path
