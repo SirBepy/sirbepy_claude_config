@@ -337,6 +337,31 @@ class MineCommand(unittest.TestCase):
         self.assertEqual(out.strip(), '0 stories owned by josipmui in In Progress')
 
 
+class SearchCap(unittest.TestCase):
+    def pages(self, per_page, more):
+        def api_get(path, token):
+            return {'data': [{'id': 1}] * per_page, 'next': '/api/v3/search/stories?page=2' if more else None}
+        return api_get
+
+    def test_a_walk_cut_at_the_cap_with_a_next_page_is_flagged_truncated(self):
+        with mock.patch.object(kickoff, 'api_get', self.pages(25, True)):
+            hits, truncated = kickoff.search_capped('t', 'q', cap=50)
+        self.assertEqual((len(hits), truncated), (50, True))
+
+    def test_a_walk_that_ends_on_its_own_is_not_truncated(self):
+        with mock.patch.object(kickoff, 'api_get', self.pages(25, False)):
+            self.assertEqual(kickoff.search_capped('t', 'q', cap=50)[1], False)
+
+    def test_mine_warns_on_stderr_when_the_list_is_cut_short(self):
+        err = io.StringIO()
+        with mock.patch.object(kickoff, 'api_get', lambda path, token: [{'states': [{'id': 1, 'name': 'Done'}]}] if path == '/workflows'
+                               else {'data': [], 'next': '/api/v3/search/stories?page=2'}), \
+                mock.patch.object(kickoff, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}), \
+                mock.patch.object(kickoff, 'search_capped', lambda *a, **k: ([], True)), contextlib.redirect_stderr(err):
+            run(kickoff.cmd_mine, state='Done')
+        self.assertIn('incomplete', err.getvalue())
+
+
 class EligibleCommand(unittest.TestCase):
     def story(self, sid, name='FE: thing', state=2, **kw):
         base = {'id': sid, 'name': name, 'workflow_state_id': state, 'owner_ids': [kickoff.DEV_UUID], 'updated_at': '2026-11-10T09:00:00Z',
@@ -1006,6 +1031,14 @@ class StaleGuard(unittest.TestCase):
         self.story['comments'] = [self.comment(self.BOB, '2026-11-17T09:30:00Z')]
         self.approve('2026-11-17T09:31:00.000Z')
         self.assertIn('comment 99001', self.call(kickoff.cmd_comment))
+
+    def test_a_comment_in_the_same_second_as_a_millisecond_approval_counts_as_newer(self):
+        # Shortcut stamps have whole seconds; the hook's record has milliseconds, so a later comment in
+        # that second reads as '...:00Z' and must not look older than '...:00.500Z'.
+        self.approve('2026-11-17T08:00:00.500Z')
+        self.story['comments'] = [self.comment(self.BOB, '2026-11-17T08:00:00Z')]
+        self.assertIn('REFUSED', self.call(kickoff.cmd_comment))
+        self.assertEqual(self.sent, [])
 
     def test_the_dev_own_comment_and_a_deleted_one_do_not_count(self):
         self.approve(self.APPROVED)

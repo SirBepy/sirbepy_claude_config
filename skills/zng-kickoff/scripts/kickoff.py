@@ -21,6 +21,8 @@ Subcommands:
                                     record a Sentry disposition (D: fixed, wont-fix, blocked-upstream, noise) with
                                     the event count seen now; Invoke-SentryTriage.ps1 hides the issue until it
                                     regresses or its count jumps past that count
+  mine --state NAME                 read-only: the dev's own stories in one workflow state, oldest update first;
+                                    warns on stderr when the search stopped at 500 with more on offer
   eligible                          read-only: the dev's pickable stories (Backlog / To Do, not blocked, not BE-only) with
                                     repo, priority, bucket and QA-bounce flags, then counts by repo and bucket
   story <story_id>...               read-only: print each ticket with named state, owners, requester,
@@ -627,14 +629,24 @@ def cmd_todo_verdict(args):
 
 # ---------------------------------------------------------------- tickets
 
-def search(token, query, cap=100):
+def search_capped(token, query, cap=100):
+    """(hits, truncated): truncated when the walk stopped at `cap` with a next page still on offer."""
     url = f'{API}/search/stories?' + urllib.parse.urlencode({'query': query, 'page_size': 25})
     out = []
     while url and len(out) < cap:
         r = api_get(url, token)
         out += r['data']
         url = ('https://api.app.shortcut.com' + r['next']) if r.get('next') else None
-    return out
+    return out, bool(url)
+
+
+def search(token, query, cap=100):
+    return search_capped(token, query, cap)[0]
+
+
+def warn_if_truncated(truncated, cap):
+    if truncated:
+        print(f'WARNING: the search stopped at {cap} stories and Shortcut has more, so this list is incomplete.', file=sys.stderr)
 
 
 def cmd_tickets(_):
@@ -681,8 +693,9 @@ def cmd_mine(args):
     if wanted not in states.values():
         fail(f'no workflow state named {wanted!r}. Known names: {", ".join(sorted(set(states.values())))}')
     # state: is a fuzzy server-side filter, so the state name and owner are re-checked locally.
-    hits = [s for s in search(token, f'owner:{DEV_MENTION} !is:archived state:"{wanted}"', cap=500)
-            if states.get(s['workflow_state_id']) == wanted and DEV_UUID in s['owner_ids']]
+    found, truncated = search_capped(token, f'owner:{DEV_MENTION} !is:archived state:"{wanted}"', cap=500)
+    warn_if_truncated(truncated, 500)
+    hits = [s for s in found if states.get(s['workflow_state_id']) == wanted and DEV_UUID in s['owner_ids']]
     for s in sorted(hits, key=lambda s: s['updated_at']):
         print(f"#{s['id']} {s['updated_at'][:10]} | {s['name']}")
     print(f'{len(hits)} stories owned by {DEV_MENTION} in {wanted}')
@@ -783,8 +796,9 @@ def cmd_eligible(_):
     """Read-only: the dev's pickable stories (Backlog / To Do, not blocked, not BE-only), counted by repo and bucket."""
     token = env()['SHORTCUT_API_TOKEN']
     states, members = state_names(token), member_names(token)
-    hits = [s for s in search(token, f'owner:{DEV_MENTION} !is:archived is:unstarted', cap=500)
-            if DEV_UUID in s['owner_ids'] and states.get(s['workflow_state_id']) in ELIGIBLE_STATES]
+    found, truncated = search_capped(token, f'owner:{DEV_MENTION} !is:archived is:unstarted', cap=500)
+    warn_if_truncated(truncated, 500)
+    hits = [s for s in found if DEV_UUID in s['owner_ids'] and states.get(s['workflow_state_id']) in ELIGIBLE_STATES]
     rows, excluded = [], {}
     for s in sorted(hits, key=lambda s: s['updated_at'], reverse=True):
         why = exclusion_of(s)
@@ -1008,7 +1022,10 @@ def approval_time(text, flag):
 
 
 def newer_activity(story, history, approved, members, states):
-    """[(time, line)] for every non-dev comment, state move or description edit after `approved`."""
+    """[(time, line)] for every non-dev comment, state move or description edit after `approved`.
+    The hook records approval to the millisecond but Shortcut stamps have whole seconds, so the
+    approval is floored to its second: activity in that same second counts as newer (re-verify)."""
+    approved = approved.replace(microsecond=0)
     found = []
     for c in story.get('comments') or []:
         if c.get('deleted') or c.get('author_id') == DEV_UUID:
@@ -1016,14 +1033,14 @@ def newer_activity(story, history, approved, members, states):
         # Parsed, not string-compared: Shortcut times have no fractional part, so '...00Z' would outrank '...00.5Z'.
         stamps = [x for x in (c.get('created_at'), c.get('updated_at')) if x]
         when_ = max(stamps, key=parse_ts, default='')
-        if when_ and parse_ts(when_) > approved:
+        if when_ and parse_ts(when_) >= approved:
             who = members.get(c.get('author_id')) or '?'
             found.append((when_, f"comment by {who} at {when_[:16].replace('T', ' ')}: {clip(c.get('text'), 300)!r}"))
     if not isinstance(history, list):
         fail('the ticket history came back in an unexpected shape, so state moves cannot be checked; nothing posted')
     for e in history:
         when_ = e.get('changed_at') or ''
-        if e.get('member_id') == DEV_UUID or not when_ or parse_ts(when_) <= approved:
+        if e.get('member_id') == DEV_UUID or not when_ or parse_ts(when_) < approved:
             continue
         who = members.get(e.get('member_id')) or e.get('actor_name') or 'automation'
         for a in e.get('actions') or []:
