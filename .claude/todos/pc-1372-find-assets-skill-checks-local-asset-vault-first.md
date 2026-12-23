@@ -11,6 +11,12 @@
 
 Joe, 2026-11-14, asset-vault brainstorm: approved filing this rather than editing `~/.claude` from the project session. He owns ~94k CC0 assets (Kenney complete kit, KayKit and Tiny Treats packs) and wants agents in his game projects to use them first.
 
+## Open questions
+
+Written by /finish-todos on 2026-12-23. The next run opens with these.
+
+- [ ] [TOOLING] Has the Asset Vault MCP server shipped (asset-vault phase P6)? No asset-vault checkout, no `search_assets` reference and no registered server was found on the Mac, so the skill cannot be edited against a real API. Needs: the project path and the real tool names (the planned `search_assets`, `get_asset`, `list_packs` are unconfirmed).
+
 ## Context
 
 - Project: `C:\Users\tecno\Desktop\Projects\asset-vault` (Tauri 2 app). Planned agent interface: a Rust MCP stdio binary reading the SQLite index read-only, tools `search_assets(query, filters)`, `get_asset(id)` (absolute path, format variants, license, tags, rating, notes), `list_packs`; registered at user scope.
