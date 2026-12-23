@@ -32,7 +32,8 @@ request in this chat: "go check X" or "fix Y" is a spawn.
 
 `scripts/kickoff.py` (run as `python -I <skill dir>/scripts/kickoff.py <cmd>`) owns every fetch that
 has a cache. State lives in `~/.claude/state/zng-kickoff/` (gitignored, machine-local). Never edit it
-by hand; use `handle`, `answered`, `todo-verdict` and `ticket-dismiss`.
+by hand; use `handle`, `answered`, `todo-verdict`, `ticket-dismiss` and, to undo a mistaken dismissal,
+`ticket-undismiss <id>...` (the ticket shows in `tickets` again).
 
 | File | Remembers | Resurfaces when |
 | --- | --- | --- |
@@ -41,7 +42,7 @@ by hand; use `handle`, `answered`, `todo-verdict` and `ticket-dismiss`.
 | `tickets.json` | Dismissed pickup tickets + their `updated_at` | The ticket is updated after dismissal |
 
 Commands: `leftovers`, `feed`, `todos`, `eligible`, `tickets`, `story <id>...` are read-only. `handle`,
-`answered`, `todo-verdict`, `ticket-dismiss` write the caches above. Shortcut writes (the script
+`answered`, `todo-verdict`, `ticket-dismiss`, `ticket-undismiss` write the caches above. Shortcut writes (the script
 reads the token, never Claude): `comment <id> --body-file <abs path> [--parent <comment-id>]`,
 `describe <id> --body-file <abs path>`, `move <id>... --state <id or exact name>`, and `create`
 (flags in the script header). **`create` and `describe` are only the transport: a ticket is filed or
@@ -222,7 +223,9 @@ Every spawn prompt stands alone and carries:
 
 - the goal, ticket links and verified state with receipts, absolute file paths, known traps
 - constraints: local zng-api only, never the dev backend; commit via `/commit`; no ticket comment
-  without the dev's OK on the exact text; no Sentry issue closed, resolved, archived, ignored or
+  without the dev's OK on the exact text; normal-flow state moves need no ask (In Progress at pickup,
+  Testing after the push, both below), so a brief never says "never move tickets" (2026-11-10: two
+  gate briefs did, and sc-56652 and sc-56695 stayed in their old state after the push); no Sentry issue closed, resolved, archived, ignored or
   marked resolved-in-next-release without the dev's yes on a card naming that issue
 - for a chat that works a ticket (`fix`, `build`), with the id filled in: "First read the ticket
   (`kickoff.py story <id>`, latest comments included) and confirm it is buildable: nothing blocked,
@@ -268,8 +271,9 @@ filtered list to action themselves, one link per action:
 
 - No work in the hub chat: no tool calls beyond spawn/ask/plan/message/peers/`write_draft`, sonnet
   readers and transcript greps. No files, no scripts, no git.
-- No Shortcut comment or state change without the dev's OK on the exact text. The one standing
-  exception: In Progress at pickup (work chat) and Testing after the push (post-push step), never a
-  comment, never another state.
+- No Shortcut comment without the dev's OK on the exact text, and no state change outside the normal
+  flow. Normal-flow moves are pre-approved and need no card: To Do -> In Progress at pickup (work
+  chat) and -> Testing (500018257) after the push (post-push step). Never another state, never a
+  comment.
 - Never archives or edits a todo in a ZNG repo; it only reports.
 - Never re-raises a handled notification or an unchanged dismissed ticket.

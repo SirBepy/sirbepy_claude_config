@@ -451,6 +451,38 @@ class EligibleCommand(unittest.TestCase):
         self.assertIn('0 eligible', self.run_eligible([]))
 
 
+class TicketUndismiss(StateDirCase):
+    def dismissed(self):
+        return kickoff.load('tickets.json', {})
+
+    def test_undismiss_removes_the_entry_so_the_ticket_is_pickable_again(self):
+        kickoff.save('tickets.json', {'56621': {'updated_at': 'x', 'reason': 'x', 'at': 'y'},
+                                      '56700': {'updated_at': 'x', 'reason': 'real', 'at': 'y'}})
+        out = run(kickoff.cmd_ticket_undismiss, story_ids=['56621'])
+        self.assertEqual(list(self.dismissed()), ['56700'])
+        self.assertIn('undismissed: 56621', out)
+
+    def test_an_id_that_was_never_dismissed_is_reported_and_changes_nothing(self):
+        kickoff.save('tickets.json', {'56700': {'updated_at': 'x', 'reason': 'real', 'at': 'y'}})
+        out = run(kickoff.cmd_ticket_undismiss, story_ids=['56621', '56700'])
+        self.assertIn('not dismissed: 56621', out)
+        self.assertIn('undismissed: 56700', out)
+        self.assertEqual(self.dismissed(), {})
+
+    def test_needs_no_token_and_no_network(self):
+        kickoff.save('tickets.json', {'5': {'updated_at': 'x', 'reason': 'x', 'at': 'y'}})
+        with mock.patch.object(kickoff, 'env', side_effect=AssertionError('token read')), \
+                mock.patch.object(kickoff, 'api_get', side_effect=AssertionError('network')):
+            run(kickoff.cmd_ticket_undismiss, story_ids=['5'])
+        self.assertEqual(self.dismissed(), {})
+
+    def test_cli_registers_ticket_undismiss_with_one_or_more_ids(self):
+        with mock.patch.object(sys, 'argv', ['kickoff.py', 'ticket-undismiss', '1', '2']), \
+                mock.patch.object(kickoff, 'cmd_ticket_undismiss') as fn:
+            kickoff.main()
+        self.assertEqual(fn.call_args[0][0].story_ids, ['1', '2'])
+
+
 class StoryCommand(unittest.TestCase):
     ALICE, BOB = 'uuid-alice', 'uuid-bob'
 

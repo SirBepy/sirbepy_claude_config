@@ -16,6 +16,7 @@ Subcommands:
   todo-verdict <repo> <file> <urgent|not-urgent> [--reason T]
   tickets                           pickable unstarted FE tickets, minus dismissed-and-unchanged ones
   ticket-dismiss <story_id>... --reason T
+  ticket-undismiss <story_id>...    undo a dismissal (state file only, no network)
   sentry-disposition <issue_id>:<count>... --disposition D [--reason T]
                                     record a Sentry disposition (D: fixed, wont-fix, blocked-upstream, noise) with
                                     the event count seen now; Invoke-SentryTriage.ps1 hides the issue until it
@@ -826,6 +827,17 @@ def cmd_ticket_dismiss(args):
     print(f'dismissed: {", ".join(args.story_ids)} ({args.reason})')
 
 
+def cmd_ticket_undismiss(args):
+    # State file only: undoing a mistaken dismissal must not need the token or the network.
+    dismissed = load('tickets.json', {})
+    for sid_ in args.story_ids:
+        if dismissed.pop(str(sid_), None) is None:
+            print(f'not dismissed: {sid_}')
+        else:
+            print(f'undismissed: {sid_}')
+    save('tickets.json', dismissed)
+
+
 SENTRY_DISPOSITIONS = ('fixed', 'wont-fix', 'blocked-upstream', 'noise')
 
 
@@ -1225,6 +1237,9 @@ def main():
     d.add_argument('story_ids', nargs='+')
     d.add_argument('--reason', required=True)
     d.set_defaults(fn=cmd_ticket_dismiss)
+    ud = sub.add_parser('ticket-undismiss')
+    ud.add_argument('story_ids', nargs='+')
+    ud.set_defaults(fn=cmd_ticket_undismiss)
     sd = sub.add_parser('sentry-disposition')
     sd.add_argument('issues', nargs='+', help='<numeric issue id>:<event count now>')
     sd.add_argument('--disposition', required=True, choices=SENTRY_DISPOSITIONS)
