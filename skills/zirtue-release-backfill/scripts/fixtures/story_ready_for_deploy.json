@@ -1,0 +1,13 @@
+{
+  "id": 54109,
+  "name": "FE: Sort transactions by date",
+  "workflow_id": 500018252,
+  "workflow_state_id": 500018659,
+  "owner_ids": ["699c76fe-9076-4424-ba22-2bb3534f417e"],
+  "estimate": null,
+  "custom_fields": [
+    {"field_id": "6216069e-0b41-45b7-8f1f-7d5e8b9b5983", "value_id": "6216069e-e3ed-403b-804c-f678c58b61a7", "value": "Frontend"},
+    {"field_id": "6881002d-700f-4bb7-b919-6cf8880ccdb9", "value_id": "aaaaaaaa-0000-0000-0000-000000000001", "value": "Payments"},
+    {"field_id": "68f8e559-4a18-4a6e-be1c-fa2f5aaa4fdb", "value_id": "698b4bce-ecd7-44c3-b62a-2b49b2506c1d", "value": "Next release"}
+  ]
+}

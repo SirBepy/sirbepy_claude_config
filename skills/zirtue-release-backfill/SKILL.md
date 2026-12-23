@@ -77,6 +77,17 @@ Never re-derive:
 
 This is a hard rule. Past incident: an early version of this skill silently wiped Skill Set / Product Area / Priority on 14 tickets, which made them disappear from the dev's filtered board view.
 
+## Scripts (a run uses these and nothing hand-written)
+
+All in `C:/Users/tecno/.claude/skills/zirtue-release-backfill/scripts/`, run as `python -I <script>`. Hand-written scan or apply scripts are what bit the 2026-11-10 run: a TLS handshake timeout with no retry, a debug print that cut field ids to 8 characters and merged Skill Set with Technical Area (both start `6216069e`), and a stale search index. The scripts retry 429 / 5xx / timeouts with backoff, print full ids, and re-GET every story live.
+
+- `scan.py --repos zng-app,zng-admin,zng-biller` replaces steps 3, 4 and 4b and the mechanical part of steps 6 to 8. Read-only. Prints JSON: buckets (`ready_release_unset`, `ready_release_set`, `shipped_early`, `shipped_testing`, `shipped_untouched`, `rejected`, `partially_shipped`, `never_deployed`, `ready_no_commit`; with `--state` also `post_latest_tag` / `unmerged` / `needs_human`), `dropped` (step 9 scope rule, with reason), `skipped`, and `enum_labels_missing`. Each item carries its state, evidence (repo, sha, tag), `owned_by` when the card belongs to someone else, the rejection date and actor, and the missing step 7 fields with their safe defaults. Story JSON is cached to `C:/tmp/sc_story_<id>.json`.
+- `apply.py --plan plan.json [--apply] [--no-complete]` replaces step 10's PUT loop. Dry run without `--apply`. Build `plan.json` from the approved gates (format in its docstring). It re-GETs each story, moves to Complete (gate D) only while the story is still `Ready for deploy`, to Testing (gate E) only while still `Backlog` / `To Do` / `In Progress`, never moves a `Testing` or rejected ticket, PUTs the full merged `custom_fields` array, and re-reads the story afterward to check no field was lost. Non-zero exit if any item failed.
+- `add_release_values.py` creates missing Release enum labels (step 10).
+- The token is read in Python from `~/.claude/.env` with `utf-8-sig` and never printed or written. Tests: `python3 scripts/test_scan_apply.py`.
+
+Step 4b's no-commit tickets still need the read-only trace agents (the scan only finds them); everything else is the scripts.
+
 ## Flow
 
 ### 1. Parse args
@@ -103,6 +114,8 @@ git -C <repo> tag --sort=creatordate > C:/tmp/tags_<repo>.txt
 ```
 
 ### 3. Discover candidate ticket IDs (pure git author scan)
+
+`scan.py` does steps 3 and 4 in one pass (see Scripts); the loops below are the spec it implements.
 
 The candidate set is **every ticket the dev has ever authored a commit for in zng-app, zng-admin or zng-biller** - not Shortcut owner, not assignee history. If the dev wrote code that landed, it counts.
 
@@ -301,6 +314,7 @@ move any of stevans tickets, move just the FE stuff... that should be obvious". 
 (2026-11-10): sc-56647, an FE ticket Stevan owned with commits in zng-app, was recommended "leave it
 for Stevan" by the old owner-based reading; the dev chose "Include it" and it was closed on FE
 1.1.0+5. Drop tickets in another workflow too (the `UI Design` workflow's design tickets).
+`scripts/scan.py` applies this rule and emits the owner flag (see Scripts).
 
 **Plain words in the report and the card.** The dev does not know this skill's internal
 `high`/`medium`/`low` confidence or `D1`/`D2` labels ("idk what these high/medium things are").
@@ -346,6 +360,8 @@ closes it once he has. Only a ticket already in `Ready for deploy` ever reaches 
 Each gate is independent - dev can approve some and skip others.
 
 ### 10. Apply updates (preserving existing fields)
+
+`apply.py` runs this loop (see Scripts); the snippet below is the spec it implements.
 
 For each approved ticket:
 

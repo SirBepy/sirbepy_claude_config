@@ -41,3 +41,14 @@ Add `skills/zirtue-release-backfill/scripts/scan.py` (steps 3-4 and 4b) and `scr
 
 - One run of the skill uses only the scripts plus `add_release_values.py`, with no ad-hoc Python.
 - Tests cover: a Testing ticket is never moved; a ticket no longer in Ready for deploy at apply time is skipped; custom_fields are never partially PUT.
+
+## Notes
+
+- Done 2026-12-23: scripts/rb_lib.py (retrying client, rejection check, field merge), scan.py (steps 3-4, 4b, 6-8 buckets, scope rule) and apply.py (step 10 state guards, full-array PUT, post-PUT verify); 38 tests in test_scan_apply.py, mutation-checked. Token read stays in Python (utf-8-sig) per the todo, not via the broker (open question parked below).
+
+## Open questions
+
+Written by the G10 lane on 2026-12-23.
+
+- [ ] [TOOLING] The scripts read the token from `~/.claude/.env` in Python (as the todo and `add_release_values.py` do), while global rules say Shortcut calls go through the Conductor broker (`cc_api`). Options: keep the direct read / add a `--transport cc_api` path in `rb_lib.Shortcut` (the transport is already injectable) / drop the direct read entirely.
+- [ ] [TOOLING] `add_release_values.py` fails to import on Python 3.9 (`dict | None` annotation); a `from __future__ import annotations` line fixes it, left untouched as out of scope.

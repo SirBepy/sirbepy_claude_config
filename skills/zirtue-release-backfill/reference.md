@@ -22,6 +22,8 @@ cc_api shortcut /api/v3/stories/<id> -X PUT \
 cc_api shortcut /api/v3/custom-fields/68f8e559-4a18-4a6e-be1c-fa2f5aaa4fdb
 ```
 
+The skill's scripts (`scan.py`, `apply.py`) call the same endpoints with retry and backoff; use the broker calls below for one-off spot checks.
+
 ## Edge cases
 
 - **Cross-repo fix (zng-app + zng-admin).** Status `multi-repo`. Ask dev which release is primary; Shortcut only allows one Release value per ticket.
