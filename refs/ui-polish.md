@@ -140,7 +140,18 @@ platform equivalents.
     - hovering leaves the row's bounding boxes unchanged
     - the expanding element declares a transition
     - the siblings' transforms change during a drag
-23. **Every deferral reaches Joe in the final report,** not only in a design doc or a todo. Write
+23. **A UI brief that builds an agreed design names the picture FILE and requires a side by side.**
+    Joe, 2026-12-17, on the Conductor Plan card built off-design (empty header band, stopgap
+    height, unsticky grey section lines, Done not dimmed, no queued arrow): "this is not the design
+    we agreed on and its very very very bad that it was never caught".
+    - The brief names a committed file of the agreed picture (`docs/design/*.html` or a PNG),
+      never only a preview slug or a transcript line: preview pages vanish from the store.
+    - Its done_when needs an agreed | built side by side per state, each opened with Read, and the
+      reviewer gets those pairs and is asked where built differs from agreed.
+    - A design sub writes its approved page to `docs/design/` before it finishes.
+    - A markup-only round may not reach a release before its look round lands. A stopgap gets a
+      screenshot like any other UI change.
+24. **Every deferral reaches Joe in the final report,** not only in a design doc or a todo. Write
     one line per design item not built, naming the item and the reason. If a deferral changes what
     Joe will see, stop and report it to the parent instead of deferring silently.
 
@@ -150,14 +161,14 @@ Harvested 2026-11-24 from the Apple "fluid interfaces" motion skill (emilkowalsk
 the skill itself is not installed. Springs are for pointer-driven gestures only: tokens still own every
 other motion, so a toggle, hover or press never becomes a spring.
 
-24. **A flick keeps its speed.** A pointer-driven release (flick, swipe, sheet or drawer drag)
+25. **A flick keeps its speed.** A pointer-driven release (flick, swipe, sheet or drawer drag)
     continues at the release velocity and snaps to the target chosen from the projected rest
     position (`rest = pos + (v / 1000) * 0.998 / (1 - 0.998)`), never from the release position
     alone. The settle is critically damped by default; overshoot only after a release that carried
     momentum (reconciles with item 4, "no bounce").
-25. **An edge a user can drag past resists.** Rubber-band (movement shrinks as it passes the edge)
+26. **An edge a user can drag past resists.** Rubber-band (movement shrinks as it passes the edge)
     instead of a hard stop, then settle back on release.
-26. **A translucent or blurred surface ships fallbacks.** `prefers-reduced-transparency` and
+27. **A translucent or blurred surface ships fallbacks.** `prefers-reduced-transparency` and
     `prefers-contrast: more` swap it for an opaque surface. Conductor has one blur today
     (`src/views/sessions/sessions.css`, a 2px loading scrim), so the rule is for new surfaces.
 
@@ -185,6 +196,9 @@ UI polish bar (~/.claude/refs/ui-polish.md, read it in full before building). Do
 - Styled like the most polished sibling surfaces (same tokens, radii, easing, row patterns); real
   items shown instead of bare counts where the user acts on them.
 - Run `impeccable polish` and `impeccable animate` on the diff and fix what they find.
+- A brief that builds an agreed design names a committed picture FILE of it (docs/design/*.html or
+  PNG, never only a preview slug) and requires an agreed | built side by side per state, each opened
+  with Read, with the reviewer asked where built differs from agreed.
 - Report: a real-speed clip of each new animated state change (stills for a tweak), and one
   line per design item not built, with the reason.
 ```
