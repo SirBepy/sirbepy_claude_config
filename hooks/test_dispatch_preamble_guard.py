@@ -4,6 +4,8 @@ Run directly: python hooks/test_dispatch_preamble_guard.py
 Exits 0 on all-pass, 1 on any failure, printing a PASS/FAIL line per case.
 """
 
+from __future__ import annotations
+
 import json
 import subprocess
 import sys
