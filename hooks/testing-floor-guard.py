@@ -79,7 +79,13 @@ if str(_HOOKS_DIR) not in sys.path:
 
 try:
     import _hookboot  # retries a shared module another session is mid-way through writing
-    from _hooklib import is_injected_user_entry, is_tool_result_entry, iter_turn_tool_uses, read_payload
+    from _hooklib import (
+        is_injected_user_entry,
+        is_tool_result_entry,
+        iter_turn_tool_calls,
+        iter_turn_tool_uses,
+        read_payload,
+    )
     from _testing_floor_lib import (
         ESCAPE_ENV_VAR,
         clear_state,
@@ -120,13 +126,20 @@ def last_turn_status(transcript_path: str) -> str | None:
 
 def turn_called_tool(transcript_path: str, tool_name: str) -> bool:
     """True when this turn made a call to the tool whose bare name (the part
-    after the last "__") is `tool_name`. Same turn scoping as last_turn_status;
-    any parse trouble reads as False, which leaves the gate running its checks.
+    after the last "__") is `tool_name` and that call did not come back as an
+    error. An errored call did not do its job (a close_session that errored
+    left the session open), so it must not switch a gate off; a call with no
+    result in the transcript yet still counts. Same turn scoping as
+    last_turn_status; any parse trouble reads as False, which leaves the gate
+    running its checks.
     """
     if not transcript_path:
         return False
     try:
-        return any(name.rsplit("__", 1)[-1] == tool_name for name, _input in iter_turn_tool_uses(transcript_path))
+        return any(
+            name.rsplit("__", 1)[-1] == tool_name and is_error is not True
+            for name, _input, is_error in iter_turn_tool_calls(transcript_path)
+        )
     except Exception:
         return False
 
@@ -298,9 +311,12 @@ def evaluate(
         "decision": "block",
         "reason": (
             f"[testing-floor-guard] Fast checks still failing (attempt {attempts}/{cap}): "
-            f"{summary} Fix the failure and end the turn again, or use the documented escape "
-            f"hatch (CLAUDE_TESTING_FLOOR_SKIP env var, or the skip-flag file) if ending with "
-            f"the failure visible is the right call this time."
+            f"{summary} One action satisfies this: fix the failure, or state in one line why the "
+            f"check does not apply to this edit, then end the turn with a short plain-text line. "
+            f"Do not repeat a report_turn_status call or a chat message already made this turn; "
+            f"repeating them only duplicates events. The documented escape hatch "
+            f"(CLAUDE_TESTING_FLOOR_SKIP env var, or the skip-flag file) is for ending with the "
+            f"failure visible when that is the right call this time."
         ),
     }
 

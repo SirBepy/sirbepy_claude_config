@@ -494,10 +494,18 @@ def is_injected_user_entry(entry: dict) -> bool:
     return bool(_INJECTED_USER_ENTRY_RE.match(_entry_text(entry).lstrip()))
 
 
-def iter_turn_tool_uses(transcript_path: str):
-    """Yield (name, input) for tool_use blocks in assistant entries after the
-    most recent REAL user entry (not a tool_result, not a harness-injected
-    mid-turn notification), an approximation of "this turn"."""
+def iter_turn_tool_calls(transcript_path: str):
+    """Yield (name, input, is_error) for tool_use blocks in assistant entries
+    after the most recent REAL user entry (not a tool_result, not a
+    harness-injected mid-turn notification), an approximation of "this turn".
+
+    is_error is True when the matching tool_result (paired by tool_use_id)
+    carries `is_error: true`, False when it carries a result without it, and
+    None when the transcript holds no result for the call yet (a call still
+    in flight, or a transcript flushed before its result). Callers that let a
+    call's mere presence switch a gate off should treat only True as "did not
+    take effect".
+    """
     path = Path(transcript_path)
     if not path.exists():
         return
@@ -515,13 +523,31 @@ def iter_turn_tool_uses(transcript_path: str):
     for i, e in enumerate(entries):
         if e.get("type") == "user" and not is_tool_result_entry(e) and not is_injected_user_entry(e):
             last_user_idx = i
-    for e in entries[last_user_idx + 1:]:
+    turn = entries[last_user_idx + 1:]
+    errored = {}
+    for e in turn:
+        if e.get("type") != "user":
+            continue
+        content = (e.get("message", {}) or {}).get("content")
+        if not isinstance(content, list):
+            continue
+        for block in content:
+            if isinstance(block, dict) and block.get("type") == "tool_result" and block.get("tool_use_id"):
+                errored[block["tool_use_id"]] = bool(block.get("is_error"))
+    for e in turn:
         if e.get("type") != "assistant":
             continue
         content = (e.get("message", {}) or {}).get("content", []) or []
         for block in content:
             if isinstance(block, dict) and block.get("type") == "tool_use":
-                yield block.get("name") or "", (block.get("input") or {})
+                yield block.get("name") or "", (block.get("input") or {}), errored.get(block.get("id"))
+
+
+def iter_turn_tool_uses(transcript_path: str):
+    """Yield (name, input) for this turn's tool_use blocks; see
+    iter_turn_tool_calls for the turn scoping."""
+    for name, tool_input, _is_error in iter_turn_tool_calls(transcript_path):
+        yield name, tool_input
 
 
 # A heredoc (quoted or bare tag) or a PowerShell here-string body is data, not commands.

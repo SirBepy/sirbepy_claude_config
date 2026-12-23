@@ -222,6 +222,17 @@ _ENVIRONMENT_FAILURE_MARKERS = (
     "status_access_violation",
 )
 
+# A line that says a test or compile step itself failed. A marker above only
+# reads as "the machine died" when none of these appears: a failing test that
+# prints or asserts on "no space left on device" is a real failure. Anchored
+# to line starts / counts so cargo's "error: failed to write" on a genuinely
+# full disk does not match.
+_TEST_FAILURE_LINE_RE = re.compile(
+    r"^\s*(?:FAIL\b|FAILED\b|--- FAIL\b|not ok\b|error\[E\d+\]|[\u2717\u00d7\u2715]|"
+    r"(?:AssertionError|AssertError)\b|.*\.\.\. FAILED\b|.*\b\d+ (?:tests? )?failed\b)",
+    re.MULTILINE,
+)
+
 BASH_EXE_ENV = "TESTING_FLOOR_BASH_EXE"  # test-only override, same pattern as the other *_ENV points
 
 
@@ -610,7 +621,7 @@ def run_stack_check(label: str, argv: list, root: Path, timeout: int, runner, pa
     if proc.returncode != 0:
         lowered = output.lower()
         hit = next((m for m in _ENVIRONMENT_FAILURE_MARKERS if m in lowered), None)
-        if hit:
+        if hit and not _TEST_FAILURE_LINE_RE.search(output):
             return True, f"{label}: check died from the environment ({hit}); not verified (could not verify, report that)"
     if label == "flutter":
         ok, note = _flutter_verdict(proc.returncode, output)

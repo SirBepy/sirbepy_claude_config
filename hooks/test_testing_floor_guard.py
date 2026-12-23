@@ -117,6 +117,16 @@ def unit_checks() -> list:
         print(f"[{'PASS' if ok else 'FAIL'}] unit: block reason names attempt 1/3 -> {result_d!r}")
         if not ok:
             fails.append("block reason names attempt count")
+        # One considered answer, not a repeat of the turn's status call and message.
+        reason_d = (result_d or {}).get("reason", "")
+        ok = "do not repeat" in reason_d.lower() and "report_turn_status" in reason_d and "chat message" in reason_d
+        print(f"[{'PASS' if ok else 'FAIL'}] unit: block reason tells the model not to repeat its status call and message -> {reason_d[:200]!r}")
+        if not ok:
+            fails.append("block reason says not to repeat status call and message")
+        ok = "one" in reason_d.lower() and "does not apply" in reason_d
+        print(f"[{'PASS' if ok else 'FAIL'}] unit: block reason names the single action that satisfies it -> {reason_d[:200]!r}")
+        if not ok:
+            fails.append("block reason names the single satisfying action")
         state_after_d = json.loads(flag_d.read_text(encoding="utf-8"))
         ok = state_after_d.get("attempts") == 1
         print(f"[{'PASS' if ok else 'FAIL'}] unit: attempts persisted as 1 after first block -> {state_after_d!r}")
@@ -1248,6 +1258,28 @@ def close_session_checks() -> list:
 
         got, _ = run_case("boom", entries_with("mcp__cc_conductor__close_session"), closed_fn=boom)
         check("a raising close reader falls back to running the checks", got is not None, got)
+
+        def with_result(is_error):
+            entries = entries_with("mcp__cc_conductor__close_session")
+            result = {"type": "tool_result", "tool_use_id": "toolu_C0", "content": [{"type": "text", "text": "refused"}]}
+            if is_error is not None:
+                result["is_error"] = is_error
+            return entries + [{"type": "user", "message": {"content": [result]}}]
+
+        got, _ = run_case("errored", with_result(True))
+        check("a close_session call that returned an error does not exempt the gate", got is not None, got)
+        got, _ = run_case("succeeded", with_result(False))
+        check("a close_session call that returned ok still exempts", got is None, got)
+        got, _ = run_case("unmarked", with_result(None))
+        check("a close_session result without is_error still exempts", got is None, got)
+        # Retry: the first close errored, a second one succeeded.
+        retried = entries_with("mcp__cc_conductor__close_session", "mcp__cc_conductor__close_session")
+        retried += [{"type": "user", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": "toolu_C0", "is_error": True, "content": "refused"},
+            {"type": "tool_result", "tool_use_id": "toolu_C1", "content": "closed"},
+        ]}}]
+        got, _ = run_case("retried", retried)
+        check("an errored close followed by a successful one exempts", got is None, got)
     return fails
 
 
@@ -1268,6 +1300,12 @@ def environment_failure_checks() -> list:
         ("build script access violation", FakeProc(101, stderr="process didn't exit successfully: build-script-build (exit code: 0xc0000005, STATUS_ACCESS_VIOLATION)"), True),
         ("a real compile error", FakeProc(101, stderr="error[E0308]: mismatched types\n --> src/main.rs:3:5"), False),
         ("compile error text mentioning nothing environmental", FakeProc(1, stdout="FAIL src/a.test.ts"), False),
+        # A failing test that prints or asserts on a marker is a real failure, not a dead machine.
+        ("vitest FAIL line plus echoed marker", FakeProc(1, stdout="FAIL src/disk.test.ts > full\nAssertionError: expected 'no space left on device'"), False),
+        ("cargo test FAILED line plus echoed os error 112", FakeProc(101, stdout="test disk::full ... FAILED\nstdout: os error 112"), False),
+        ("pytest summary plus echoed marker", FakeProc(1, stdout="E   OSError: no space left on device\n1 failed, 3 passed in 0.2s"), False),
+        ("compile error code plus echoed marker", FakeProc(101, stderr="error[E0308]: mismatched types\nnote: 0xc0000005 in a doc string"), False),
+        ("marker in a test body, node:test not ok line", FakeProc(1, stdout="not ok 1 - handles ENOSPC\n  message: 'no space left on device'"), False),
     )
     with tempfile.TemporaryDirectory(prefix="testing-floor-env-") as tmp:
         for label, proc, expect_ok in cases:
