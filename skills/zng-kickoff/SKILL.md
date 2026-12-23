@@ -43,7 +43,7 @@ by hand; use `handle`, `answered`, `todo-verdict`, `ticket-dismiss` and, to undo
 
 Commands: `leftovers`, `feed`, `todos`, `eligible`, `tickets`, `story <id>...` are read-only. `handle`,
 `answered`, `todo-verdict`, `ticket-dismiss`, `ticket-undismiss` write the caches above. Shortcut writes (the script
-reads the token, never Claude): `comment <id> --body-file <abs path> [--parent <comment-id>]`,
+reads the token, never Claude): `comment <id> --body-file <abs path> [--reply-to <comment-id>]`,
 `describe <id> --body-file <abs path>`, `move <id>... --state <id or exact name>`, and `create`
 (flags in the script header). **`create` and `describe` are only the transport: a ticket is filed or
 rewritten by invoking `/ticket` first** (ground check, unknowns resolved before filing, no `Ask` or
@@ -56,6 +56,14 @@ fixed and re-verified at once, and one that still cannot post gets a blocker mes
 never a silent park. The script refuses when anyone but the dev touched the ticket after the
 approval, so re-read it first. It sets its own UTF-8 stdout; `create` takes `--title`, `--body-file`,
 `--owner`, `--state`, `--epic`, `--type`, `--label`, `--relates` (title and body need one verified draft).
+
+**A reply answers a comment, so it goes in that comment's thread** (Joe, 2026-11-23, sc-56680: a reply
+to Johanna's question posted top-level was "very very bad", and he deleted it). `story <id>` prints
+every comment's id and, for a reply, `(reply to <root id>)`. Name the comment id the post answers and
+use `--reply-to <that id>`: the script finds the thread root itself (Shortcut nests one level only).
+Top-level is for a new topic; a top-level post warns on stderr when the newest comment is a question
+or a thread reply. A brief that says "top-level" or computes `--parent` by hand is wrong. After the
+post lands, mark its draft with `write_draft` action `sent`, never `drop`.
 
 **Tracking what is answered (Joe, 2026-12-01: "This kind of thing should be tracked man. You keep
 forgetting").** The kickoff never asks the dev whether he answered something; the script decides
@@ -223,7 +231,8 @@ Every spawn prompt stands alone and carries:
 
 - the goal, ticket links and verified state with receipts, absolute file paths, known traps
 - constraints: local zng-api only, never the dev backend; commit via `/commit`; no ticket comment
-  without the dev's OK on the exact text; normal-flow state moves need no ask (In Progress at pickup,
+  without the dev's OK on the exact text, and a reply to a comment is posted with `--reply-to <the
+  comment id it answers>`, never top-level; normal-flow state moves need no ask (In Progress at pickup,
   Testing after the push, both below), so a brief never says "never move tickets" (2026-11-10: two
   gate briefs did, and sc-56652 and sc-56695 stayed in their old state after the push); no Sentry issue closed, resolved, archived, ignored or
   marked resolved-in-next-release without the dev's yes on a card naming that issue

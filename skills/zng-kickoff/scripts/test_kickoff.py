@@ -492,10 +492,10 @@ class StoryCommand(unittest.TestCase):
              'created_at': '2026-10-01T00:00:00Z', 'updated_at': '2026-10-02T00:00:00Z',
              'story_links': [{'subject_id': sid, 'object_id': 11111, 'verb': 'blocks'}],
              'description': 'Body line one\nBody line two',
-             'comments': [{'author_id': self.BOB, 'text': 'second', 'created_at': '2026-10-03T09:30:00Z'},
-                          {'author_id': self.ALICE, 'text': 'first', 'created_at': '2026-10-02T08:00:00Z'},
-                          {'author_id': self.ALICE, 'text': 'GONE', 'created_at': '2026-10-02T09:00:00Z', 'deleted': True},
-                          {'author_id': 'uuid-unknown', 'text': 'third', 'created_at': '2026-10-04T10:00:00Z'}]}
+             'comments': [{'id': 102, 'parent_id': 101, 'author_id': self.BOB, 'text': 'second', 'created_at': '2026-10-03T09:30:00Z'},
+                          {'id': 101, 'parent_id': None, 'author_id': self.ALICE, 'text': 'first', 'created_at': '2026-10-02T08:00:00Z'},
+                          {'id': 100, 'author_id': self.ALICE, 'text': 'GONE', 'created_at': '2026-10-02T09:00:00Z', 'deleted': True},
+                          {'id': 103, 'author_id': 'uuid-unknown', 'text': 'third', 'created_at': '2026-10-04T10:00:00Z'}]}
         s.update(extra)
         return s
 
@@ -545,11 +545,17 @@ class StoryCommand(unittest.TestCase):
     def test_comments_are_chronological_with_author_and_date_and_skip_deleted(self):
         out, _ = self.story_cmd(['56503'])
         self.assertIn('comments: 3', out)
-        self.assertIn('C 2026-10-02 08:00 alice:', out)
-        self.assertIn('C 2026-10-04 10:00 ?:', out)
+        self.assertIn('C 101 2026-10-02 08:00 alice:', out)
+        self.assertIn('C 103 2026-10-04 10:00 ?:', out)
         self.assertNotIn('GONE', out)
         self.assertLess(out.index('first'), out.index('second'))
         self.assertLess(out.index('second'), out.index('third'))
+
+    def test_comment_ids_and_the_parent_of_a_reply_are_printed(self):
+        out, _ = self.story_cmd(['56503'])
+        self.assertIn('C 102 (reply to 101) 2026-10-03 09:30 bob:', out)
+        self.assertNotIn('C 101 (reply to', out)
+        self.assertNotIn('C 103 (reply to', out)
 
     def test_non_digit_id_is_rejected_before_any_request(self):
         out, calls = self.story_cmd(['56503', '../members'])
@@ -610,9 +616,11 @@ class WriteCommands(unittest.TestCase):
             f.write(raw)
         return path
 
-    def call(self, fn, responses=None, gets=None, **kw):
-        """Runs fn(**kw); returns (stdout or 'EXIT n: stdout'). Writes land in self.sent as (method, path, json)."""
+    def call(self, fn, responses=None, gets=None, story=None, **kw):
+        """Runs fn(**kw); returns (stdout or 'EXIT n: stdout'). Writes land in self.sent as (method, path, json).
+        `story` replaces the fake GET /stories/<id> body; stderr lands in self.warned."""
         responses = responses or {}
+        self.warned = io.StringIO()
 
         def urlopen(req, timeout=None):
             self.sent.append((req.get_method(), req.full_url.replace(kickoff.API, ''),
@@ -624,12 +632,14 @@ class WriteCommands(unittest.TestCase):
             if path == '/workflows':
                 return [{'states': [{'id': 1, 'name': 'To Do '}, {'id': 2, 'name': 'Testing'}]},
                         {'states': [{'id': 3, 'name': 'Testing'}, {'id': 4, 'name': 'Done'}]}]
+            if story is not None:
+                return story
             return {'workflow_state_id': (gets or {}).get(path.split('/')[2], 1)}
         buf = io.StringIO()
         with mock.patch.object(kickoff.urllib.request, 'urlopen', urlopen), \
                 mock.patch.object(kickoff, 'api_get', api_get), \
                 mock.patch.object(kickoff, 'env', lambda: {'SHORTCUT_API_TOKEN': 'sekrit-token'}), \
-                contextlib.redirect_stdout(buf):
+                contextlib.redirect_stdout(buf), contextlib.redirect_stderr(self.warned):
             try:
                 fn(types.SimpleNamespace(**kw))
             except SystemExit as e:
@@ -700,6 +710,88 @@ class WriteCommands(unittest.TestCase):
     def test_move_rejects_non_digit_ids(self):
         self.assertIn('EXIT 1', self.call(kickoff.cmd_move, story_ids=['11', 'x'], state='4'))
         self.assertEqual(self.sent, [])
+
+    THREAD = {'comments': [
+        {'id': 56838, 'author_id': 'uuid-stevan', 'text': 'Root comment', 'created_at': '2026-11-20T10:00:00Z'},
+        {'id': 56857, 'parent_id': 56838, 'author_id': 'uuid-johanna', 'text': 'Is this live yet?', 'created_at': '2026-11-20T21:32:00Z'}]}
+
+    def reply(self, reply_to, story=None, **kw):
+        return self.call(kickoff.cmd_comment, {'POST': {'id': 99}}, story=story or self.THREAD, story_id='56680', parent=None,
+                         reply_to=reply_to, body_file=self.body_file(b'an answer that is long enough'), **kw)
+
+    def test_reply_to_a_reply_lands_under_the_thread_root(self):
+        out = self.reply('56857')
+        self.assertEqual(self.sent[0][:3], ('POST', '/stories/56680/comments',
+                                            {'text': 'an answer that is long enough', 'parent_id': 56838}))
+        self.assertIn('comment 99 on #56680', out)
+
+    def test_reply_to_a_root_comment_uses_that_comment(self):
+        self.reply('56838')
+        self.assertEqual(self.sent[0][2]['parent_id'], 56838)
+
+    def test_reply_to_an_unknown_comment_posts_nothing(self):
+        self.assertIn('EXIT 1', self.reply('1'))
+        self.assertEqual(self.sent, [])
+
+    def test_reply_to_skips_a_deleted_comment(self):
+        story = {'comments': [dict(self.THREAD['comments'][0], deleted=True)]}
+        self.assertIn('EXIT 1', self.reply('56838', story=story))
+        self.assertEqual(self.sent, [])
+
+    def test_reply_to_and_parent_together_are_refused(self):
+        out = self.call(kickoff.cmd_comment, story=self.THREAD, story_id='56680', parent='56838', reply_to='56857',
+                        body_file=self.body_file(b'text'))
+        self.assertIn('EXIT 1', out)
+        self.assertEqual(self.sent, [])
+
+    def test_reply_to_rejects_a_non_digit_id(self):
+        self.assertIn('EXIT 1', self.reply('x'))
+        self.assertEqual(self.sent, [])
+
+    def top_level(self, story, **kw):
+        return self.call(kickoff.cmd_comment, {'POST': {'id': 99}}, story=story, story_id='56680', parent=None,
+                         body_file=self.body_file(b'a new topic that is long enough'), **kw)
+
+    def test_top_level_after_a_question_warns_on_stderr_but_still_posts(self):
+        out = self.top_level(self.THREAD)
+        self.assertIn('comment 99 on #56680', out)
+        self.assertEqual(len(self.sent), 1)
+        self.assertIn('--reply-to 56857', self.warned.getvalue())
+
+    def test_top_level_after_a_statement_in_the_main_flow_does_not_warn(self):
+        self.top_level({'comments': [{'id': 5, 'author_id': 'uuid-x', 'text': 'Deployed.', 'created_at': '2026-11-20T10:00:00Z'}]})
+        self.assertEqual(self.warned.getvalue(), '')
+
+    def test_top_level_after_a_thread_reply_warns_even_without_a_question_mark(self):
+        story = {'comments': [{'id': 5, 'author_id': 'uuid-x', 'text': 'Root', 'created_at': '2026-11-20T10:00:00Z'},
+                              {'id': 6, 'parent_id': 5, 'author_id': 'uuid-x', 'text': 'Reply', 'created_at': '2026-11-20T11:00:00Z'}]}
+        self.top_level(story)
+        self.assertIn('--reply-to 6', self.warned.getvalue())
+
+    def test_the_devs_own_newest_question_does_not_warn(self):
+        story = {'comments': [{'id': 5, 'author_id': kickoff.DEV_UUID, 'text': 'Can you check?', 'created_at': '2026-11-20T10:00:00Z'}]}
+        self.top_level(story)
+        self.assertEqual(self.warned.getvalue(), '')
+
+    def test_a_reply_does_not_warn_and_a_failed_story_read_does_not_block_a_top_level_post(self):
+        self.reply('56857')
+        self.assertEqual(self.warned.getvalue(), '')
+        self.sent.clear()
+        with mock.patch.object(kickoff, 'api_get', side_effect=http_error(500)), \
+                mock.patch.object(kickoff, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}), \
+                mock.patch.object(kickoff.urllib.request, 'urlopen',
+                                  lambda req, timeout=None: FakeResponse(b'{"id": 7}')), \
+                contextlib.redirect_stdout(io.StringIO()) as buf, contextlib.redirect_stderr(io.StringIO()):
+            kickoff.cmd_comment(types.SimpleNamespace(story_id='5', parent=None, reply_to=None,
+                                                      body_file=self.body_file(b'a new topic that is long enough')))
+        self.assertIn('comment 7 on #5', buf.getvalue())
+
+    def test_cli_registers_reply_to(self):
+        with mock.patch.object(sys, 'argv', ['kickoff.py', 'comment', '5', '--body-file', 'b.md', '--reply-to', '9']), \
+                mock.patch.object(kickoff, 'cmd_comment') as called:
+            kickoff.main()
+        self.assertEqual(called.call_args[0][0].reply_to, '9')
+        self.assertIsNone(called.call_args[0][0].parent)
 
     def test_an_abbreviated_body_flag_is_rejected_so_the_hook_sees_every_text(self):
         for sub in ('comment', 'describe'):

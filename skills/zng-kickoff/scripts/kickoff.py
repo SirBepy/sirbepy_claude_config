@@ -24,9 +24,13 @@ Subcommands:
   eligible                          read-only: the dev's pickable stories (Backlog / To Do, not blocked, not BE-only) with
                                     repo, priority, bucket and QA-bounce flags, then counts by repo and bucket
   story <story_id>...               read-only: print each ticket with named state, owners, requester,
-                                    epic, links, description and every comment with author and date
-  comment <story_id> --body-file P [--parent <comment_id>] [--approved-at ISO]
-                                    post P (UTF-8, sent as is) as a comment; prints the new comment id
+                                    epic, links, description and every comment with its id, parent id (for
+                                    a reply), author and date
+  comment <story_id> --body-file P [--reply-to <comment_id> | --parent <comment_id>] [--approved-at ISO]
+                                    post P (UTF-8, sent as is) as a comment; prints the new comment id.
+                                    --reply-to names the comment being answered and posts under its thread
+                                    root; a top-level post warns on stderr when the newest comment (not the
+                                    dev's) is a question or a thread reply
   describe <story_id> --body-file P [--approved-at ISO]
                                     replace the description with P; prints the story id and updated_at
                                     comment, describe and create (per --relates story) refuse, exit 1, when anyone but the
@@ -892,7 +896,10 @@ def print_story(s, states, members, epic):
     comments = sorted((c for c in s.get('comments') or [] if not c.get('deleted')), key=lambda c: c.get('created_at') or '')
     print(f'   comments: {len(comments)}')
     for c in comments:
-        print(f"   C {(c.get('created_at') or '')[:16].replace('T', ' ')} {members.get(c.get('author_id')) or '?'}:")
+        ref = f"{c['id']} " if c.get('id') else ''
+        if c.get('parent_id'):
+            ref += f"(reply to {c['parent_id']}) "
+        print(f"   C {ref}{(c.get('created_at') or '')[:16].replace('T', ' ')} {members.get(c.get('author_id')) or '?'}:")
         print(indent(clip(c.get('text'), STORY_COMMENT_MAX)))
 
 
@@ -1048,16 +1055,58 @@ def refuse_if_stale(story_id, approved, token):
              '--approved-at does not override an existing record. Nothing posted.')
 
 
+def live_comments(story):
+    return sorted((c for c in story.get('comments') or [] if not c.get('deleted')), key=lambda c: c.get('created_at') or '')
+
+
+def reply_root(story, comment_id):
+    """The thread root a reply to `comment_id` belongs under. Shortcut nests one level only, so a
+    reply to a reply must name the root, and callers should never have to work that out."""
+    hit = next((c for c in live_comments(story) if str(c.get('id')) == str(int(comment_id))), None)
+    if hit is None:
+        fail(f'comment {comment_id} is not on this story (or was deleted); read the ids with `story`. Nothing posted.')
+    return hit.get('parent_id') or hit['id']
+
+
+def warn_if_unthreaded(story_id, token):
+    """Top-level post: a stray top-level reply to a question was deleted as embarrassing (2026-11-23,
+    sc-56680). Warns on stderr, never blocks: a new topic is legitimately top-level."""
+    try:
+        comments = live_comments(api_get(f'/stories/{story_id}', token))
+    except (urllib.error.HTTPError, OSError):
+        return
+    last = comments[-1] if comments else None
+    if not last or last.get('author_id') == DEV_UUID:
+        return
+    why = 'a reply in a thread' if last.get('parent_id') else 'a question' if '?' in (last.get('text') or '') else None
+    if why:
+        print(f'WARNING: posting top-level on #{story_id}, but the newest comment ({last.get("id")}) is {why}. '
+              f'If this answers it, post with --reply-to {last.get("id")} instead. Posting anyway.', file=sys.stderr)
+
+
 def cmd_comment(args):
     require_digits([args.story_id])
+    reply_to = getattr(args, 'reply_to', None)
     if args.parent is not None:
         require_digits([args.parent], 'comment ids')
+    if reply_to is not None:
+        require_digits([reply_to], 'comment ids')
+        if args.parent is not None:
+            fail('--reply-to resolves the thread root itself; pass it or --parent, not both. Nothing posted.')
     text = read_body(args.body_file)
     token = env()['SHORTCUT_API_TOKEN']
     refuse_if_stale(args.story_id, approval_time(text, getattr(args, 'approved_at', None)), token)
     payload = {'text': text}
-    if args.parent is not None:
+    if reply_to is not None:
+        try:
+            story = api_get(f'/stories/{args.story_id}', token)
+        except (urllib.error.HTTPError, OSError) as e:
+            fail(f'#{args.story_id}: cannot read the story to find the thread root ({e}), nothing posted')
+        payload['parent_id'] = int(reply_root(story, reply_to))
+    elif args.parent is not None:
         payload['parent_id'] = int(args.parent)
+    else:
+        warn_if_unthreaded(args.story_id, token)
     c = write_or_fail('POST', f'/stories/{args.story_id}/comments', token, payload)
     print(f"comment {c['id']} on #{args.story_id}")
 
@@ -1210,7 +1259,8 @@ def main():
     c = sub.add_parser('comment', allow_abbrev=False)
     c.add_argument('story_id')
     c.add_argument('--body-file', required=True)
-    c.add_argument('--parent', help='id of the comment to reply under')
+    c.add_argument('--parent', help='id of the thread root to reply under (prefer --reply-to)')
+    c.add_argument('--reply-to', help='id of the comment this answers; the script finds its thread root')
     c.add_argument('--approved-at', help=approved_help)
     c.set_defaults(fn=cmd_comment)
     de = sub.add_parser('describe', allow_abbrev=False)
