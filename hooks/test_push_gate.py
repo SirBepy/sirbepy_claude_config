@@ -311,6 +311,9 @@ with tempfile.TemporaryDirectory() as tmp:
         (f'cd "{n}" && git -C sub push', docs, "a relative -C resolves against the cd pin"),
         (f'git -C "{d}" -C ../node-app push', None, "several -C flags are unplaceable"),
         (f'pushd "{d}" && git status; popd; git push', node, "popd restores a directory the walk never saw"),
+        (f'cd "{d}" | git push', node, "a cd in a pipeline does not move the shell"),
+        (f'cd "{d}" & git push', node, "a backgrounded cd does not move the shell"),
+        (f'export GIT_DIR="{n}/.git"; cd "{d}" && git push', node, "GIT_DIR exported in an earlier segment"),
         (f'git --git-dir="{n}/.git" push', docs, "--git-dir points git at a repo the cwd does not name"),
         (f'GIT_DIR="{n}/.git" git push', docs, "GIT_DIR points git at a repo the cwd does not name"),
         (f'git -C "{tmpdir.as_posix()}/gone" push', None, "a push into a path that is not a repo fails closed"),
@@ -362,7 +365,8 @@ with tempfile.TemporaryDirectory() as tmp:
     blocks_prompt = {"type": "user", "message": {"content": [{"type": "text", "text": sub_prompt}]}}
     expect("a gate sub whose first message arrives as text blocks is not asked for /test", run_mark(node, reason, [blocks_prompt] + skill("t2", "e2e"))[::2], (0, True))
     for prose in ("Fix the typo in /commit's Push pipeline section", "Update the gate chat docs so the Push pipeline section reads better",
-                  "Edit /commit's Push pipeline section: add a step 2 for X", "Run the push pipeline and tell me which section failed"):
+                  "Edit /commit's Push pipeline section: add a step 2 for X", "Run the push pipeline and tell me which section failed",
+                  "Can you run through /commit's Push pipeline section and fix the typo"):
         expect(f"a prompt that only mentions the section is still asked for /test: {prose}", run_mark(node, reason, [user_prompt(prose)] + skill("t2", "e2e"))[::2], (2, False))
     expect("an ordinary first message that only mentions pushing is still asked for /test", run_mark(node, reason, [user_prompt("please push the pipeline fix")] + skill("t2", "e2e"))[::2], (2, False))
 

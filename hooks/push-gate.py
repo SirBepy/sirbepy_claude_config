@@ -64,6 +64,8 @@ VALUE_FLAGS = {
 }
 CD_WORDS = {"cd", "cd.", "chdir", "pushd", "sl", "set-location", "push-location"}
 UNPLACEABLE_GIT_TOKEN_RE = re.compile(r"^(?:--(?:git-dir|work-tree|super-prefix)(?:=|$)|GIT_(?:DIR|WORK_TREE)=)", re.IGNORECASE)
+PIPE_OR_BACKGROUND_RE = re.compile(r"(?<!\|)\|(?!\|)|(?<!&)&(?!&)")
+GIT_ENV_RE = re.compile(r"GIT_(?:DIR|WORK_TREE)\b", re.IGNORECASE)
 ABS_PATH_RE = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\|/[^/\s])")
 
 
@@ -264,7 +266,7 @@ def resolve_push_target(command: str, payload_cwd: str) -> str:
     return effective_cwd
 
 
-def push_targets(command: str, payload_cwd: str) -> list[str | None]:
+def push_targets(command: str, payload_cwd: str) -> list:
     """The effective path of EVERY `git push` in `command`, in order, with the same -C and cd
     handling as resolve_push_target. None marks a push whose directory cannot be placed: no cwd
     recorded, a cd to a non-absolute path, or several `-C` flags. An empty list means a push word
@@ -308,7 +310,9 @@ def pushes_into_repo(command: str, payload_cwd: str, root) -> bool:
     cannot scope, a command whose pushes the walk cannot place, or any error counts as a push
     into `root` (it only costs a skill reload)."""
     try:
-        if not root or "(" in command or "`" in command:
+        # A subshell, a pipeline or background `&` runs a cd in another process, and GIT_DIR set in an
+        # earlier segment or `$env:GIT_*` redirects git: none of those can be scoped to one push.
+        if not root or "(" in command or "`" in command or PIPE_OR_BACKGROUND_RE.search(command) or GIT_ENV_RE.search(command):
             return True
         targets = push_targets(command, payload_cwd)
         if not targets or len(targets) != len(PUSH_WORD_RE.findall(command)):
@@ -369,7 +373,7 @@ PUSH_REFUSAL_MARKERS = ("[push-gate]", "[push-read-gate]", "[commit-window-guard
 # push pipeline in /commit's Push pipeline section". The imperative keeps a prompt that merely
 # mentions the section ("fix the typo in /commit's Push pipeline section") from waiving /test.
 GATE_CHAT_PROMPT_RE = re.compile(
-    r"Push pipeline\s+from\s+step 2|\brun\b[^\n]{0,80}push pipeline section\b",
+    r"Push pipeline\s+from\s+step 2|\brun\s+(?:the\s+)?push pipeline\b[^\n]{0,80}\bpush pipeline section\b",
     re.IGNORECASE,
 )
 
