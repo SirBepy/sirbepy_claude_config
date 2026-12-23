@@ -38,3 +38,4 @@ One pilot at a time, each in a scratch or low-stakes repo, A/B against the curre
 ## Notes
 
 - 2026-12-23: Joe narrowed this to the read-only auditor cross-check; the interactive pilots and env edits are out of scope.
+- 2026-12-23: auditor cross-check run on the Mac (claude 2.1.335, read-only): `claude plugin validate ~/.claude/skills` exits 0, "Validation passed", no warnings. Verdict: native validator finds nothing the custom audit needs; keep as a cheap pre-audit check. `/skill-doctor` and `/doctor prompt-audit` are interactive, so not run (out of scope per Decided). Pilots 1-3 (`/code-review` engine, `/goal`, `CLAUDE_CODE_SUBAGENT_MODEL`) not done; todo stays open, Acceptance unmet unless Joe drops those three.
