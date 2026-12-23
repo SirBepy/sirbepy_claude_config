@@ -30,3 +30,4 @@ Either an audited third-party skill or an own skill that grounds Claude's durati
 ## Notes
 
 - 2026-12-23: Joe's card answer is the approach: existing skills first, /supply-chain-audit on any candidate, build only if none fits.
+- 2026-12-23 DONE: searched installed plugins and this repo (no estimation skill), then public registries (web search only, nothing cloned). Candidates seen: ecappa/web-dev-estimation, openclaw/agent-estimation, duc01226 estimate-actual, Donchitos/Claude-Code-Game-Studios estimate, mathews-tom/praxis-skills estimate-calibrator, supercent-io/task-estimation. All use generic multipliers, story points or a new log to fill, none reads existing transcripts, so none meets the Goal (measured past runs) and none was adopted, hence no /supply-chain-audit run. Built `skills/time-estimate/` (SKILL.md plus durations.py, which reads session transcripts for active and wall minutes with percentiles, test_durations.py).
