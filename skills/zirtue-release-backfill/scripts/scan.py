@@ -78,7 +78,8 @@ def find_shas(repo: str, ticket_id: int, git: GitRunner = run_git) -> List[str]:
     """Every commit naming the ticket: the `<id>:` prefix first, a broad grep only as fallback."""
     out = git(repo, ["log", "--all", "--format=%H", "-E", f"--grep=^{ticket_id}:"]).split()
     if not out:
-        out = git(repo, ["log", "--all", "--format=%H", "-E", f"--grep=\\b{ticket_id}\\b"]).split()
+        # Digit-class bounds instead of \\b: \\b is a GNU regex extension and is not portable to macOS git.
+        out = git(repo, ["log", "--all", "--format=%H", "-E", f"--grep=(^|[^0-9]){ticket_id}([^0-9]|$)"]).split()
     return list(dict.fromkeys(out))
 
 
@@ -160,14 +161,15 @@ def classify(
     """Return (bucket, proposed_release_label) for one in-scope ticket. See SKILL.md step 8."""
     state = story["workflow_state_id"]
     tagged = [s for s in shas if s["tag"]]
-    if rejected:
-        return "rejected", None
     if never_deployed:
         return "never_deployed", None
     if not shas:
         return "needs_human", None
     if not tagged:
         return ("post_latest_tag" if any(s["on_deploy"] for s in shas) else "unmerged"), None
+    # Rejection is checked for shipped work only (SKILL.md 4.3 and 4.5): unshipped work is out of scope anyway.
+    if rejected:
+        return "rejected", None
     proposed = tagged[-1]["label"]
     if len(tagged) < len(shas):
         return "partially_shipped", proposed
@@ -269,22 +271,31 @@ def scan(
             "evidence": [{"repo": s["repo"], "sha": s["sha"][:10], "tag": s["tag"]} for s in shas],
             "multi_repo": len(repos_in) > 1,
         }
+        if item["multi_repo"] and bucket in PROPOSES_RELEASE:
+            # Tag recency cannot be compared across repos, and Shortcut holds one Release per ticket:
+            # list the newest label per repo and let the dev pick (SKILL.md step 6, `multi-repo`).
+            newest = {s["repo"]: s["label"] for s in tagged}
+            item["proposed_release"] = None
+            item["proposals"] = [{"repo": r, "label": lbl} for r, lbl in newest.items()]
         if scope.get("owned_by"):
             item["owned_by"] = scope["owned_by"]
         if rejected:
             item["rejected"] = rejected
         item.update(missing_fields(story, primary_repo))
+        if item.get("owned_by"):
+            item["proposed_fields"] = []  # Gate C fills only the dev's own tickets
         add(bucket, item)
 
     # Step 4b: Ready for deploy owned by the dev, no commit in step 3's list. The search index lags
     # (a story moved to Complete minutes ago still showed up), so each hit is re-fetched live.
     found = set(ids)
     query = 'owner:josipmui state:"Ready for deploy"'
-    hits = client.get(f"/search/stories?query={_urlquote(query)}&page_size=25")
-    for hit in hits.get("data", []):
+    for hit in _search_all(client, f"/search/stories?query={_urlquote(query)}&page_size=25"):
         sid = hit["id"]
         if sid in found:
             continue
+        if state_filter is not None and state_filter != rb.STATE_READY:
+            break
         story = story_of(sid)
         if story is None or story["workflow_state_id"] != rb.STATE_READY:
             continue
@@ -302,14 +313,25 @@ def scan(
         else:
             add("ready_no_commit", item)
 
-    proposed_labels = {
-        i["proposed_release"]
-        for bucket in ("ready_release_unset", "ready_release_set", "partially_shipped")
-        for i in out["buckets"].get(bucket, [])
-        if i.get("proposed_release")
-    }
+    proposed_labels = set()
+    for bucket in PROPOSES_RELEASE:
+        for i in out["buckets"].get(bucket, []):
+            proposed_labels.update(
+                [i["proposed_release"]] if i.get("proposed_release") else [p["label"] for p in i.get("proposals", [])]
+            )
     out["enum_labels_missing"] = sorted(proposed_labels - enum_labels)
     return out
+
+
+def _search_all(client: "rb.Shortcut", path: str) -> List[dict]:
+    """Every hit of a story search, following the `next` cursor (a page holds at most 25)."""
+    hits: List[dict] = []
+    while path:
+        page = client.get(path)
+        hits.extend(page.get("data", []))
+        nxt = page.get("next")
+        path = nxt.split("/api/v3", 1)[1] if nxt and "/api/v3" in nxt else None
+    return hits
 
 
 def _urlquote(text: str) -> str:

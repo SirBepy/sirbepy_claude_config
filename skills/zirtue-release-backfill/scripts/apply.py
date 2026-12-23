@@ -12,6 +12,8 @@ plan.json, built from the approved gates:
 
 Every item is re-fetched live right before its PUT, because the plan can be minutes old:
   - gate D moves to Complete only while the story is still Ready for deploy;
+  - every item (gated or not) is skipped when QA bounced the story backward, and a Release is only
+    written to a story that is in Ready for deploy right now (never with gate E);
   - gate E moves to Testing only while it is still Backlog / To Do / In Progress;
   - a story in Testing is never moved, a story QA bounced backward is never touched;
   - a story whose state no longer matches its gate is skipped whole (no Release either), since
@@ -56,15 +58,24 @@ def plan_item(story: dict, item: dict, history: List[dict], move_to_complete: bo
         if state not in allowed:
             result["reason"] = f"state changed since the report (now {state}), gate {gate} needs {sorted(allowed)}"
             return result
-        rej = rb.rejection(history)
-        if rej:
-            result["reason"] = f"rejected by {rej['actor']} at {rej['at']}"
-            return result
-        if gate == "D" and not move_to_complete:
-            gate = None  # the dev's opt-out: fills still apply, the move does not
-            result["gate"] = None
+    # Rejection applies to every item, gated or not: a bounced ticket gets no Release, fill or move.
+    rej = rb.rejection(history)
+    if rej:
+        result["reason"] = f"rejected by {rej['actor']} at {rej['at']}"
+        return result
+    if gate == "D" and not move_to_complete:
+        gate = None  # the dev's opt-out: fills still apply, the move does not
+        result["gate"] = None
 
-    merged, applied = rb.merge_custom_fields(story.get("custom_fields", []), item.get("changes", []))
+    changes = item.get("changes", [])
+    if any("field_id" not in c or "value_id" not in c for c in changes):
+        result["reason"] = "malformed change (needs field_id and value_id)"
+        return result
+    # Only a ticket sitting in Ready for deploy right now gets a Release (Gate A); gate E tickets and
+    # every other state get none this run.
+    if state != rb.STATE_READY or gate == "E":
+        changes = [c for c in changes if c["field_id"] != rb.RELEASE_FIELD]
+    merged, applied = rb.merge_custom_fields(story.get("custom_fields", []), changes)
     payload: Dict[str, Any] = {}
     if applied:
         # Always the whole merged array: PUT replaces, it never merges.
@@ -109,14 +120,16 @@ def run(client: "rb.Shortcut", plan: dict, apply: bool, move_to_complete: bool =
     report = []
     for item in plan["items"]:
         sid = item["id"]
+        decision: Dict[str, Any] = {}
         try:
             before = client.get(f"/stories/{sid}")
-            needs_history = item.get("gate") is not None
-            history = client.get(f"/stories/{sid}/history") if needs_history else []
+            history = client.get(f"/stories/{sid}/history")
             decision = plan_item(before, item, history, move_to_complete)
             if decision["action"] == "put":
                 if apply:
                     client.put(f"/stories/{sid}", decision["payload"])
+                    # The write landed from here on; a failed re-read must not hide that in the report.
+                    decision["written"] = True
                     problems = verify(before, client.get(f"/stories/{sid}"), decision)
                     decision["verified"] = not problems
                     decision["problems"] = problems
@@ -125,7 +138,7 @@ def run(client: "rb.Shortcut", plan: dict, apply: bool, move_to_complete: bool =
         except rb.NotFound:
             decision = {"id": sid, "action": "skip", "reason": "story not found"}
         except rb.ApiError as e:
-            decision = {"id": sid, "action": "error", "reason": str(e)}
+            decision = {"id": sid, "action": "error", "reason": str(e), "written": decision.get("written", False)}
         report.append(decision)
     return report
 

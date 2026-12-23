@@ -215,6 +215,57 @@ class ApplyGuardsTest(unittest.TestCase):
         report = ap.run(client, {"items": [{"id": 1, "gate": "D", "changes": []}]}, apply=True)
         self.assertEqual(report[0]["action"], "skip")
 
+    def test_ungated_item_on_a_rejected_ticket_is_skipped(self):
+        st = story(workflow_state_id=rb.STATE_TODO)
+        client, res = self.run_plan(
+            st,
+            {"id": st["id"], "gate": None, "changes": [{"field_id": rb.PRIORITY_FIELD, "value_id": "p"}]},
+            history=fixture("history_qa_bounce.json"),
+        )
+        self.assertEqual(res["action"], "skip")
+        self.assertEqual(client.puts, [])
+
+    def test_release_is_never_written_outside_ready_for_deploy(self):
+        # Ungated item on a Testing ticket, and a gate E item: the Release change is dropped, the rest stays.
+        for gate, state in ((None, rb.STATE_TESTING), ("E", rb.STATE_TODO)):
+            st = story(workflow_state_id=state)
+            changes = RELEASE_CHANGE + [{"field_id": rb.PRIORITY_FIELD, "value_id": "p"}]
+            client, res = self.run_plan(st, {"id": st["id"], "gate": gate, "changes": changes})
+            sent = {cf["field_id"]: cf["value_id"] for cf in client.puts[0][1]["custom_fields"]}
+            self.assertNotEqual(sent[rb.RELEASE_FIELD], "fe-1-1-0-5", (gate, state))
+            self.assertEqual(sent[rb.PRIORITY_FIELD], "p")
+
+    def test_legacy_placeholder_release_is_replaced(self):
+        st = story()
+        st["custom_fields"][2] = {"field_id": rb.RELEASE_FIELD, "value_id": "legacy-id", "value": "V1.1"}
+        client, res = self.run_plan(st, {"id": st["id"], "gate": "D", "changes": RELEASE_CHANGE})
+        sent = {cf["field_id"]: cf["value_id"] for cf in client.puts[0][1]["custom_fields"]}
+        self.assertEqual(sent[rb.RELEASE_FIELD], "fe-1-1-0-5")
+
+    def test_malformed_change_skips_the_item_instead_of_aborting_the_batch(self):
+        st = story()
+        client = FakeShortcut([st])
+        plan = {"items": [{"id": st["id"], "gate": "D", "changes": [{"field_id": rb.RELEASE_FIELD}]}]}
+        report = ap.run(client, plan, apply=True)
+        self.assertEqual(report[0]["action"], "skip")
+        self.assertEqual(client.puts, [])
+
+    def test_a_failed_reread_after_the_put_still_reports_the_write(self):
+        st = story()
+        client = FakeShortcut([st])
+        real_get, calls = client.get, []
+
+        def flaky(path):
+            calls.append(path)
+            if path == f"/stories/{st['id']}" and len(calls) > 2:
+                raise rb.ApiError("boom")
+            return real_get(path)
+
+        client.get = flaky
+        report = ap.run(client, {"items": [{"id": st["id"], "gate": "D", "changes": RELEASE_CHANGE}]}, apply=True)
+        self.assertEqual(report[0]["action"], "error")
+        self.assertTrue(report[0]["written"])
+
 
 class ClientRetryTest(unittest.TestCase):
     def test_retries_a_tls_timeout_then_succeeds(self):
@@ -378,6 +429,57 @@ class ScanEndToEndTest(unittest.TestCase):
         in_any = [i["id"] for b in out["buckets"].values() for i in b]
         self.assertEqual(in_any.count(54109), 1)
         self.assertNotIn(60002, in_any)
+
+    def test_unshipped_ticket_qa_once_bounced_is_not_reported_as_rejected(self):
+        st = story(id=55003, workflow_state_id=rb.STATE_TODO)
+        git = FakeGit()
+        git.prefix_log[("zng-app", "--pretty=%s")] = "55003: x"
+        git.tags["zng-app"] = ["v1.1.0+4"]
+        git.log[("zng-app", "^55003:")] = ["sha"]
+        git.branches[("zng-app", "sha")] = ["* develop"]
+        client = FakeShortcut([st], {55003: fixture("history_qa_bounce.json")})
+        with tempfile.TemporaryDirectory() as d:
+            out = scan.scan(client, ["zng-app"], "/r", Path(d), git=git)
+        self.assertNotIn("rejected", out["buckets"])
+
+    def test_ticket_with_commits_in_two_repos_gets_proposals_not_a_guess(self):
+        st = story(id=54200)
+        git = FakeGit()
+        git.prefix_log[("zng-app", "--pretty=%s")] = "54200: x"
+        git.tags["zng-app"] = ["v1.1.0+4"]
+        git.tags["zng-admin"] = ["v1.0.0+9"]
+        for repo, tag in (("zng-app", "v1.1.0+4"), ("zng-admin", "v1.0.0+9")):
+            git.log[(repo, "^54200:")] = ["sha-" + repo]
+            git.contains[(repo, "sha-" + repo)] = [tag]
+        client = FakeShortcut([st], {}, enum={"values": []})
+        with tempfile.TemporaryDirectory() as d:
+            out = scan.scan(client, ["zng-app", "zng-admin"], "/r", Path(d), git=git)
+        item = out["buckets"]["ready_release_unset"][0]
+        self.assertIsNone(item["proposed_release"])
+        self.assertEqual({p["label"] for p in item["proposals"]}, {"FE 1.1.0+4", "Admin 1.0.0+9"})
+        self.assertEqual(out["enum_labels_missing"], ["Admin 1.0.0+9", "FE 1.1.0+4"])
+
+    def test_search_follows_the_next_cursor(self):
+        pages = {
+            "/search/stories?q=1": {"data": [{"id": 1}], "next": "/api/v3/search/stories?q=2"},
+            "/search/stories?q=2": {"data": [{"id": 2}], "next": None},
+        }
+
+        class C:
+            def get(self, path):
+                return pages[path]
+
+        self.assertEqual([h["id"] for h in scan._search_all(C(), "/search/stories?q=1")], [1, 2])
+
+    def test_broad_grep_fallback_avoids_gnu_only_word_boundaries(self):
+        seen = []
+
+        def git(repo, args):
+            seen.append(args)
+            return ""
+
+        scan.find_shas("/r/zng-app", 54109, git)
+        self.assertNotIn("\\b", "".join(a for call in seen for a in call))
 
 
 if __name__ == "__main__":

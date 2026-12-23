@@ -59,6 +59,9 @@ SENTINEL_RELEASE_VALUE_IDS = {
     "698b510b-c54a-4adb-b47f-93a06852afe1",  # TBD
     "69247286-4a0c-4fcf-a3c4-85f8bf6af1ea",  # Oneday
 }
+# The story's custom_fields entry carries the enum value's name, so legacy placeholders (whose ids
+# SKILL.md does not list) are recognised by name.
+SENTINEL_RELEASE_NAMES = {"Next release", "TBD", "Oneday", "V1.0", "V1.1", "V2.0"}
 CONCRETE_RELEASE_RE = re.compile(r"^(FE|Admin|API|Biller) \d+\.\d+\.\d+(\+\d+)?$")
 VERSION_TAG_RE = re.compile(r"^v\d+\.\d+\.\d+(\+\d+)?$")
 
@@ -219,7 +222,9 @@ def merge_custom_fields(existing: List[dict], changes: List[dict]) -> "tuple[Lis
         idx = by_field.get(field_id)
         if idx is not None:
             current = merged[idx].get("value_id")
-            settable = field_id == RELEASE_FIELD and current in SENTINEL_RELEASE_VALUE_IDS
+            settable = field_id == RELEASE_FIELD and (
+                current in SENTINEL_RELEASE_VALUE_IDS or merged[idx].get("value") in SENTINEL_RELEASE_NAMES
+            )
             if current is not None and not settable:
                 continue
             merged[idx] = {"field_id": field_id, "value_id": value_id}
