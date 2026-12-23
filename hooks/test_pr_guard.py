@@ -195,6 +195,11 @@ with tempfile.TemporaryDirectory() as tmp:
         ("gh pr edit 99 -Rother/repo", [("99", "other/repo")], "a glued -Rvalue after the target reaches the lookup"),
         ("gh -Rother/repo pr edit 99", [("99", "other/repo")], "a glued -Rvalue before pr reaches the lookup"),
         ("gh pr edit 99", [("99", None)], "no repo flag means the cwd's repo"),
+        ("gh pr edit 99 --title x 2>&1", [("99", None)], "a 2>&1 redirect is not an edit target"),
+        ("gh pr edit 99 2>/dev/null", [("99", None)], "a glued 2>file redirect is not an edit target"),
+        ("gh pr edit 99 > out.txt", [("99", None)], "a bare > and its file are not edit targets"),
+        ("gh pr edit 99 --body-file - < body.md", [("99", None)], "a bare < and its file are not edit targets"),
+        ("gh pr edit 99 &>log.txt", [("99", None)], "a glued &>file redirect is not an edit target"),
     ):
         seen.clear()
         run_main(command)

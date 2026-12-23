@@ -25,6 +25,7 @@ this hook.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -59,6 +60,10 @@ VALUE_FLAGS = {"-R", "--repo", "--hostname"}
 
 # Separate tokens shell_word_variants leaves between two statements.
 _STATEMENT_OPERATORS = {";", "&", "&&", "|", "||", ")"}
+
+# A redirect word (`2>&1`, `>out`, `<`, `&>log`) and the bare operator whose file is the next word.
+_REDIRECT_WORD_RE = re.compile(r"^(?:\d*[<>]|&>)")
+_BARE_REDIRECT_RE = re.compile(r"(?:\d*(?:>>?|<{1,3})|&>>?)")
 
 
 def gh_pr_action(command: str) -> tuple[str, str | None] | None:
@@ -131,6 +136,10 @@ def _edit_operands(operands: list[str]) -> tuple[list[str], str | None]:
                 if tok in ("-R", "--repo"):
                     repo = operands[i + 1]
                 i += 1
+        elif _REDIRECT_WORD_RE.match(tok):
+            # shell_word_variants leaves a redirect as ordinary words; it is never a PR target.
+            if _BARE_REDIRECT_RE.fullmatch(tok):
+                i += 1  # the word after a bare `>` / `<` is the redirect's file
         else:
             targets.append(tok)
         i += 1
