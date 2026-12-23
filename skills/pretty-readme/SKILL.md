@@ -52,7 +52,7 @@ before ending your turn.
 
 Reference output: the claude_conductor and windows_taskbar_widgets READMEs (SirBepy). Reference
 scripts, read-only, for accuracy only (gitignored, may be gone; write your own and test it, do not
-copy them blind): `C:\Users\tecno\Desktop\Projects\claude_usage_in_taskbar\.for_bepy\readme-banner\`
+copy them blind): `C:\Users\tecno\Desktop\Projects\claude_conductor\.for_bepy\readme-banner\`
 (`banner.html`, `shot.mjs`, `render.mjs`, `assemble.py`, `top.md`, `shots.md`).
 
 ### 2a - Banner (in this order)

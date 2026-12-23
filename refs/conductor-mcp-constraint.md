@@ -9,7 +9,7 @@ exception, covered below.
 ## The mechanism
 
 Conductor spawns every chat with `--mcp-config <generated-path> --strict-mcp-config`
-(`C:\Users\tecno\Desktop\Projects\claude_usage_in_taskbar\src-tauri\src\daemon\lifecycle\spawn.rs:178-182`,
+(`C:\Users\tecno\Desktop\Projects\claude_conductor\src-tauri\src\daemon\lifecycle\spawn.rs:178-182`,
 re-read 2026-11-03). `--strict-mcp-config` makes that one generated file the **exclusive** MCP
 source for the session. Ignored as a result: project `.mcp.json`, project `.claude/settings.json`
 (`enabledMcpjsonServers`), and machine-local `C:\Users\tecno\.claude.json` (both its per-project

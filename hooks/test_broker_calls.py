@@ -36,8 +36,8 @@ raw_guard = _testlib.load_module("raw_write", HOOKS / "shortcut-raw-write-guard.
 WRITE = bc.BROKER_WRITE_TOOL
 READ = "mcp__cc_conductor__api_read"
 CLAIM, OTHER, TITLE = ov.CLAIM, ov.OTHER, ov.TITLE
-CC = "python C:/Users/tecno/Desktop/Projects/claude_usage_in_taskbar/scripts/cc-api/cc_api.py"
-CCNODE = "node C:/Users/tecno/Desktop/Projects/claude_usage_in_taskbar/scripts/cc-api/cc_api.mjs"
+CC = "python C:/Users/tecno/Desktop/Projects/claude_conductor/scripts/cc-api/cc_api.py"
+CCNODE = "node C:/Users/tecno/Desktop/Projects/claude_conductor/scripts/cc-api/cc_api.mjs"
 # Assembled so a literal mutation name in this file never matches a guard that reads command text.
 COMMENT_MUT = "comment" + "Create"
 ISSUE_MUT = "issue" + "Create"

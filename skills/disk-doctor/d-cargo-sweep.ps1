@@ -47,7 +47,7 @@ $ErrorActionPreference = 'Continue'
 $Tiers = @($Tiers | ForEach-Object { $_ -split '[,\s]+' } | Where-Object { $_ })
 $root = 'D:\cargo-target'
 $deps = Join-Path $root 'debug\deps'
-$testsDir = 'C:\Users\tecno\Desktop\Projects\claude_usage_in_taskbar\src-tauri\tests'
+$testsDir = 'C:\Users\tecno\Desktop\Projects\claude_conductor\src-tauri\tests'
 
 # Names are exact so a typo cannot widen the sweep; the globs cover the Chrome scratch profiles.
 $tierAExact = @(

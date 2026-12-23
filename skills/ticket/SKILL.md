@@ -267,7 +267,7 @@ descriptions contain narrow no-break spaces that crash a default Windows Python'
 with `UnicodeEncodeError` - `PYTHONIOENCODING=utf-8` on the consuming `python` call avoids it.
 
 ```bash
-python C:/Users/tecno/Desktop/Projects/claude_usage_in_taskbar/scripts/cc-api/cc_api.py shortcut /api/v3/stories/<id> \
+python C:/Users/tecno/Desktop/Projects/claude_conductor/scripts/cc-api/cc_api.py shortcut /api/v3/stories/<id> \
   | PYTHONIOENCODING=utf-8 python -c "import sys,json; sys.stdout.reconfigure(encoding='utf-8', errors='replace'); d=json.loads(json.load(sys.stdin)['body']); print(d['name']); print(d['description'])"
 ```
 
