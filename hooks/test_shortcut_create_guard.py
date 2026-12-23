@@ -4,6 +4,8 @@ Run directly: python hooks/test_shortcut_create_guard.py
 Exits 0 on all-pass, 1 on any failure, printing a PASS/FAIL line per case.
 """
 
+import contextlib
+import io
 import os
 import sys
 import tempfile
@@ -147,6 +149,24 @@ CASES = [
     ("Bash", f'curl -X PUT {URL}/bulk -d @a\rcurl -X POST {URL}/bulk -d @b', True, "a bare carriage return ends the statement"),
     ("Bash", f'curl -s -X PUT "{URL}/bulk?a=1;b=2" -d @a', False, "a ; inside the URL's own quotes is not a nested command"),
     ("Bash", f'curl -s -X PUT "{URL}/bulk" -d @a 2>&1', False, "a 2>&1 redirect stays inside its statement"),
+    # pc-1388: kickoff.py create and describe POST/PUT from inside the script, so the command names no URL.
+    ("Bash", "python -I skills/zng-kickoff/scripts/kickoff.py create --title 'x' --body-file /c/tmp/b.md", True, "kickoff.py create"),
+    ("Bash", "python -I skills/zng-kickoff/scripts/kickoff.py describe 123 --body-file /c/tmp/b.md", True, "kickoff.py describe"),
+    ("PowerShell", "python -I C:\\Users\\tecno\\.claude\\skills\\zng-kickoff\\scripts\\kickoff.py create --title x --body-file C:\\tmp\\b.md", True, "kickoff.py create with a Windows path"),
+    ("Bash", "python kickoff.py \\\n  create --title x --body-file b.md", True, "kickoff.py create after a line continuation"),
+    ("Bash", "K=skills/zng-kickoff/scripts/kickoff.py; python $K create --title x --body-file b.md", True, "kickoff.py create through a variable"),
+    ("Bash", 'bash -c "python kickoff.py create --title x --body-file b.md"', True, "kickoff.py create inside bash -c"),
+    ("Bash", 'echo "$(python kickoff.py create --title x --body-file b.md)"', True, "kickoff.py create inside a substitution"),
+    ("Bash", "cd skills/zng-kickoff/scripts && python kickoff.py create --title x --body-file b.md", True, "kickoff.py create after a cd"),
+    ("Bash", py("import kickoff; kickoff.cmd_create(args)"), True, "python calls kickoff.cmd_create"),
+    ("Bash", "python kickoff.py comment 123 --body-file b.md", False, "kickoff.py comment is not a create"),
+    ("Bash", "python kickoff.py story 123", False, "kickoff.py story is a read"),
+    ("Bash", "python kickoff.py move 123 --state Done", False, "kickoff.py move is a state change"),
+    ("Bash", "grep -n create skills/zng-kickoff/scripts/kickoff.py", False, "a grep for the word create in kickoff.py"),
+    ("Bash", "git add skills/zng-kickoff/scripts/kickoff.py skills/zng-kickoff/scripts/test_kickoff.py", False, "git add of the script"),
+    ("Bash", "python skills/zng-kickoff/scripts/test_kickoff.py", False, "the script's own test run"),
+    ("Bash", 'echo "python kickoff.py create --title x"', False, "echo of a kickoff.py create is prose"),
+    ("Bash", 'git commit -m "FIX: kickoff.py create refuses a bad title" -- skills/zng-kickoff/scripts/kickoff.py', False, "commit message naming kickoff.py create"),
     ("mcp__shortcut__stories-update", None, False, "MCP update tool, shortcut-mutation-guard's job"),
     ("Bash", "git commit -m 'FEAT: stories'", False, "unrelated command"),
     ("Read", None, False, "non-shell tool"),
@@ -195,5 +215,45 @@ with tempfile.TemporaryDirectory() as tmp:
             oldest_fresh_marker(tmpdir, glob, guard.FRESHNESS_SECONDS) is None, label
         ):
             fails.append(label)
+
+def run_main(command: str, marker_dir: Path):
+    """guard.main() on a Bash payload with `marker_dir` as the marker folder: (exit code, stderr)."""
+    payload = {"tool_name": "Bash", "tool_input": {"command": command}, "session_id": "s", "cwd": str(marker_dir)}
+    saved = (guard.read_payload, guard.MARKER_DIR)
+    guard.read_payload, guard.MARKER_DIR = (lambda: payload), marker_dir
+    err = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(err):
+            guard.main()
+        return 0, err.getvalue()
+    except SystemExit as e:
+        return e.code, err.getvalue()
+    finally:
+        guard.read_payload, guard.MARKER_DIR = saved
+
+
+# pc-1388 end to end: a kickoff.py create/describe with no fresh marker is refused naming /ticket; with
+# one it passes and spends the marker.
+KICKOFF_CREATE = "python -I skills/zng-kickoff/scripts/kickoff.py create --title x --body-file /c/tmp/b.md"
+KICKOFF_DESCRIBE = "python -I skills/zng-kickoff/scripts/kickoff.py describe 123 --body-file /c/tmp/b.md"
+with tempfile.TemporaryDirectory() as tmp:
+    tmpdir = Path(tmp)
+    for what, command in (("create", KICKOFF_CREATE), ("describe", KICKOFF_DESCRIBE)):
+        code, err = run_main(command, tmpdir)
+        label = f"kickoff.py {what} with no marker is denied and names /ticket"
+        if not _testlib.report(code == 2 and "/ticket" in err, label):
+            fails.append(label)
+        (tmpdir / ".outbound-marker-abc").touch()
+        code, _err = run_main(command, tmpdir)
+        label = f"kickoff.py {what} with a fresh marker passes"
+        if not _testlib.report(code == 0, label):
+            fails.append(label)
+        label = f"kickoff.py {what} spends the marker"
+        if not _testlib.report(not (tmpdir / ".outbound-marker-abc").exists(), label):
+            fails.append(label)
+    code, _err = run_main("python -I skills/zng-kickoff/scripts/kickoff.py comment 123 --body-file /c/tmp/b.md", tmpdir)
+    label = "kickoff.py comment needs no marker here"
+    if not _testlib.report(code == 0, label):
+        fails.append(label)
 
 sys.exit(_testlib.summarize(fails, style="count"))

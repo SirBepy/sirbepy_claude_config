@@ -9,7 +9,8 @@ go in front of the dev instead. Absence of a marker is the verdict.
 REST carries most of the enforcement: SKILL.md says the Shortcut MCP is "frequently not
 connected", so nearly every real creation is a curl/Invoke-RestMethod POST. A creation through
 the Conductor token broker (the `api_write` tool or a `cc_api` command, see `_broker_calls.py`)
-is the same create and is checked the same way.
+is the same create and is checked the same way. So is `kickoff.py create` (and `describe`, which
+rewrites a story's text): the script POSTs from inside, so the command names no URL.
 
 Deliberately a separate file from `hooks/shortcut-mutation-guard.py`:
 that guard fail-closed denies when no `storyPublicId` is present, which is every
@@ -31,7 +32,7 @@ try:
     import _hookboot  # retries a shared module another session is mid-way through writing
     from _hooklib import read_payload, deny, consume_fresh_marker, FRESHNESS_SECONDS, OUTBOUND_MARKER_GLOB, without_display_segments
     from _outbound_window import window_denial
-    from _python_http_write import SHORTCUT_HINT_RE, bulk_is_not_a_post, has_bare_stories_path, python_write_verbs
+    from _python_http_write import SHORTCUT_HINT_RE, bulk_is_not_a_post, has_bare_stories_path, python_write_verbs, runs_kickoff_write
     from _broker_calls import calls_of as broker_calls_of, is_shortcut_creation
 except Exception as e:
     sys.stderr.write(f"[shortcut-create-guard] FATAL: cannot import _hooklib ({e}); blocking to avoid silently disabling this guard.\n")
@@ -68,6 +69,9 @@ def posts_to_stories(command: str) -> bool:
     # Text that an echo, a grep or a commit message merely names (`echo "curl -X POST <url>"`) sends nothing.
     command = without_display_segments(command)
     if python_posts_to_stories(command):
+        return True
+    # `kickoff.py create` and `describe` POST/PUT inside the script, so no URL shows up in the command.
+    if runs_kickoff_write(command):
         return True
     # `/stories/bulk` creates when POSTed; a PUT or DELETE there is a bulk update or delete, judged
     # from its own statement. Every URL counts, so a bulk PUT ahead of a real create hides nothing.
@@ -112,7 +116,8 @@ def main() -> None:
 
     deny(
         "[shortcut-create-guard] Ticket creation blocked: no fresh ground-check marker. "
-        "Run the ground check in refs/outbound-ground-check.md first. "
+        "Run /ticket (its ground check, refs/outbound-ground-check.md) first; kickoff.py create and "
+        "describe are transport only and need the same marker. "
         "If it returned a HARD STOP, that is the point - the work may already be done; "
         "put the hit in front of the dev instead of filing. "
         f"If the ground check itself is broken, set {OVERRIDE_ENV}=1 to bypass."

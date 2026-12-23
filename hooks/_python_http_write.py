@@ -239,6 +239,59 @@ def bulk_is_not_a_post(command: str, pos: int) -> bool:
     return verb is not None and verb.upper() in _NON_POST_VERBS
 
 
+# kickoff.py subcommands that file or rewrite a story's text through the script's own POST/PUT, so
+# the command string names no Shortcut URL for the REST matchers to see.
+_KICKOFF_WRITES = ("create", "describe")
+_KICKOFF_CALL_RE = re.compile(r"\bkickoff\.cmd_(?:create|describe)\b|\bcmd_(?:create|describe)\s*\(")
+_MAX_KICKOFF_DEPTH = 3
+
+
+def runs_kickoff_write(command: str) -> bool:
+    """Whether `command` runs `kickoff.py create` or `kickoff.py describe` (or calls the script's
+    cmd_create/cmd_describe from python): the subcommand is the first argument after the script, or
+    after a variable that stands for it (`K=.../kickoff.py; python $K create`). A quoted word that
+    holds a command line (`bash -c "..."`, a `$(...)`) is read the same way. A statement the scan
+    cannot read counts when it names the script and one of the subcommands at all.
+
+    Read twice: as written, and with line continuations joined and every backslash turned into a
+    slash, because the word scan drops a backslash as an escape and a Windows path
+    (`C:\\x\\kickoff.py`) would lose its file name."""
+    flat = re.sub(r"[\\`]\r?\n", " ", command).replace("\\", "/")
+    return _kickoff_write_reading(command, 0) or (flat != command and _kickoff_write_reading(flat, 0))
+
+
+def _open_substitutions(text: str) -> str:
+    """`text` with its `$(`, `)` and backtick markers blanked, so a command line held in a word is
+    scanned as statements instead of as one more substitution word."""
+    return re.sub(r"\$\(|[`)]", " ", text)
+
+
+def _kickoff_write_reading(command: str, depth: int) -> bool:
+    if _KICKOFF_CALL_RE.search(command):
+        return True
+    if "kickoff" not in command.lower():
+        return False
+    bounds = _statement_bounds(command)
+    statements = [command[s:e] for s, e in bounds] if bounds is not None else [command]
+    for statement in statements:
+        words = _statement_words(statement)
+        if words is None:
+            if re.search(r"kickoff\.py\b.*\b(?:create|describe)\b", statement, re.IGNORECASE | re.DOTALL):
+                return True
+            continue
+        texts = [w["text"] for w in words]
+        for k, text in enumerate(texts[:-1]):
+            is_script = re.split(r"[\\/]", text)[-1].lower() == "kickoff.py"
+            is_variable = text.startswith("$") and bool(re.search(r"kickoff\.py", command, re.IGNORECASE))
+            if (is_script or is_variable) and texts[k + 1] in _KICKOFF_WRITES:
+                return True
+        if depth < _MAX_KICKOFF_DEPTH and any(
+            "kickoff" in t.lower() and re.search(r"\s", t) and _kickoff_write_reading(_open_substitutions(t), depth + 1) for t in texts
+        ):
+            return True
+    return False
+
+
 def has_bare_stories_path(command: str, bulk: bool = True) -> bool:
     """Whether `command` names the story-create path, not a story list under a parent resource.
     `bulk=False` leaves `/stories/bulk` out, for a caller that saw no POST: only a POST there
