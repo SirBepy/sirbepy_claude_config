@@ -28,3 +28,9 @@ The ref says: a project's own HTTP server added under the project's "MCP servers
 ## Acceptance
 
 - The ref names the settings row as the way in and still says `.mcp.json`/`~/.claude.json` are ignored.
+
+## Open questions
+
+Written by /finish-todos on 2026-12-23. The next run opens with these.
+
+- [ ] [TOOLING] Confirm the installed Claude Conductor includes commit 9bc1ac4e (the Conductor repo is not on the Mac, so a run here cannot check; editing earlier would make the ref false). Once confirmed, rewrite the two sections per Approach.
