@@ -112,7 +112,7 @@ _CHAIN_OPERATORS = {";", "&&", "||", "&", "|", ")"}
 # A redirection (`>`, `>>`, `2>`, `<`, glued `>out.txt`, `2>/dev/null`) is not a
 # commit path, nor is its target; a path written after it still is one.
 _REDIRECT_TOKEN_RE = re.compile(r"^\d*[<>]")
-_BARE_REDIRECT_RE = re.compile(r"\d*(?:>>?|<)")
+_BARE_REDIRECT_RE = re.compile(r"\d*(?:>>?|<{1,3})")
 
 PREFILTER_GATE_SCRIPT = _HOOKS_DIR.parent / "skills" / "commit" / "prefilter-gate.sh"
 
@@ -345,7 +345,8 @@ def extract_commit_pathspec(tokens: list[str]) -> list[str] | None:
                 # arrives as `2>`, `&`, `1`. Skipping both keeps a path written after the
                 # redirect in the list, since git still commits it.
                 if _BARE_REDIRECT_RE.fullmatch(tok) and m < len(tokens):
-                    if tokens[m] == "&" and m + 1 < len(tokens) and re.fullmatch(r"\d+|-", tokens[m + 1]):
+                    # `>&file` and `>&2` both arrive as `>`, `&`, <word>.
+                    if tokens[m] == "&" and m + 1 < len(tokens):
                         m += 2
                     elif tokens[m] not in _CHAIN_OPERATORS:
                         m += 1

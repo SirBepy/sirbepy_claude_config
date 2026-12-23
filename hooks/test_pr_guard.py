@@ -58,6 +58,9 @@ ACTION_CASES = [
     ("gh pr \\create", ("create", None), "a backslash before the action"),
     ("gh pr edit --title x 99", ("edit", "99"), "a PR number after flag-first edit options is the target"),
     ("gh pr edit --add-label bug 99", ("edit", "99"), "a PR number after a flag value is the target"),
+    ("gh pr edit --milestone 3 99", ("edit", "99"), "a number-valued flag does not hide the real target"),
+    ("gh pr edit --title x some-branch", ("edit", "some-branch"), "a branch name after flags is the target"),
+    ("gh pr edit 99 -R other/repo", ("edit", "99"), "-R after the target is not the target"),
     ("gh pr edit --title x", ("edit", None), "a flag-only edit has no target (the current branch's PR)"),
     ("gh pr edit --title x https://github.com/o/r/pull/7", ("edit", "https://github.com/o/r/pull/7"), "a PR URL after flags is the target"),
     ("gh pr cre\\\nate", ("create", None), "a bash continuation inside the action joins the letters"),
@@ -132,7 +135,7 @@ with tempfile.TemporaryDirectory() as tmp:
         fails.append(label)
 
     label = "gh pr create with no marker and no ownership stub is blocked"
-    guard.pr_is_owned = lambda target, cwd, command: False
+    guard.pr_is_owned = lambda target, cwd, command, repo=None: False
     got = run_main("gh pr create --title x")
     if not _testlib.report(got == 2, f"{label} (got exit={got})"):
         fails.append(label)
@@ -152,24 +155,26 @@ with tempfile.TemporaryDirectory() as tmp:
         fails.append(label)
 
     label = "edit is allowed with no marker when pr_is_owned (stubbed) says True"
-    guard.pr_is_owned = lambda target, cwd, command: True
+    guard.pr_is_owned = lambda target, cwd, command, repo=None: True
     got = run_main("gh pr edit 123 --title y")
     if not _testlib.report(got == 0, f"{label} (got exit={got})"):
         fails.append(label)
 
     label = "edit is blocked with no marker when pr_is_owned (stubbed) says False"
-    guard.pr_is_owned = lambda target, cwd, command: False
+    guard.pr_is_owned = lambda target, cwd, command, repo=None: False
     got = run_main("gh pr edit 123 --title y")
     if not _testlib.report(got == 2, f"{label} (got exit={got})"):
         fails.append(label)
 
     # Every edit target must be the dev's own, not only the first one.
-    guard.pr_is_owned = lambda target, cwd, command: target == "5"
+    guard.pr_is_owned = lambda target, cwd, command, repo=None: target == "5"
     for command, expected, label in (
         ("gh pr edit 5; gh pr edit 99", 2, "a second edit target that is not owned blocks the call"),
         ("gh pr edit 99; gh pr edit 5", 2, "an unowned first edit target blocks the call"),
         ("gh pr edit 5 --title x && gh pr edit 99 --title y", 2, "an && chained unowned edit blocks the call"),
         ("gh pr edit 5 --title x; gh pr edit --title y 99", 2, "an unowned target placed after flags blocks the call"),
+        ("gh pr edit --milestone 5 99", 2, "a number-valued flag naming an owned PR does not cover the real target"),
+        ("gh pr edit --title x some-branch", 2, "an unowned branch-name target after flags blocks the call"),
         ("gh pr edit 5; gh pr edit 5", 0, "two edits of the same owned PR pass"),
         ("gh pr edit 5 --title y", 0, "a single owned edit still passes"),
     ):
@@ -177,10 +182,27 @@ with tempfile.TemporaryDirectory() as tmp:
         if not _testlib.report(got == expected, f"{label} (got exit={got})"):
             fails.append(label)
 
+# The repo a command names reaches the ownership lookup: PR 99 of another repo is not
+# PR 99 of the cwd's repo.
+with tempfile.TemporaryDirectory() as tmp:
+    guard.MARKER_DIR = Path(tmp)
+    seen = []
+    guard.pr_is_owned = lambda target, cwd, command, repo=None: seen.append((target, repo)) or True
+    for command, expected, label in (
+        ("gh pr edit 99 -R other/repo", [("99", "other/repo")], "-R after the target reaches the lookup"),
+        ("gh pr edit 99 --repo=other/repo", [("99", "other/repo")], "--repo=value after the target reaches the lookup"),
+        ("gh -R other/repo pr edit 99", [("99", "other/repo")], "-R before pr reaches the lookup"),
+        ("gh pr edit 99", [("99", None)], "no repo flag means the cwd's repo"),
+    ):
+        seen.clear()
+        run_main(command)
+        if not _testlib.report(seen == expected, f"{label} (got {seen})"):
+            fails.append(label)
+
 with tempfile.TemporaryDirectory() as tmp:
     tmpdir = Path(tmp)
     guard.MARKER_DIR = tmpdir
-    guard.pr_is_owned = lambda target, cwd, command: False
+    guard.pr_is_owned = lambda target, cwd, command, repo=None: False
 
     saved_bypass = os.environ.pop(guard.OVERRIDE_ENV, None)
     os.environ[guard.OVERRIDE_ENV] = "1"

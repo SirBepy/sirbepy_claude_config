@@ -25,7 +25,6 @@ this hook.
 from __future__ import annotations
 
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -97,58 +96,106 @@ def _all_pr_actions(command: str) -> list[tuple[str, str | None]] | None:
     return [a for tokens in variants for a in _pr_actions(tokens)]
 
 
-def edit_targets(command: str) -> list[str | None]:
-    """The target of every `gh pr edit` in `command`, deduplicated in order. Each
-    one must be the dev's own PR for the marker-less edit path to apply."""
-    targets: list[str | None] = []
-    for action, target in _all_pr_actions(command) or []:
-        if action == "edit" and target not in targets:
-            targets.append(target)
-    return targets
+# `gh pr edit` flags that consume the next word, so `--milestone 3 99` reads 99 as the
+# target and not 3. A flag missing here is read as a switch and its value becomes a
+# target, which only makes the ownership check stricter.
+_EDIT_VALUE_FLAGS = {
+    "-t", "--title", "-b", "--body", "-F", "--body-file", "-m", "--milestone", "-B", "--base",
+    "--add-label", "--remove-label", "--add-assignee", "--remove-assignee",
+    "--add-reviewer", "--remove-reviewer", "--add-project", "--remove-project",
+    "-R", "--repo",
+}
 
 
-_PR_REF_RE = re.compile(r"^\d+$|/pull/\d+")
+def _edit_operands(operands: list[str]) -> tuple[list[str], str | None]:
+    """`(targets, repo)` of a `gh pr edit` operand list: every word that is not a flag
+    or a flag's value, and the `-R`/`--repo` value if one is given."""
+    targets: list[str] = []
+    repo = None
+    i = 0
+    while i < len(operands):
+        tok = operands[i]
+        if tok.startswith("--repo="):
+            repo = tok.split("=", 1)[1]
+        elif tok.startswith("-"):
+            if tok in _EDIT_VALUE_FLAGS and i + 1 < len(operands):
+                if tok in ("-R", "--repo"):
+                    repo = operands[i + 1]
+                i += 1
+        else:
+            targets.append(tok)
+        i += 1
+    return targets, repo
 
 
-def _flagged_edit_target(rest: list[str]) -> str | None:
-    """The PR number or URL of `gh pr edit --title x 99`, where flags come before the
-    positional and the flag values cannot be told from it without gh's own flag table.
-    Reads the first number or pull URL before the statement ends. A flag value that
-    looks like a number (`--add-label 99`) is read as a target too, which only
-    makes the ownership check stricter."""
-    for tok in rest:
-        if tok in _STATEMENT_OPERATORS:
-            break
-        if _PR_REF_RE.search(tok):
-            return tok
-    return None
+def edit_calls(command: str) -> list[tuple[str | None, str | None]]:
+    """`(target, repo)` of every `gh pr edit` target in `command`, deduplicated in
+    order; a call with no target contributes `(None, repo)`, the current branch's PR.
+    Each one must be the dev's own PR for the marker-less edit path to apply."""
+    try:
+        variants = shell_word_variants(command)
+    except ValueError:
+        return []
+    calls: list[tuple[str | None, str | None]] = []
+    for tokens in variants:
+        for action, operands, outer_repo in _pr_calls(tokens):
+            if action != "edit":
+                continue
+            targets, repo = _edit_operands(operands)
+            for target in targets or [None]:
+                call = (target, repo or outer_repo)
+                if call not in calls:
+                    calls.append(call)
+    return calls
 
 
 def _pr_actions(tokens: list[str]):
     """Every `(action, target)` of a `gh pr` call in `tokens`, in order."""
+    for action, operands, _repo in _pr_calls(tokens):
+        if action == "edit":
+            targets, _ = _edit_operands(operands)
+            yield action, (targets[0] if targets else None)
+        else:
+            yield action, (operands[0] if operands and not operands[0].startswith("-") else None)
+
+
+def _pr_calls(tokens: list[str]):
+    """Every `(action, operands, repo)` of a `gh pr` call in `tokens`, in order:
+    `operands` are the words after the action up to the end of the statement, `repo`
+    the `-R`/`--repo` value given before the action."""
     for i, tok in enumerate(tokens):
         if not is_program(command_word(tok), "gh"):
             continue
+        repo = None
         j = i + 1
         while j < len(tokens) and tokens[j].startswith("-"):
             if tokens[j] in VALUE_FLAGS and "=" not in tokens[j]:
+                if tokens[j] in ("-R", "--repo") and j + 1 < len(tokens):
+                    repo = tokens[j + 1]
                 j += 2
             else:
+                if tokens[j].startswith("--repo="):
+                    repo = tokens[j].split("=", 1)[1]
                 j += 1
         if j < len(tokens) and command_word(tokens[j]) == "pr":
             k = j + 1
             while k < len(tokens) and tokens[k].startswith("-"):
                 # `-R` is persistent on `gh pr`, so `gh pr -R o/r create` takes a value too.
-                k += 2 if tokens[k] in VALUE_FLAGS and "=" not in tokens[k] else 1
+                if tokens[k] in VALUE_FLAGS and "=" not in tokens[k]:
+                    if tokens[k] in ("-R", "--repo") and k + 1 < len(tokens):
+                        repo = tokens[k + 1]
+                    k += 2
+                else:
+                    if tokens[k].startswith("--repo="):
+                        repo = tokens[k].split("=", 1)[1]
+                    k += 1
             if k < len(tokens):
                 action = command_word(tokens[k])
                 # A statement terminator after the action ends the call: what follows is another command.
-                after = tokens[k + 1] if k + 1 < len(tokens) else None
-                glued = action != tokens[k] or after in _STATEMENT_OPERATORS
-                target = after if not glued and after is not None and not after.startswith("-") else None
-                if action == "edit" and target is None and not glued:
-                    target = _flagged_edit_target(tokens[k + 1:])
-                yield action, target
+                rest = tokens[k + 1:]
+                end = next((n for n, t in enumerate(rest) if t in _STATEMENT_OPERATORS), len(rest))
+                operands = [] if action != tokens[k] else rest[:end]
+                yield action, operands, repo
 
 
 def cd_target(command: str) -> str | None:
@@ -163,7 +210,7 @@ def cd_target(command: str) -> str | None:
     return None
 
 
-def pr_is_owned(target: str | None, cwd: str | None, command: str) -> bool:
+def pr_is_owned(target: str | None, cwd: str | None, command: str, repo: str | None = None) -> bool:
     """True when the PR `target` names was opened by one of OWNER_LOGINS.
 
     Editing the dev's own PR (retitle, add a Fixes line, fix a sentence a
@@ -179,6 +226,9 @@ def pr_is_owned(target: str | None, cwd: str | None, command: str) -> bool:
     args = [gh, "pr", "view", "--json", "author", "--jq", ".author.login"]
     if target:
         args.insert(3, target)
+    if repo:
+        # The PR lives in the repo the command names, not the one the cwd is in.
+        args += ["--repo", repo]
     for candidate in (cwd, cd_target(command), os.getcwd()):
         if not candidate or not os.path.isdir(candidate):
             continue
@@ -212,7 +262,9 @@ def main() -> None:
         sys.exit(0)
 
     # `gh pr edit 5; gh pr edit 99` is one call: owning the first PR must not cover the second.
-    if action == "edit" and all(pr_is_owned(t, payload.get("cwd"), command) for t in (edit_targets(command) or [target])):
+    if action == "edit" and all(
+        pr_is_owned(t, payload.get("cwd"), command, repo=r) for t, r in (edit_calls(command) or [(target, None)])
+    ):
         sys.exit(0)
 
     deny(

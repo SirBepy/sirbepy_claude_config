@@ -223,6 +223,8 @@ PATHSPEC_CASES = [
     ("git commit -m x -- a.py > out.txt b.py", ["a.py", "b.py"], "a path after a > redirect and its target is kept"),
     ("git commit -m x -- a.py >out.txt b.py", ["a.py", "b.py"], "a path after a glued >out.txt is kept"),
     ("git commit -m x -- a.py 2>&1 b.py", ["a.py", "b.py"], "a path after 2>&1 is kept"),
+    ("git commit -m x -- a.py >&out.txt b.py", ["a.py", "b.py"], "a >&file redirect and its target are skipped"),
+    ("git commit -m x -- a.py <<EOF b.py", ["a.py", "b.py"], "a heredoc operator and its tag are skipped"),
     ("git commit -m x -- >out b.py", ["b.py"], "a redirect before the first path is skipped"),
     ("git commit -m x -- a.py >&2 b.py && echo done", ["a.py", "b.py"], "a >&2 redirect is skipped and the chain operator still stops"),
 ]
