@@ -60,6 +60,11 @@
 # range instead - --own-since only fills the gap for files that would otherwise fall back to the
 # HEAD-relative auto-derive.
 #
+# A repo's root commit (HEAD unborn, `git init` just ran): the branch guard compares the symbolic ref
+# name, `--expect-sha none` is the HEAD guard's sentinel (it refuses on a branch that has commits,
+# and a real sha refuses on an unborn one), and overlap-check and foreign-hunk-check are skipped
+# since there is no history to read. A staged mode change cannot ride a root commit (exit 2).
+#
 # --force values: head-guard, overlap, foreign-hunk, coverage, coverage-tests. Never: branch-guard,
 # prefilter.
 #
@@ -210,6 +215,19 @@ if ! git -C "$repo_check" rev-parse --show-toplevel >/dev/null 2>&1; then
 fi
 repo_root=$(git -C "$repo_check" rev-parse --show-toplevel)
 git_c() { git -C "$repo_root" "$@"; }
+
+# A freshly initialised repo has a branch name but no commit: HEAD does not resolve, so every
+# HEAD-relative read below falls back to the empty tree and the guards take the sentinel
+# `--expect-sha none` (a repo's own root commit is otherwise impossible to script).
+head_unborn=0
+head_ref=HEAD
+if ! git_c rev-parse --verify -q HEAD >/dev/null 2>&1; then
+  head_unborn=1
+  head_ref=$(git_c hash-object -t tree /dev/null 2>/dev/null) || {
+    printf 'ERROR: HEAD does not resolve and the empty tree could not be computed\n'
+    exit 2
+  }
+fi
 
 # Every later check tests "$repo_root/$f" and hands $f to git as a repo-relative pathspec, so a
 # caller's absolute path ("C:/.../f.txt", "/c/.../f.txt", backslashes) is rewritten to the
@@ -510,7 +528,7 @@ for f in "${files[@]}"; do
     class_of["$changedf"]="$c2"
     files+=("$changedf")
     [ "$c2" != "deleted-staged" ] && [ "$c2" != "deleted-unstaged" ] && [ "$c2" != "index-removed" ] && diffable_files+=("$changedf")
-  done < <(git_c diff -z --name-only HEAD -- "$f")
+  done < <(git_c diff -z --name-only "$head_ref" -- "$f")
 
   # Brand-new untracked files under this directory. -z plus quotePath off: a
   # default listing C-quotes non-ASCII names ("d/\304\215vor.txt"), which then cannot be staged
@@ -547,7 +565,14 @@ else
 fi
 
 # --- branch guard - never overridable, a wrong branch means the wrong commit target ---
-actual_branch=$(git_c rev-parse --abbrev-ref HEAD 2>/dev/null)
+# On an unborn branch `rev-parse --abbrev-ref HEAD` prints the literal "HEAD" and fails, so the
+# branch name comes from the symbolic ref instead; a detached HEAD is never unborn, so it still
+# reaches the "HEAD" refusal below.
+if [ "$head_unborn" -eq 1 ]; then
+  actual_branch=$(git_c symbolic-ref --short -q HEAD 2>/dev/null)
+else
+  actual_branch=$(git_c rev-parse --abbrev-ref HEAD 2>/dev/null)
+fi
 if [ -z "$actual_branch" ]; then
   printf '[branch-guard] ERROR: could not resolve current branch\n'
   exit 2
@@ -560,7 +585,14 @@ printf '[branch-guard] OK (on %s)\n' "$actual_branch"
 
 # --- HEAD guard - a peer commit landing here is a judgement call (SKILL.md step 8), not a fact
 # this script can resolve on its own ---
-actual_sha=$(git_c rev-parse HEAD 2>/dev/null)
+# An unborn branch has no sha to compare: the caller states it with the sentinel `none`, and the
+# comparison below stays a plain string match, so `none` against a branch that HAS commits (or a
+# real sha against an unborn one) refuses like any other moved HEAD.
+if [ "$head_unborn" -eq 1 ]; then
+  actual_sha=none
+else
+  actual_sha=$(git_c rev-parse HEAD 2>/dev/null)
+fi
 if [ -z "$actual_sha" ]; then
   printf '[head-guard] ERROR: could not resolve HEAD\n'
   exit 2
@@ -639,7 +671,12 @@ run_checker_chunks() {
 }
 
 # --- unpushed-overlap check (hunk-level, own shas excluded) ---
-if [ "${#diffable_files[@]}" -eq 0 ]; then
+if [ "$head_unborn" -eq 1 ]; then
+  # A root commit has no earlier commit to overlap with and no HEAD blob to tell a peer's hunk
+  # from the committer's, so both history-based checks have nothing to read.
+  printf '[overlap-check] skipped (unborn HEAD: no history to overlap with)\n'
+  diffable_files=()
+elif [ "${#diffable_files[@]}" -eq 0 ]; then
   printf '[overlap-check] skipped (every pathspec file is an already-staged deletion)\n'
 else
   own_args=()
@@ -855,7 +892,9 @@ done
 printf '[own-range] derivation:\n%s' "${derive_notes:-  (nothing to derive)$'\n'}"
 [ -z "$whole_file_warnings" ] || printf '%s' "$whole_file_warnings"
 
-if [ "${#fh_files[@]}" -eq 0 ]; then
+if [ "$head_unborn" -eq 1 ]; then
+  printf '[foreign-hunk-check] skipped (unborn HEAD: every line is new, no HEAD baseline to tell hunks apart)\n'
+elif [ "${#fh_files[@]}" -eq 0 ]; then
   printf '[foreign-hunk-check] skipped (no file has new-file content to check)\n'
 else
   no_common_args=()
@@ -1222,6 +1261,12 @@ if [ "$(git_c config --type=bool --get core.fileMode 2>/dev/null)" = "false" ]; 
 fi
 
 if [ "$has_index_removed" -eq 1 ] || [ "${#mode_fix[@]}" -gt 0 ]; then
+  if [ "$head_unborn" -eq 1 ]; then
+    # The plumbing commit seeds its index from HEAD and parents on it; neither exists for a root
+    # commit, and silently dropping the exec bit would ship a script as 100644.
+    printf '[commit] ERROR: a staged mode change cannot be kept on an unborn HEAD (the plumbing commit needs a parent): make the root commit with `git commit` by hand, or commit without the exec bit and add it in a second commit\n'
+    exit 2
+  fi
   if [ "${#mode_fix[@]}" -gt 0 ]; then
     printf '[commit] staged mode change(s) kept via a plumbing commit (pre-commit hooks do not run): %s\n' "${!mode_fix[*]}"
   fi

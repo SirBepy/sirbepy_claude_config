@@ -2106,6 +2106,63 @@ else
   echo "PASS: todo 1368 - untrack.txt stays untracked after the untrack commit"
 fi
 
+# --- the root commit of a freshly initialised repo: HEAD is unborn, so the branch comes from the
+# symbolic ref, `--expect-sha none` is the HEAD guard's sentinel, and the history-based checks are
+# skipped ---
+new_unborn_repo() {
+  local d
+  d=$(mktemp -d) || { echo "FAIL: mktemp -d"; exit 1; }
+  git -C "$d" init -q -b main
+  git -C "$d" config user.email "test@example.com"
+  git -C "$d" config user.name "test"
+  git -C "$d" config core.autocrlf false
+  printf '%s' "$d"
+}
+r96=$(new_unborn_repo); tmp_dirs+=("$r96")
+mkdir -p "$r96/docs"
+printf 'scaffold readme\n' > "$r96/README.md"
+printf 'one\ntwo\n' > "$r96/docs/notes.txt"
+out=$("$cp" -C "$r96" --expect-branch main --expect-sha none -m "root commit" -- README.md docs 2>&1); rc=$?
+check "the root commit of an unborn repo goes through with --expect-sha none (todo 1370)" \
+  0 'overlap-check\] skipped \(unborn' 'REFUSED|ERROR' "$out" "$rc"
+if [ "$(git -C "$r96" rev-list --count HEAD 2>/dev/null)" = 1 ] && [ "$(git -C "$r96" ls-tree -r HEAD --name-only | tr '\n' ' ')" = "README.md docs/notes.txt " ]; then
+  echo "PASS: todo 1370 - the root commit holds exactly the named paths"
+else
+  echo "FAIL: todo 1370 - HEAD after the root commit: $(git -C "$r96" log --oneline 2>&1 | head -n3) / $(git -C "$r96" ls-tree -r HEAD --name-only 2>&1 | tr '\n' ' ')"
+  fail=1
+fi
+last_line=$(printf '%s' "$out" | tail -n1)
+if [ "$last_line" = "$(git -C "$r96" rev-parse HEAD 2>/dev/null)" ]; then
+  echo "PASS: todo 1370 - the last line is the new root sha"
+else
+  echo "FAIL: todo 1370 - last line ($last_line) is not the root sha"
+  fail=1
+fi
+
+# A wrong branch name is still refused on an unborn HEAD (the guard compares the symbolic ref).
+r97=$(new_unborn_repo); tmp_dirs+=("$r97")
+printf 'x\n' > "$r97/a.txt"
+out=$("$cp" -C "$r97" --expect-branch develop --expect-sha none -m "root" -- a.txt 2>&1); rc=$?
+check "an unborn branch is still checked against --expect-branch (todo 1370)" \
+  1 'branch-guard\] REFUSED: expected develop, HEAD is on main' '' "$out" "$rc"
+if git -C "$r97" rev-parse --verify -q HEAD >/dev/null 2>&1; then
+  echo "FAIL: todo 1370 - a refused root commit still created a commit"
+  fail=1
+else
+  echo "PASS: todo 1370 - the refused root commit created nothing"
+fi
+
+# A real sha cannot match an unborn HEAD, and `none` cannot match a branch that has commits.
+out=$("$cp" -C "$r97" --expect-branch main --expect-sha 0123456789abcdef0123456789abcdef01234567 -m "root" -- a.txt 2>&1); rc=$?
+check "a sha against an unborn HEAD is a head-guard refusal (todo 1370)" \
+  1 'head-guard\] REFUSED: expected 0123456789abcdef0123456789abcdef01234567, HEAD is now none' '' "$out" "$rc"
+r98=$(new_repo); tmp_dirs+=("$r98")
+printf 'more\n' > "$r98/more.txt"
+branch=$(git -C "$r98" rev-parse --abbrev-ref HEAD)
+out=$("$cp" -C "$r98" --expect-branch "$branch" --expect-sha none -m "not a root" -- more.txt 2>&1); rc=$?
+check "--expect-sha none against a branch that has commits is a head-guard refusal (todo 1370)" \
+  1 'head-guard\] REFUSED: expected none' '' "$out" "$rc"
+
 if [ "$fail" -eq 0 ]; then
   echo "ALL PASS"
 else
