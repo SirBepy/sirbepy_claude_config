@@ -157,6 +157,19 @@ DETECT_CASES = [
     ("Bash", {"command": f"curl -X PUT -H 'Content-Type: application/json; charset=utf-8' -H 'Shortcut-Token: x' {SC}/bulk -d '{{\"story_ids\": [1], \"workflow_state_id\": 5}}'"}, False, "a semicolon inside a header does not hide the bulk PUT verb"),
     ("Bash", {"command": f"curl -X PUT {SC}/bulk -d '{{\"story_ids\": [1]}}' & curl -X POST {SC}/bulk -d '{{\"story_ids\": [2]}}'"}, True, "a bulk POST after a backgrounded bulk PUT is gated"),
     ("Bash", {"command": f"curl -X PUT \\\r\n {SC}/bulk -d '{{\"story_ids\": [1]}}'"}, False, "a CRLF line continuation keeps the verb on the bulk statement"),
+    # pc-1340: the verb is the last verb flag of the URL's own request; quoted text, comments, a substitution and a no-space `&` cannot move it.
+    ("Bash", {"command": f"curl -X POST {SC}/bulk -d '{{\"stories\": [{{\"workflow_state_id\": 5}}]}}' # was curl -X PUT"}, True, "a verb in a trailing comment does not make a bulk create an update"),
+    ("Bash", {"command": f"curl -X POST {SC}/bulk -H 'X-Note: -X PUT' -d '{{\"stories\": [{{\"workflow_state_id\": 5}}]}}'"}, True, "a verb inside a quoted header does not make a bulk create an update"),
+    ("Bash", {"command": f"curl -X POST {SC}/bulk -d '{{\"note\": \"run curl -X GET\"}}'"}, True, "a verb inside a quoted payload does not make a bulk create an update"),
+    ("Bash", {"command": f"curl -X PUT {SC}/bulk -d '{{\"story_ids\": [1]}}' --next -X POST {SC}/bulk -d '{{\"stories\": [{{\"workflow_state_id\": 5}}]}}'"}, True, "--next starts a second request, a bulk POST"),
+    ("Bash", {"command": f"curl -X PUT {SC}/bulk -X POST {SC}/bulk -d '{{\"stories\": [{{\"workflow_state_id\": 5}}]}}'"}, True, "a later -X POST on the same line wins"),
+    ("Bash", {"command": f"curl -X PUT {SC}/bulk -d \"$(curl -X POST {SC}/bulk -d '{{\"stories\": [{{\"workflow_state_id\": 5}}]}}')\""}, True, "a bulk POST inside a double-quoted substitution"),
+    ("Bash", {"command": f"curl -X PUT {SC}/bulk -d $(curl -X POST {SC}/bulk -d '{{\"stories\": [{{\"workflow_state_id\": 5}}]}}')"}, True, "a bulk POST inside an unquoted substitution"),
+    ("Bash", {"command": f"curl -X PUT {SC}/bulk -d `curl -X POST {SC}/bulk -d '{{\"stories\": [{{\"workflow_state_id\": 5}}]}}'`"}, True, "a bulk POST inside a backtick substitution"),
+    ("Bash", {"command": f"curl -X PUT {SC}/bulk?x=$(curl -X POST {SC}/bulk -d '{{\"stories\": [{{\"workflow_state_id\": 5}}]}}')"}, True, "a bulk POST inside a substitution in the URL"),
+    ("Bash", {"command": f"curl -X PUT {SC}/bulk -d '{{\"story_ids\": [1]}}'&curl -X POST {SC}/bulk -d '{{\"stories\": [{{\"workflow_state_id\": 5}}]}}'"}, True, "a bulk POST after a & with no whitespace"),
+    ("Bash", {"command": f"curl -X PUT {SC}/bulk -d '{{\"story_ids\": [1]}}'\rcurl -X POST {SC}/bulk -d '{{\"stories\": [{{\"workflow_state_id\": 5}}]}}'"}, True, "a bulk POST after a bare carriage return"),
+    ("Bash", {"command": f"curl -s -X PUT \"{SC}/bulk?a=1;b=2\" -d '{{\"story_ids\": [1]}}'"}, False, "a ; inside the bulk URL's own quotes stays an update"),
 ]
 
 

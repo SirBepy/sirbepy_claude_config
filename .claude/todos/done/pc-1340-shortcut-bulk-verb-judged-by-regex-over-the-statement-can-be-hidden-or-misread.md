@@ -38,3 +38,7 @@ Add the payloads to `hooks/test_shortcut_create_guard.py` and `hooks/test_outbou
 
 - Every false-allow payload above is a create (`posts_to_stories` True; `shortcut_requires_prose` True for the outbound guard).
 - A quoted-URL bulk PUT with a plain query string is still not a create.
+
+## Notes
+
+- 2026-12-23 (/finish-todos G2): built in hooks/_python_http_write.py. bulk_is_not_a_post now reads the URL's own word list: verb = last -X/--request/-Method in the --next segment (flag before or after the URL), quoted text and # comments name no verb, a URL that is not a word of its own, a substitution in its word, a loose unquoted substitution in its request or a non-literal verb reads as a possible POST. _statement_bounds also breaks on a no-space & (not a redirect) and a bare CR, and its unused nested-quote return is gone. Tests: hooks/test_shortcut_create_guard.py (+21), hooks/test_outbound_verify_guard.py (+11), red proven with tools/red-check.ps1. Stated limit: an unquoted plain variable (curl -X PUT URL/bulk $ARGS holding -X POST) is not read.

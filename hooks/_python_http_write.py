@@ -49,21 +49,14 @@ _LIST_PARENT_RE = re.compile(
 )
 
 
-# `-X PUT`, `--request DELETE`, `-Method Put`: a verb other than POST on a REST call.
-NON_POST_VERB_RE = re.compile(r"(?:-X\s*|--request\s+|-Method\s+[\"']?)(?:PUT|PATCH|DELETE|GET)\b", re.IGNORECASE)
-
-
-_NESTED_BREAK_RE = re.compile(r"[;|\n]|&&")
-
-
-def _statement_bounds(command: str, pos: int = 0) -> tuple:
-    """((start, end) of each shell statement, whether `pos` sits inside a quoted nested command). Statements split
-    on `;`, `&&`, `||`, `|`, a newline and a whitespace-delimited `&`, outside quotes. A
-    backslash or backtick (outside quotes, or inside double quotes) escapes the next character,
-    which is how a line continuation stays one statement. The spans are None when a quote is
+def _statement_bounds(command: str):
+    """(start, end) of each shell statement. Statements split on `;`, `&&`, `||`, `|`, a newline
+    or bare carriage return, and a `&` that is not part of a redirect (`2>&1`, `&>f`), outside
+    quotes. A backslash or backtick (outside quotes, or inside double quotes) escapes the next
+    character, which is how a line continuation stays one statement. None when a quote is
     still open at the end: the scan desynced (a Windows path ending in a backslash, a heredoc
     body or comment with an apostrophe), so nothing it found can be trusted."""
-    spans, start, i, n, quote, qstart, nested = [], 0, 0, len(command), "", 0, False
+    spans, start, i, n, quote = [], 0, 0, len(command), ""
     while i < n:
         c = command[i]
         if quote:
@@ -71,13 +64,9 @@ def _statement_bounds(command: str, pos: int = 0) -> tuple:
                 i += 2
                 continue
             if c == quote:
-                # A quoted string holding statement breaks is a nested command line
-                # (`bash -c "a; b"`), which this scan does not split.
-                if qstart <= pos <= i and _NESTED_BREAK_RE.search(command, qstart, i):
-                    nested = True
                 quote = ""
         elif c in "\"'":
-            quote, qstart = c, i
+            quote = c
         elif c in "\\`":
             i += 3 if command.startswith("\r\n", i + 1) else 2
             continue
@@ -85,7 +74,7 @@ def _statement_bounds(command: str, pos: int = 0) -> tuple:
             width = 0
             if command.startswith(("&&", "||"), i):
                 width = 2
-            elif c in ";|\n" or (c == "&" and i > 0 and command[i - 1].isspace() and command[i + 1:i + 2].isspace()):
+            elif c in ";|\n\r" or (c == "&" and _is_background_amp(command, i)):
                 width = 1
             if width:
                 spans.append((start, i))
@@ -93,14 +82,25 @@ def _statement_bounds(command: str, pos: int = 0) -> tuple:
                 continue
         i += 1
     if quote:
-        return None, nested
+        return None
     spans.append((start, n))
-    return spans, nested
+    return spans
+
+
+def _is_background_amp(command: str, i: int) -> bool:
+    """A `&` at `i` that ends a statement. Not a redirect (`>&2`, `2>&1`, `&>f`, `|&`), and not
+    the PowerShell call operator opening the command, which is why index 0 never counts."""
+    if i == 0:
+        return False
+    prev, nxt = command[i - 1], command[i + 1:i + 2]
+    if prev.isspace():
+        return nxt.isspace() or bool(nxt) and nxt not in ">&"
+    return prev not in "<>|&" and nxt not in ">&"
 
 
 def statement_span(command: str, pos: int) -> str:
     """The text of the shell statement holding `pos`; the whole command when it cannot be split."""
-    bounds, _nested = _statement_bounds(command, pos)
+    bounds = _statement_bounds(command)
     if bounds is None:
         return command
     for start, end in bounds:
@@ -109,16 +109,134 @@ def statement_span(command: str, pos: int) -> str:
     return command
 
 
+def _closing_paren(text: str, open_idx: int) -> int:
+    """Index of the `)` closing the `(` at `open_idx`, -1 when it never closes. Quotes inside are
+    not read: an unbalanced one only makes the caller treat the statement as unreadable."""
+    depth = 0
+    for j in range(open_idx, len(text)):
+        depth += (text[j] == "(") - (text[j] == ")")
+        if depth == 0:
+            return j
+    return -1
+
+
+def _statement_words(text: str):
+    """The shell words of one statement, as dicts of the unquoted `text`, `start`/`end` offsets,
+    `subst` (holds a `$(...)` or backtick substitution) and `loose` (a substitution outside any
+    quote, which can expand into extra arguments). A `#` opening a word ends the statement. None
+    when a quote or substitution is still open at the end."""
+    words, cur, quote, i, n = [], None, "", 0, len(text)
+    while i < n:
+        c = text[i]
+        if quote == "'":
+            if c == "'":
+                quote = ""
+            else:
+                cur["text"] += c
+            i += 1
+            continue
+        if c == "\\":
+            nxt = text[i + 1:i + 2]
+            if nxt and nxt in "\r\n":
+                i += 3 if text.startswith("\r\n", i + 1) else 2
+                continue
+            cur = cur or {"text": "", "start": i, "subst": False, "loose": False}
+            if quote == '"' and nxt not in ("\\", '"', "$", "`"):
+                cur["text"] += c
+                i += 1
+            else:
+                cur["text"] += nxt
+                i += 2
+            continue
+        if quote == '"':
+            if c == '"':
+                quote = ""
+                i += 1
+                continue
+        elif c in "\"'":
+            cur = cur or {"text": "", "start": i, "subst": False, "loose": False}
+            quote = c
+            i += 1
+            continue
+        elif c.isspace():
+            if cur:
+                cur["end"] = i
+                words.append(cur)
+                cur = None
+            i += 1
+            continue
+        elif c == "`" and not quote and text[i + 1:i + 2] and text[i + 1] in "\r\n":
+            i += 3 if text.startswith("\r\n", i + 1) else 2  # PowerShell line continuation
+            continue
+        elif c == "#" and cur is None:
+            break
+        cur = cur or {"text": "", "start": i, "subst": False, "loose": False}
+        if c == "`" or text.startswith("$(", i):
+            j = text.find("`", i + 1) if c == "`" else _closing_paren(text, i + 1)
+            if j < 0:
+                return None
+            cur["text"] += text[i:j + 1]
+            cur["subst"] = True
+            cur["loose"] = cur["loose"] or not quote
+            i = j + 1
+            continue
+        cur["text"] += c
+        i += 1
+    if quote:
+        return None
+    if cur:
+        cur["end"] = n
+        words.append(cur)
+    return words
+
+
+# `-X PUT`, `-XPUT`, and a cluster of no-argument short flags ahead of it (`-sXPUT`).
+_CURL_VERB_RE = re.compile(r"^-[sSkLiIvfgjOZ#]*X(?P<v>.*)$")
+_NON_POST_VERBS = {"PUT", "PATCH", "DELETE", "GET"}
+_NEXT_REQUEST = ("--next", "-:")
+
+
 def bulk_is_not_a_post(command: str, pos: int) -> bool:
-    """Whether the `/stories/bulk` URL at `pos` sits in a statement that names a non-POST verb,
-    which makes it a bulk update or delete. Only that statement counts: a PUT elsewhere in the
-    command says nothing about this call. A URL inside a quoted nested command (`bash -c "a; b"`)
-    or in a command whose quotes do not balance has no statement the scan can trust, so it
-    reads as a possible POST and stays gated."""
-    bounds, nested = _statement_bounds(command, pos)
-    if bounds is None or nested:
+    """Whether the `/stories/bulk` URL at `pos` is an explicit PUT, PATCH, DELETE or GET, which
+    makes it a bulk update or delete. The verb is the last verb flag in the URL's own request:
+    its statement, cut at `--next`, with the flag before or after the URL, as curl reads it.
+    Quoted text and `#` comments name no verb. Anything the scan cannot read reads as a possible
+    POST and stays gated: unbalanced quotes, a URL that is not a word of its own (inside a quoted
+    command, header or payload), a substitution in the URL's word or loose in its request, or a
+    verb that is not a literal."""
+    bounds = _statement_bounds(command)
+    if bounds is None:
         return False
-    return bool(NON_POST_VERB_RE.search(statement_span(command, pos)))
+    span = next(((s, e) for s, e in bounds if s <= pos <= e), None)
+    if span is None:
+        return False
+    words = _statement_words(command[span[0]:span[1]])
+    if words is None:
+        return False
+    rel = pos - span[0]
+    idx = next((k for k, w in enumerate(words) if w["start"] <= rel < w["end"]), None)
+    if idx is None:
+        return False
+    url = words[idx]
+    if url["subst"] or any(ch.isspace() or ch in "${`" for ch in url["text"]):
+        return False
+    lo = max((k + 1 for k in range(idx) if words[k]["text"] in _NEXT_REQUEST), default=0)
+    hi = next((k for k in range(idx + 1, len(words)) if words[k]["text"] in _NEXT_REQUEST), len(words))
+    request = words[lo:hi]
+    if any(w["loose"] for w in request):
+        return False
+    verb, k = None, 0
+    while k < len(request):
+        text = request[k]["text"]
+        flag = _CURL_VERB_RE.match(text)
+        if flag or text.lower() in ("--request", "-method"):
+            value = flag.group("v") if flag else ""
+            if not value:
+                k += 1
+                value = request[k]["text"] if k < len(request) else ""
+            verb = value
+        k += 1
+    return verb is not None and verb.upper() in _NON_POST_VERBS
 
 
 def has_bare_stories_path(command: str, bulk: bool = True) -> bool:
