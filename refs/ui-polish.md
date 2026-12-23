@@ -53,6 +53,12 @@ platform equivalents.
    only in Chromium, so it is never the only height mechanism in anything that ships to macOS,
    Safari or WKWebView. Never start from `scale(0)`. Start from 0.9-0.97 with opacity 0, and never
    use `transition: all`: name each property.
+   - **A glow or shadow fades in on its own layer.** Give it a pseudo-element (`::before`) with a
+     static `box-shadow` and transition only that layer's `opacity`. Never transition a
+     `filter: drop-shadow()`, or a shadow in from `none`: the glow pops. Seen 2026-12-02: a chart
+     bar that went from `brightness(1)` to `brightness(1.18) drop-shadow(...)` darkened the pixels
+     beside it all transition long, then jumped to the full glow. Computed styles did not show it;
+     painted pixels sampled with animations slowed through CDP did.
 6. **Make it interruptible.** For anything a user can trigger twice quickly (a toggle, an expand, a
    hover), use CSS transitions, which retarget from the current value. A keyframe restarts from
    zero, so use keyframes only for one-shot moments. Put them on a class removed at
@@ -171,6 +177,8 @@ UI polish bar (~/.claude/refs/ui-polish.md, read it in full before building). Do
   nothing reflows on hover or select; menus and popovers stay on screen from every anchor.
 - A data update patches in place and never replays an animation; existing animated helpers
   stay switched on.
+- A hover glow or shadow fades in on its own layer (::before, static box-shadow, transition only
+  its opacity); never transition filter: drop-shadow() or a shadow from none.
 - Drag reorder moves neighbours aside live and settles on drop.
 - Pointer flicks hand their release velocity to the settle and snap by projected rest position;
   edges rubber-band; blur or glass surfaces ship reduced-transparency and contrast fallbacks.
