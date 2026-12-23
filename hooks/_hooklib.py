@@ -39,6 +39,14 @@ OUTBOUND_MARKER_GLOB = ".outbound-marker*"
 # separate GIT_TIMEOUT_SECONDS=10 constants and two repo_root() copies).
 GIT_TIMEOUT_SECONDS = 10
 
+# Git global flags that consume a separate following token. Every guard that
+# walks past `git <flags> <subcommand>` imports this one set: a flag missing
+# from a copy lets `git --attr-source HEAD -C <other> ...` hide the `-C`.
+GIT_VALUE_FLAGS = frozenset({
+    "-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path",
+    "--config-env", "--super-prefix", "--attr-source",
+})
+
 # Per-platform claim-bearing field names (todo 381). A write to one of these fields
 # asserts something about the code; a state move or self-assign does not, so it stays
 # ungated. Kept as its own mapping, never merged into the freshness constants above -

@@ -263,6 +263,8 @@ IS_GIT_COMMIT_CASES = [
     ('git commit -m "msg" -- foo.py', True, "plain commit with pathspec"),
     ('git -C /some/repo commit -m "msg"', True, "-C global flag before subcommand"),
     ('git commit', True, "bare commit"),
+    ('git --attr-source HEAD commit -m x', True, "--attr-source value does not hide the commit"),
+    ('git --config-env a=B commit -m x', True, "--config-env value does not hide the commit"),
     ('git commit-graph verify', False, "commit-graph is not commit"),
     ('git log --grep="commit"', False, "commit as a grep pattern, not a subcommand"),
     ('git commit -m "reword the commit message"', True, "the word commit in the message doesn't confuse the real subcommand"),

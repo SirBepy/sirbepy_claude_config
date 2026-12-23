@@ -79,6 +79,10 @@ INTEGRATION_CASES = [
         "subagent git reset --soft is refused too - /commit fold never runs as a subagent",
     ),
     (
+        AGENT_PAYLOAD_BASE, "git --attr-source HEAD stash push -u", 2,
+        "--attr-source value does not hide a subagent stash",
+    ),
+    (
         AGENT_PAYLOAD_BASE, "git status", 0,
         "read-only git is never touched",
     ),

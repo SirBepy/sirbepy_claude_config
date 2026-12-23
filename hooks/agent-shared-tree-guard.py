@@ -51,7 +51,7 @@ if str(_HOOKS_DIR) not in sys.path:
 
 try:
     import _hookboot  # retries a shared module another session is mid-way through writing
-    from _hooklib import read_payload, deny, basename, strip_quotes, split_gate_segments_deep, is_agent_call
+    from _hooklib import read_payload, deny, basename, strip_quotes, split_gate_segments_deep, is_agent_call, GIT_VALUE_FLAGS
 except Exception as e:
     sys.stderr.write(f"[agent-shared-tree-guard] FATAL: cannot import _hooklib ({e}); blocking to avoid silently disabling this guard.\n")
     sys.exit(2)
@@ -60,7 +60,7 @@ GIT_BASENAMES = {"git", "git.exe"}
 # Global git flags that consume a following value token, so the subcommand
 # scan never mistakes a flag's value for the subcommand itself - same table
 # git-workdir-guard.py uses for the same reason.
-VALUE_FLAGS = {"-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"}
+VALUE_FLAGS = GIT_VALUE_FLAGS
 DANGEROUS_SUBCOMMANDS = {"stash", "reset"}
 
 

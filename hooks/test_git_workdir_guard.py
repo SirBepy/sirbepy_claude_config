@@ -86,6 +86,9 @@ with tempfile.TemporaryDirectory() as tmp:
     code, err = run_main(f'git -C "{repo_b}" push', cwd=str(repo_a), project_dir=str(repo_a))
     fails += [] if (code == 0 and err == "") else ["explicit git -C push passes through untouched"]
 
+    code, err = run_main("git --attr-source HEAD push", cwd=str(repo_b), project_dir=str(repo_a))
+    fails += [] if code == 2 else ["--attr-source value does not hide a wrong-root push"]
+
     code, err = run_main("git push", cwd=str(repo_a), project_dir=str(repo_a))
     fails += [] if (code == 0 and err == "") else ["same-root push is allowed"]
 

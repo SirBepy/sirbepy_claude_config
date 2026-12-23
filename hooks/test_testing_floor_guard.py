@@ -472,18 +472,12 @@ def dual_stack_checks() -> list:
         if not ok:
             fails.append("detect_stack returns both matches for a dual-stack repo")
 
-        class FakeProc:
-            def __init__(self, returncode, stdout):
-                self.returncode = returncode
-                self.stdout = stdout
-                self.stderr = ""
-
         def fake_runner(argv, **kwargs):
             # rust passes, node fails - distinguishable per-stack outcomes
             # so a joined summary/ok that ignored one stack is detectable.
             if Path(argv[0]).stem.lower() == "cargo":
-                return FakeProc(0, "RUST-MARKER: cargo test passed")
-            return FakeProc(1, "NODE-MARKER: npm test failed")
+                return _testlib.FakeProc(0, "RUST-MARKER: cargo test passed")
+            return _testlib.FakeProc(1, "NODE-MARKER: npm test failed")
 
         ok_all, summary = lib.run_checks(root, runner=fake_runner)
         names_both = "rust" in summary and "node" in summary
@@ -516,17 +510,8 @@ def scripts_repo_targeting_checks() -> list:
         (root / "hooks" / "foo-bar.py").write_text("x = 1\n", encoding="utf-8")
         (root / "hooks" / "test_foo_bar.py").write_text("print('ran')\n", encoding="utf-8")
 
-        calls = []
-
-        class FakeProc:
-            def __init__(self):
-                self.returncode = 0
-                self.stdout = "ok"
-                self.stderr = ""
-
-        def fake_runner(argv, **kwargs):
-            calls.append(argv)
-            return FakeProc()
+        recorder = _testlib.RecordingRunner()
+        calls, fake_runner = recorder.calls, recorder
 
         ok_all, summary = lib.run_checks(root, runner=fake_runner, paths=["hooks/foo-bar.py"])
         expected = [
@@ -549,11 +534,8 @@ def scripts_repo_targeting_checks() -> list:
             fails.append("scripts-repo targeting: no paths passes without running")
 
         # hooks/_hooklib.py has no test_hooklib.py pair -> py_compile only.
-        calls2 = []
-
-        def fake_runner2(argv, **kwargs):
-            calls2.append(argv)
-            return FakeProc()
+        recorder2 = _testlib.RecordingRunner()
+        calls2, fake_runner2 = recorder2.calls, recorder2
 
         (root / "hooks" / "_hooklib.py").write_text("y = 2\n", encoding="utf-8")
         ok_all2, _summary2 = lib.run_checks(root, runner=fake_runner2, paths=["hooks/_hooklib.py"])
@@ -978,15 +960,8 @@ def git_bash_launcher_checks() -> list:
             fails.append("git-bash: bash_launch_argv shape")
 
         # run_stack_check's node row prefers the resolved bash launcher...
-        calls = []
-
-        class FakeProc:
-            def __init__(self, returncode=0, stdout="ok", stderr=""):
-                self.returncode, self.stdout, self.stderr = returncode, stdout, stderr
-
-        def recording_runner(argv, **kwargs):
-            calls.append(argv)
-            return FakeProc()
+        recording_runner = _testlib.RecordingRunner()
+        calls = recording_runner.calls
 
         ok_result, _summary = lib.run_stack_check(
             "node", ["pnpm", "test"], tmp_path, 300, recording_runner,
@@ -1001,11 +976,8 @@ def git_bash_launcher_checks() -> list:
         # resolves. A nonsense command name so this check doesn't depend on
         # whether a real "pnpm" happens to resolve via shutil.which on
         # whatever machine runs this suite.
-        calls2 = []
-
-        def recording_runner2(argv, **kwargs):
-            calls2.append(argv)
-            return FakeProc()
+        recording_runner2 = _testlib.RecordingRunner()
+        calls2 = recording_runner2.calls
 
         ok_result2, _summary2 = lib.run_stack_check(
             "node", ["totally-fake-pm-xyz", "test"], tmp_path, 300, recording_runner2,
@@ -1037,26 +1009,22 @@ def infra_failure_checks() -> list:
     fails = []
     lib = _testlib.load_module("testing_floor_lib_for_infra_test", _HOOKS_DIR / "_testing_floor_lib.py")
 
-    class FakeProc:
-        def __init__(self, returncode, stdout="", stderr=""):
-            self.returncode, self.stdout, self.stderr = returncode, stdout, stderr
-
     def unlaunchable(argv, **kwargs):
-        return FakeProc(1, stderr="'\"C:\\pnpm\\..\\node_modules\\pnpm\\pnpm\"' is not recognized as an internal or external command,")
+        return _testlib.FakeProc(1, stderr="'\"C:\\pnpm\\..\\node_modules\\pnpm\\pnpm\"' is not recognized as an internal or external command,")
 
     def hangs(argv, **kwargs):
         raise subprocess.TimeoutExpired(argv, 300)
 
     def real_failure(argv, **kwargs):
-        return FakeProc(1, stdout="FAIL src/a.test.ts")
+        return _testlib.FakeProc(1, stdout="FAIL src/a.test.ts")
 
     def bash_cannot_find_pm(argv, **kwargs):
-        return FakeProc(127, stderr="bash: line 1: pnpm: command not found")
+        return _testlib.FakeProc(127, stderr="bash: line 1: pnpm: command not found")
 
     # A suite whose own test shells out to a missing tool prints the same
     # phrase but exits 1, and that is a real failure of the edit under test.
     def failure_mentioning_command_not_found(argv, **kwargs):
-        return FakeProc(1, stdout="FAIL src/a.test.ts\nError: sh: ffprobe: command not found")
+        return _testlib.FakeProc(1, stdout="FAIL src/a.test.ts\nError: sh: ffprobe: command not found")
 
     with tempfile.TemporaryDirectory(prefix="testing-floor-infra-") as tmp:
         for label, runner, expect_ok in (
@@ -1290,22 +1258,18 @@ def environment_failure_checks() -> list:
     fails = []
     lib = _testlib.load_module("testing_floor_lib_for_env_test", _HOOKS_DIR / "_testing_floor_lib.py")
 
-    class FakeProc:
-        def __init__(self, returncode, stdout="", stderr=""):
-            self.returncode, self.stdout, self.stderr = returncode, stdout, stderr
-
     cases = (
-        ("disk full (os error 112)", FakeProc(101, stderr="error: failed to write\nThere is not enough space on the disk. (os error 112)"), True),
-        ("disk full phrase alone", FakeProc(101, stderr="No space left on device"), True),
-        ("build script access violation", FakeProc(101, stderr="process didn't exit successfully: build-script-build (exit code: 0xc0000005, STATUS_ACCESS_VIOLATION)"), True),
-        ("a real compile error", FakeProc(101, stderr="error[E0308]: mismatched types\n --> src/main.rs:3:5"), False),
-        ("compile error text mentioning nothing environmental", FakeProc(1, stdout="FAIL src/a.test.ts"), False),
+        ("disk full (os error 112)", _testlib.FakeProc(101, stderr="error: failed to write\nThere is not enough space on the disk. (os error 112)"), True),
+        ("disk full phrase alone", _testlib.FakeProc(101, stderr="No space left on device"), True),
+        ("build script access violation", _testlib.FakeProc(101, stderr="process didn't exit successfully: build-script-build (exit code: 0xc0000005, STATUS_ACCESS_VIOLATION)"), True),
+        ("a real compile error", _testlib.FakeProc(101, stderr="error[E0308]: mismatched types\n --> src/main.rs:3:5"), False),
+        ("compile error text mentioning nothing environmental", _testlib.FakeProc(1, stdout="FAIL src/a.test.ts"), False),
         # A failing test that prints or asserts on a marker is a real failure, not a dead machine.
-        ("vitest FAIL line plus echoed marker", FakeProc(1, stdout="FAIL src/disk.test.ts > full\nAssertionError: expected 'no space left on device'"), False),
-        ("cargo test FAILED line plus echoed os error 112", FakeProc(101, stdout="test disk::full ... FAILED\nstdout: os error 112"), False),
-        ("pytest summary plus echoed marker", FakeProc(1, stdout="E   OSError: no space left on device\n1 failed, 3 passed in 0.2s"), False),
-        ("compile error code plus echoed marker", FakeProc(101, stderr="error[E0308]: mismatched types\nnote: 0xc0000005 in a doc string"), False),
-        ("marker in a test body, node:test not ok line", FakeProc(1, stdout="not ok 1 - handles ENOSPC\n  message: 'no space left on device'"), False),
+        ("vitest FAIL line plus echoed marker", _testlib.FakeProc(1, stdout="FAIL src/disk.test.ts > full\nAssertionError: expected 'no space left on device'"), False),
+        ("cargo test FAILED line plus echoed os error 112", _testlib.FakeProc(101, stdout="test disk::full ... FAILED\nstdout: os error 112"), False),
+        ("pytest summary plus echoed marker", _testlib.FakeProc(1, stdout="E   OSError: no space left on device\n1 failed, 3 passed in 0.2s"), False),
+        ("compile error code plus echoed marker", _testlib.FakeProc(101, stderr="error[E0308]: mismatched types\nnote: 0xc0000005 in a doc string"), False),
+        ("marker in a test body, node:test not ok line", _testlib.FakeProc(1, stdout="not ok 1 - handles ENOSPC\n  message: 'no space left on device'"), False),
     )
     with tempfile.TemporaryDirectory(prefix="testing-floor-env-") as tmp:
         for label, proc, expect_ok in cases:
@@ -1318,7 +1282,7 @@ def environment_failure_checks() -> list:
                 print(f"[FAIL] environment: {label}: summary does not say 'not verified' -> {summary[:100]!r}")
                 fails.append(f"environment: {label}: summary wording")
         # An environment failure on a passing run is irrelevant: exit 0 stays a pass.
-        ok, _ = lib.run_stack_check("rust", ["cargo", "check"], Path(tmp), 300, lambda argv, **kw: FakeProc(0, stdout="Finished"))
+        ok, _ = lib.run_stack_check("rust", ["cargo", "check"], Path(tmp), 300, lambda argv, **kw: _testlib.FakeProc(0, stdout="Finished"))
         print(f"[{'PASS' if ok else 'FAIL'}] environment: exit 0 still passes -> ok={ok}")
         if not ok:
             fails.append("environment: exit 0 still passes")
@@ -1333,19 +1297,15 @@ def flutter_verdict_checks() -> list:
     fails = []
     lib = _testlib.load_module("testing_floor_lib_for_flutter_test", _HOOKS_DIR / "_testing_floor_lib.py")
 
-    class FakeProc:
-        def __init__(self, returncode, stdout="", stderr=""):
-            self.returncode, self.stdout, self.stderr = returncode, stdout, stderr
-
     cases = (
-        ("green run", FakeProc(0, stdout="00:02 +93: All tests passed!\n"), True),
-        ("green run with skips", FakeProc(0, stdout="00:02 +93 ~2: All tests passed!\n"), True),
-        ("exit 0 with a failure summary", FakeProc(0, stdout="00:03 +90 -3: Some tests failed.\n"), False),
-        ("exit 0 with a failing counter and no summary", FakeProc(0, stdout="00:03 +90 -3: test/a_test.dart: x [E]\n"), False),
-        ("exit 1", FakeProc(1, stdout="00:03 +90 -3: Some tests failed.\n"), False),
-        ("a printed '+3 -1' inside test output is not a failure counter", FakeProc(0, stdout="debug: delta +3 -1\n00:02 +93: All tests passed!\n"), True),
-        ("exit 0, no verdict line, no failure marker", FakeProc(0, stdout="Resolving dependencies...\nRunning \"flutter pub get\"\n"), True),
-        ("exit 0, ansi-wrapped pass", FakeProc(0, stdout="\x1b[32m00:02 +93: All tests passed!\x1b[0m\n"), True),
+        ("green run", _testlib.FakeProc(0, stdout="00:02 +93: All tests passed!\n"), True),
+        ("green run with skips", _testlib.FakeProc(0, stdout="00:02 +93 ~2: All tests passed!\n"), True),
+        ("exit 0 with a failure summary", _testlib.FakeProc(0, stdout="00:03 +90 -3: Some tests failed.\n"), False),
+        ("exit 0 with a failing counter and no summary", _testlib.FakeProc(0, stdout="00:03 +90 -3: test/a_test.dart: x [E]\n"), False),
+        ("exit 1", _testlib.FakeProc(1, stdout="00:03 +90 -3: Some tests failed.\n"), False),
+        ("a printed '+3 -1' inside test output is not a failure counter", _testlib.FakeProc(0, stdout="debug: delta +3 -1\n00:02 +93: All tests passed!\n"), True),
+        ("exit 0, no verdict line, no failure marker", _testlib.FakeProc(0, stdout="Resolving dependencies...\nRunning \"flutter pub get\"\n"), True),
+        ("exit 0, ansi-wrapped pass", _testlib.FakeProc(0, stdout="\x1b[32m00:02 +93: All tests passed!\x1b[0m\n"), True),
     )
     with tempfile.TemporaryDirectory(prefix="testing-floor-flutter-") as tmp:
         for label, proc, expect_ok in cases:

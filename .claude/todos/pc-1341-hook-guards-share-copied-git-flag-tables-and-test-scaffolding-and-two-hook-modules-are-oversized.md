@@ -24,10 +24,15 @@ From the push-gate `/code-check` over the 2026-11-07/08 range (hooks slices):
 
 ## Approach
 
-1. Put the git global value-flag set in `_hooklib.py` and import it in all seven guards; add a `DASH_C_CASES`-style test row per guard for one of the three new flags.
-2. Move the repeated test helpers into `hooks/_testlib.py` (`make_transcript`, `run_hook`, `py`, a recorder, one `FakeProc`).
+1. DONE (2026-12-23): `GIT_VALUE_FLAGS` lives in `_hooklib.py` and the seven guards import it; each guard's suite has a row for `--attr-source` or `--config-env` (red-proven against a flag set without the three newer flags).
+2. DONE (2026-12-23): `_testlib.py` owns `tool_use_line`, `make_transcript`, `run_hook`, `py_http`, `FakeProc` and `RecordingRunner`; the duplicate copies in the suites are gone.
 3. Optional, riskier: extract the shell parser from `_hooklib.py` into `hooks/_shellparse.py`. `_hookboot`'s SENTINELS and the last-statement sentinel need an entry for the new shared module, and the fail-closed behaviour of every guard must be re-proven (`python hooks/test_hookboot.py` plus every guard suite). Do this one alone, never in a batch.
 
 ## Acceptance
 
 `python ci/run_all.py` green; `grep -n "VALUE_FLAGS = " hooks/*.py` shows one definition for the git flag set; each touched guard has a test that fails without its change.
+
+## Open questions
+
+- Steps 1-2 are done; the todo stays open for step 3 (the `_shellparse.py` split), which was deliberately not started. Remaining from Context and not done: `cargo-test-pipe-guard.py` wrapper-body extraction duplicate, `push-gate.py` `all_pushes_upload_nothing` segment walk, the remaining `expect()` reporter copies. `git-workdir-guard.py` and `agent-shared-tree-guard.py` still keep their own `VALUE_FLAGS` name as an alias of the shared set (guards reference it in several places).
+- `hooks/test_lessons.py` cannot run on this Mac (Python 3.9: `skills/cleanup-memory/lessons_sweep.py:259` uses `str | None` without `from __future__ import annotations`); the `case()` change in it is only compile-checked here, `test_memory_trigger.py` carries the same change and passes.

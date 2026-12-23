@@ -22,9 +22,7 @@ guard = _testlib.load_module(
 URL = "https://api.app.shortcut.com/api/v3/stories"
 
 
-def py(body: str) -> str:
-    """An inline python HTTP script as Bash would see it."""
-    return f'python -I -c "import urllib.request as u; {body}"'
+py = _testlib.py_http
 
 
 # (tool_name, command, expect_creation, label)

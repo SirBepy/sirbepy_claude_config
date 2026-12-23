@@ -76,6 +76,7 @@ try:
         read_payload, deny, consume_fresh_marker, FRESHNESS_SECONDS,
         HEREDOC_BODY_RE, HERESTRING_BODY_RE, is_agent_call, is_command_position, is_program,
         shell_word_variants, join_line_continuations, join_bash_continuations, command_word,
+        GIT_VALUE_FLAGS,
     )
 except Exception as e:
     sys.stderr.write(f"[commit-guard] FATAL: cannot import _hooklib ({e}); blocking to avoid silently disabling this guard.\n")
@@ -99,10 +100,7 @@ OVERRIDE_ENV = "CLAUDE_COMMIT_HOOK_BYPASS"
 
 # Short flags that consume a separate following token as their value (so it
 # doesn't get mistaken for the subcommand), e.g. `git -C <path> commit ...`.
-VALUE_FLAGS = {
-    "-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path",
-    "--config-env", "--super-prefix", "--attr-source",
-}
+VALUE_FLAGS = GIT_VALUE_FLAGS
 
 # Shell operators that can follow a `git commit` invocation in a chained
 # command; a pathspec scan must stop at these, never swallow tokens from a

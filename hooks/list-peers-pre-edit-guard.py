@@ -58,7 +58,7 @@ if str(_HOOKS_DIR) not in sys.path:
 
 try:
     import _hookboot  # retries a shared module another session is mid-way through writing
-    from _hooklib import GIT_TIMEOUT_SECONDS, git_repo_root, read_payload, allow_with_warning
+    from _hooklib import GIT_TIMEOUT_SECONDS, GIT_VALUE_FLAGS, git_repo_root, read_payload, allow_with_warning
 except Exception as e:
     sys.stderr.write(f"[list-peers-pre-edit-guard] FATAL: cannot import _hooklib ({e}); failing open.\n")
     sys.exit(0)
@@ -75,11 +75,8 @@ MARKER_DIR = Path(tempfile.gettempdir()) / "claude-list-peers-guard"
 repo_root = git_repo_root
 
 # Global flags that take a separate following token as their value, so that
-# token is never mistaken for the `commit` subcommand itself. Same shape as
-# commit-guard.py's own VALUE_FLAGS, kept as an independent copy since the
-# two guards ask a different question: commit-guard decides whether to BLOCK
-# the call, this one decides whether to REFRESH a marker after it already ran.
-_GIT_VALUE_FLAGS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"}
+# token is never mistaken for the `commit` subcommand itself.
+_GIT_VALUE_FLAGS = GIT_VALUE_FLAGS
 
 
 def is_git_commit_command(command: str) -> bool:

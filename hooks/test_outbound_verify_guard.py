@@ -38,8 +38,7 @@ TOKEN_RECIPE = "TOKEN=$(grep -a '^SHORTCUT_API_TOKEN=' ~/.claude/.env | cut -d= 
 
 
 def py(body: str) -> str:
-    """An inline python HTTP script as Bash would see it."""
-    return f'python -I -c "import urllib.request as u, json; {body}"'
+    return _testlib.py_http(body, "urllib.request as u, json")
 
 
 # (tool_name, tool_input, expect_detected, label)

@@ -5,7 +5,6 @@ Exits 0 on all-pass, 1 on any failure.
 """
 
 import json
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -17,23 +16,12 @@ _GUARD_PATH = _HOOKS_DIR / "chat-title-guard.py"
 TOOL = "mcp__cc_conductor__report_turn_status"
 
 
-def tool_use_line(name, tool_input):
-    return json.dumps({"type": "assistant", "message": {"content": [
-        {"type": "tool_use", "id": "t1", "name": name, "input": tool_input}]}})
-
-
-_counter = [0]
-
-
-def make_transcript(tmp, lines):
-    _counter[0] += 1
-    path = Path(tmp) / f"session{_counter[0]}.jsonl"
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    return str(path)
+tool_use_line = _testlib.tool_use_line
+make_transcript = _testlib.make_transcript
 
 
 def run_hook(payload_text):
-    return subprocess.run([sys.executable, str(_GUARD_PATH)], input=payload_text, capture_output=True, text=True)
+    return _testlib.run_hook(_GUARD_PATH, payload_text)
 
 
 def pre(tool_name, tool_input, transcript_path):

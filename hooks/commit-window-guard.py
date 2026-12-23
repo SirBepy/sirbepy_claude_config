@@ -83,7 +83,7 @@ if str(_HOOKS_DIR) not in sys.path:
 
 try:
     import _hookboot  # retries a shared module another session is mid-way through writing
-    from _hooklib import read_payload, deny, git_repo_root, strip_quotes, basename, split_gate_segments
+    from _hooklib import read_payload, deny, git_repo_root, strip_quotes, basename, split_gate_segments, GIT_VALUE_FLAGS
     from _client_repo import client_slug
 except Exception as e:
     sys.stderr.write(f"[commit-window] hook error, failing open: cannot import helpers ({e})\n")
@@ -96,7 +96,7 @@ ALLOW_DIR = _HOOKS_DIR / ".commit-window-ok"
 
 LANDING_SUBCOMMANDS = {"commit", "commit-tree", "merge", "cherry-pick", "revert", "rebase", "am", "push"}
 NON_LANDING_FLAGS = {"--abort", "--quit"}
-VALUE_FLAGS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"}
+VALUE_FLAGS = GIT_VALUE_FLAGS
 GIT_NAMES = {"git", "git.exe"}
 ABS_PATH_RE = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\|/)")
 ENV_DATE_RE = re.compile(r"GIT_(?:AUTHOR|COMMITTER)_DATE\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s;&|]+)")

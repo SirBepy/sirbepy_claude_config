@@ -5,7 +5,6 @@ Exits 0 on all-pass, 1 on any failure.
 """
 
 import json
-import subprocess
 import sys
 import tempfile
 import uuid
@@ -18,12 +17,8 @@ _GUARD_PATH = _HOOKS_DIR / "deferred-tool-blind-call-guard.py"
 WRITE_DRAFT = "mcp__cc_conductor__write_draft"
 SEND = "mcp__cc_conductor__send_message"
 
-_counter = [0]
-
-
-def assistant_tool_use(name, tool_input):
-    return json.dumps({"type": "assistant", "message": {"content": [
-        {"type": "tool_use", "id": "t1", "name": name, "input": tool_input}]}})
+assistant_tool_use = _testlib.tool_use_line
+make_transcript = _testlib.make_transcript
 
 
 def tool_result_with_refs(names):
@@ -39,20 +34,13 @@ def reminder_listing_names():
         {"type": "text", "text": f"Use ToolSearch to load: {WRITE_DRAFT}, {SEND}"}]}})
 
 
-def make_transcript(tmp, lines):
-    _counter[0] += 1
-    path = Path(tmp) / f"session{_counter[0]}.jsonl"
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    return str(path)
-
-
 def pre(tool_name, transcript_path, session_id=None):
     return json.dumps({"hook_event_name": "PreToolUse", "tool_name": tool_name, "tool_input": {},
                        "transcript_path": transcript_path, "session_id": session_id or uuid.uuid4().hex})
 
 
 def run_hook(text):
-    return subprocess.run([sys.executable, str(_GUARD_PATH)], input=text, capture_output=True, text=True)
+    return _testlib.run_hook(_GUARD_PATH, text)
 
 
 def cases(tmp):

@@ -26,8 +26,7 @@ results = []
 
 
 def case(label, ok):
-    print(f"[{'PASS' if ok else 'FAIL'}] {label}")
-    results.append((label, ok))
+    results.append((label, _testlib.report(ok, label)))
 
 
 def memory_text(name, description, kind="feedback", extra="", body="Body text."):

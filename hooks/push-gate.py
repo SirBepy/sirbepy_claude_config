@@ -55,15 +55,12 @@ GIT_TIMEOUT_SECONDS = 10
 
 try:
     import _hookboot  # retries a shared module another session is mid-way through writing
-    from _hooklib import read_payload, deny, git_repo_root, git_common_dir, strip_quotes, split_gate_segments, is_program
+    from _hooklib import read_payload, deny, git_repo_root, git_common_dir, strip_quotes, split_gate_segments, is_program, GIT_VALUE_FLAGS
 except Exception as e:
     sys.stderr.write(f"[push-gate] hook error, failing open: cannot import helpers ({e})\n")
     sys.exit(0)
 
-VALUE_FLAGS = {
-    "-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path",
-    "--config-env", "--super-prefix", "--attr-source",
-}
+VALUE_FLAGS = GIT_VALUE_FLAGS
 CD_WORDS = {"cd", "cd.", "chdir", "pushd", "sl", "set-location", "push-location"}
 UNPLACEABLE_GIT_TOKEN_RE = re.compile(r"^(?:--(?:git-dir|work-tree|super-prefix)(?:=|$)|GIT_(?:DIR|WORK_TREE)=)", re.IGNORECASE)
 PIPE_OR_BACKGROUND_RE = re.compile(r"(?<!\|)\|(?!\|)|(?<!&)&(?!&)")

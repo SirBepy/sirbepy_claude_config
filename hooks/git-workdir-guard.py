@@ -36,7 +36,7 @@ if str(_HOOKS_DIR) not in sys.path:
 
 try:
     import _hookboot  # retries a shared module another session is mid-way through writing
-    from _hooklib import read_payload, deny, allow_with_warning, strip_quotes, basename, git_repo_root, git_common_dir, split_gate_segments, nested_command_bodies
+    from _hooklib import read_payload, deny, allow_with_warning, strip_quotes, basename, git_repo_root, git_common_dir, split_gate_segments, nested_command_bodies, GIT_VALUE_FLAGS
 except Exception as e:
     sys.stderr.write(f"[git-workdir-guard] FATAL: cannot import _hooklib ({e}); blocking to avoid silently disabling this guard.\n")
     sys.exit(2)
@@ -52,7 +52,7 @@ GIT_BASENAMES = {"git", "git.exe"}
 WRITE_SUBCOMMANDS = {"push", "commit", "reset", "checkout", "restore", "update-ref", "rebase", "stash"}
 # Global git flags that consume a following value token, so the subcommand
 # scan never mistakes a flag's value for the subcommand itself.
-VALUE_FLAGS = {"-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"}
+VALUE_FLAGS = GIT_VALUE_FLAGS
 CD_WORDS = {"cd", "cd.", "chdir", "pushd", "sl", "set-location", "push-location"}
 
 ABS_PATH_RE = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\|/[^/\s])")

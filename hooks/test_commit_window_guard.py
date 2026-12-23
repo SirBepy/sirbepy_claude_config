@@ -45,6 +45,8 @@ DETECT_CASES = [
     ("git cherry-pick abc123", ["cherry-pick"], "cherry-pick"),
     ("git rebase --abort", [], "rebase --abort never lands"),
     ("git merge --quit", [], "merge --quit never lands"),
+    ("git --attr-source HEAD -C C:/other commit -m x", ["commit"], "--attr-source value does not hide the commit"),
+    ("git --config-env a=B push origin main", ["push"], "--config-env value does not hide the push"),
     ("git status", [], "status is read-only"),
     ("git log --oneline -5", [], "log is read-only"),
     ("git diff HEAD -- a.txt", [], "diff is read-only"),
