@@ -28,6 +28,17 @@ cat > "$root/gh.cmd" <<'EOF'
 @pwsh -NoProfile -File "%~dp0gh-fake.ps1" %*
 EOF
 
+# gh.cmd only resolves on Windows; elsewhere an executable `gh` script plays the same part, and
+# cygpath (Git for Windows only) is an identity function.
+cat > "$root/gh" <<'EOF'
+#!/bin/sh
+exec pwsh -NoProfile -File "$(dirname "$0")/gh-fake.ps1" "$@"
+EOF
+chmod +x "$root/gh"
+if ! command -v cygpath >/dev/null 2>&1; then
+  cygpath() { printf '%s' "$2"; }
+fi
+
 cat > "$root/gh-fake.ps1" <<'EOF'
 $a = $args -join ' '
 $dir = $env:GH_FAKE_DIR
@@ -75,7 +86,7 @@ new_fixture() {
 run_watcher() {
   local fx=$1; shift
   GH_FAKE_DIR=$(cygpath -m "$fx") PATH="$(cygpath -u "$root"):$PATH" \
-    pwsh -NoProfile -File "$(cygpath -w "$root")\\watch-build.ps1" -Branch main -Sha "$sha" \
+    pwsh -NoProfile -File "$(cygpath -w "$root")/watch-build.ps1" -Branch main -Sha "$sha" \
     -RepoPath "$(cygpath -w "$root")" -GraceSeconds 0 "$@" 2>&1
 }
 
@@ -142,6 +153,27 @@ printf '{"jobs":[{"name":"build","conclusion":"success"},{"name":"release-notes"
 out=$(run_watcher "$fx" -ExpectPublish); rc=$?
 check "-ExpectPublish ignores skipped jobs that only contain the word release" \
   0 'BUILD_RESULT=success' 'publish_skipped' "$out" "$rc"
+
+# A multi-platform release where Windows shipped and macOS failed is a partial release: the tag
+# is live, so the report must say so and must not read as an ordinary red build to auto-fix.
+fx=$(new_fixture "[$(run_entry 111 'Tauri Release')]")
+printf '{"status":"completed","conclusion":"failure"}' > "$fx/view-111.json"
+printf '{"jobs":[{"name":"build-windows","conclusion":"success"},{"name":"publish-windows","conclusion":"success"},{"name":"build-macos","conclusion":"failure"},{"name":"publish-macos","conclusion":"skipped"}]}' > "$fx/jobs-111.json"
+out=$(run_watcher "$fx"); rc=$?
+check "a failed run with publish-windows green is reported as a partial release" \
+  1 'BUILD_RESULT=failure.*PARTIAL_RELEASE=1' 'BUILD_RESULT=success' "$out" "$rc"
+check "the partial-release report names what shipped and what failed" \
+  1 'PARTIAL_RELEASE: Tauri Release run 111: shipped \(publish-windows\); failed \(build-macos\)' '' "$out" "$rc"
+check "the partial-release report tells the agent not to auto-fix or re-push" \
+  1 'partial release.*do not auto-fix or re-push' '' "$out" "$rc"
+
+# An ordinary red build with nothing published stays an ordinary failure.
+fx=$(new_fixture "[$(run_entry 112 'Tauri Release')]")
+printf '{"status":"completed","conclusion":"failure"}' > "$fx/view-112.json"
+printf '{"jobs":[{"name":"build-windows","conclusion":"failure"},{"name":"publish-windows","conclusion":"skipped"}]}' > "$fx/jobs-112.json"
+out=$(run_watcher "$fx"); rc=$?
+check "a failed run with no publish job green is not flagged partial" \
+  1 'BUILD_RESULT=failure FAILED=1/1' 'PARTIAL_RELEASE' "$out" "$rc"
 
 # A real failure outranks a cancellation in a sibling run.
 fx=$(new_fixture "[$(run_entry 105 CI),$(run_entry 106 'Tauri Release')]")

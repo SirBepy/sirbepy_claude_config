@@ -39,7 +39,7 @@ When the watcher finishes you are re-invoked with its stdout. Parse the `BUILD_R
 - `BUILD_RESULT=publish_skipped` -> only with `-ExpectPublish`: the run concluded success but a job whose name starts with `publish` or `release` as a whole word (`publish`, `release (linux)`, `publish-tauri`; not `build-release`, and not names containing notes, docs or changelog) was skipped, so the release did not ship. Pass `-ExpectPublish` whenever the push was meant to release (a `/release`, a version bump); a plain push legitimately skips publish. Report it as not published and say why the job skipped (usually a pre-existing tag, see Reporting discipline).
 - `BUILD_RESULT=no_run` -> no run registered for the pushed sha within ~3 min. Tell the user you couldn't find a CI run (it may not have triggered) and stop. Do not relaunch the watcher.
 - `BUILD_RESULT=api_error` -> every poll in the detection loop errored (`LAST_ERROR` holds the last message) - this is NOT "no run exists", the watcher just couldn't reach/authenticate to the API (e.g. `gh`'s active account flipped mid-poll). Tell the user the watcher hit an auth/API problem, not a missing run, and offer `gh run list` as a direct fallback to check manually.
-- `BUILD_RESULT=failure` -> the build is red. Run the **gated auto-fix** below.
+- `BUILD_RESULT=failure` -> the build is red. When the marker carries `PARTIAL_RELEASE=<n>`, it is a **partial release**: handle it as in "Partial release" below, never as an ordinary failure. Otherwise run the **gated auto-fix** below.
 - `BUILD_RESULT=watch_error` -> `gh` hit a persistent transient error (auth flip, network blip, rate limit) while polling and could not confirm a completed status for one or more runs after retrying with backoff. This is NOT a build verdict - the run(s) may still be green, red, or in progress. Tell the user the watcher couldn't confirm the result and relaunch it (same command as before) rather than diagnosing a "failure" that might not exist.
 - `BUILD_RESULT=timeout` -> the wall-clock ceiling (`TIMEOUT_MINUTES`, default 30) was hit before all runs resolved. Not a build verdict either - CI may still be running. Tell the user the watcher gave up after the timeout and offer to relaunch it (same command as before) if they still want the result. If a relaunch on the SAME run id times out a second time, treat it as an orphaned run per the section below rather than relaunching a third time.
 
@@ -68,9 +68,19 @@ Applies whenever you inspect runs yourself (e.g. `gh run list`), not just when p
 - Never report "CI is green" while any triggered run is still `in_progress` or `queued` - name what's still pending instead.
 - A `success` conclusion with `skipped` jobs is not automatically benign - state WHY it skipped. For a tauri release workflow, the usual cause is a pre-existing `<tag-prefix><version>` tag, possibly left behind by an earlier failed run.
 
+### Partial release
+
+A multi-platform release (a Tauri workflow) can publish one platform and fail another: `publish-windows` green, `build-macos` red. The watcher marks that `BUILD_RESULT=failure ... PARTIAL_RELEASE=<n>` and prints one `PARTIAL_RELEASE: <workflow> run <id>: shipped (<jobs>); failed (<jobs>)` line per run. The version tag already exists, so the workflow's `check` job skips on the next push at the same version: a re-push builds nothing.
+
+- Report it as a PARTIAL release, naming the platform that shipped and the one that failed, from the `PARTIAL_RELEASE:` line. Never "CI failed" alone, and never "released".
+- Skip the gated auto-fix: no loop-breaker marker, no fix commit, no `/commit push` at the same version. Not even a full-auto repo files the red-build todo as a fix to apply.
+- A transient failure (runner timeout, network, expired secret, flake): offer `gh run rerun <id> --failed` (GitHub allows it for 30 days after the run); say it reruns only the failed jobs and keeps the shipped ones.
+- A code failure: the fix needs a new version, so it goes through `/release` with a bump, not `/commit push`.
+- The `failed (...)` list is the jobs that failed; the watcher's `--log-failed` output follows it for the diagnosis.
+
 ### Gated auto-fix
 
-The watcher prints the failed-step logs after a `failure` marker. Diagnose from them, then branch:
+The watcher prints the failed-step logs after a `failure` marker. A `PARTIAL_RELEASE` marker skips this section (see "Partial release" above). Diagnose from the logs, then branch:
 
 - **First, check the loop-breaker.** If `<git-dir>/commit-buildwatch-autofixed` already exists, the one-shot budget is spent: go straight to **STOP and ask** with the new logs. Do not auto-fix.
 - **Auto-fix, then re-commit and push without asking** ONLY when ALL hold:

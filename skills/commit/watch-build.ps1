@@ -274,7 +274,25 @@ if ($failed.Count -eq 0 -and $watchErrors.Count -eq 0) {
 }
 
 if ($failed.Count -gt 0) {
-  Write-Output "BUILD_RESULT=failure FAILED=$($failed.Count)/$($runs.Count)"
+  # A multi-platform release can ship one platform and fail another: the red run then already
+  # has a live tag and published artifacts, so a re-push at the same version is a no-op. Same
+  # name test as the skipped-publish check above.
+  $partial = @()
+  foreach ($r in $failed) {
+    $runJobs = Get-RunJobs -RunId $r.databaseId
+    if ($null -eq $runJobs) { continue }
+    $shipped = @($runJobs | Where-Object { $_.conclusion -eq 'success' -and $_.name -match '(?i)^(publish|release)([\s(_-]|$)' -and $_.name -notmatch '(?i)notes|docs|changelog' } | ForEach-Object { $_.name })
+    $broken = @($runJobs | Where-Object { $_.conclusion -in @('failure', 'timed_out') } | ForEach-Object { $_.name })
+    if ($shipped.Count -gt 0 -and $broken.Count -gt 0) {
+      $partial += "$($r.workflowName) run $($r.databaseId): shipped ($($shipped -join ', ')); failed ($($broken -join ', '))"
+    }
+  }
+  $partialTag = if ($partial.Count -gt 0) { " PARTIAL_RELEASE=$($partial.Count)" } else { '' }
+  Write-Output "BUILD_RESULT=failure FAILED=$($failed.Count)/$($runs.Count)$partialTag"
+  foreach ($p in $partial) { Write-Output "PARTIAL_RELEASE: $p" }
+  if ($partial.Count -gt 0) {
+    Write-Output "NOTE: partial release - a publish job already succeeded, so the version tag exists and a re-push at the same version does nothing; do not auto-fix or re-push (build-watch.md)"
+  }
   foreach ($r in $failed) {
     Write-Output "----- FAILED: $($r.workflowName) (run $($r.databaseId)) -----"
     gh run view $r.databaseId -R $RepoSlug --log-failed
