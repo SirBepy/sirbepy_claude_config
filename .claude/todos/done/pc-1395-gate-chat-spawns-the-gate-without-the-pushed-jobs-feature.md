@@ -18,3 +18,7 @@ In `skills/gate-chat/SKILL.md` step 2, say: with `gate: true`, pass `feature` wi
 ## Acceptance
 - The skill's step 2 names `feature` for gate spawns.
 - The skill's tests and `python ci/run_all.py` checks that read it still pass.
+
+## Notes
+
+- 2026-12-23: skills/gate-chat/SKILL.md step 2 passes feature for gate: true spawns; check added to skills/release/test_pipeline_order.py, red-checked.

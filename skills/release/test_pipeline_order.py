@@ -85,6 +85,10 @@ if GATE_CHAT.exists():
     check("Subchats mode is now OFF" in step2, "gate-chat step 2 honours the later 'now OFF' note")
     check("sections 4a and 4b" in step2, "gate-chat step 2 sends the gate child to /release sections 4a and 4b")
     check("snippets/auto-commit.md" in step2, "gate-chat still pre-reads snippets/auto-commit.md for the push-read gate")
+    # pc-1395: a gate keeps the `feature` it is given, so the spawn passes the pushed job's label.
+    check("`feature`" in step2 and "gate: true" in step2.split("`feature`", 1)[0], "gate-chat step 2 passes the pushed job's `feature` for a gate: true spawn")
+    # pc-1391: push-gate.py recognises a gate chat by this phrase in the prompt's first message.
+    check("Push pipeline from step 2" in step2, "gate-chat step 2's prompt carries the 'Push pipeline from step 2' phrase push-gate.py keys on")
     check("Subchats" in commit_text.split("1c. ", 1)[-1].split("\n", 1)[0], "commit step 1c exempts a Subchats-mode chat from the 30% threshold")
 
 check(len(labels) == len(set(labels)), "no duplicate step labels")
