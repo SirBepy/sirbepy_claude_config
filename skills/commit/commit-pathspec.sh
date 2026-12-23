@@ -416,12 +416,24 @@ print_taken_hunks() {
 # path's CURRENT WORKING-TREE content, which is unchanged, silently undoing the untrack), so it
 # gets its own commit path below rather than being folded into "untracked" (which would try to
 # `git add` it back, failing outright once a fresh .gitignore line covers it).
+# A path absent from the index but holding content that differs from its HEAD blob is a NEW file
+# written at the path a `git mv`/`git rm` just vacated, not a bare `git rm --cached` untrack (that
+# leaves the working copy equal to HEAD). Treating it as index-removed commits the removal and
+# leaves the new file untracked, so the commit's HEAD loses a file the working tree has. A
+# hash-object that fails reads as "differs": the safer side, since "untracked" stages the file.
+disk_differs_from_head() {
+  local disk head
+  disk=$(git_c hash-object --path="$1" -- "$repo_root/$1" 2>/dev/null) || return 0
+  head=$(git_c rev-parse --verify -q "HEAD:$1" 2>/dev/null) || return 0
+  [ "$disk" != "$head" ]
+}
+
 classify_path() {
   local f="$1"
   if [ -e "$repo_root/$f" ]; then
     if git_c ls-files --error-unmatch -- "$f" >/dev/null 2>&1; then
       echo live
-    elif file_has_head_blob "$f"; then
+    elif file_has_head_blob "$f" && ! disk_differs_from_head "$f"; then
       echo index-removed
     else
       echo untracked
@@ -517,6 +529,7 @@ printf '[pathspec] classification:\n'
 for f in "${files[@]}"; do
   note=""
   { [ "${class_of[$f]}" = "deleted-staged" ] || [ "${class_of[$f]}" = "deleted-unstaged" ] || [ "${class_of[$f]}" = "index-removed" ]; } && note=" (excluded from overlap-check/foreign-hunk-check - nothing left to diff)"
+  [ "${class_of[$f]}" = "untracked" ] && [ ! -d "$repo_root/$f" ] && file_has_head_blob "$f" && note=" (new content at a path HEAD holds but the index dropped; committed as a replacement, not a removal)"
   printf '  - %s: %s%s\n' "$f" "${class_of[$f]}" "$note"
 done
 

@@ -2061,6 +2061,51 @@ out=$("$cp" -C "$r93" --expect-branch "$branch" --expect-sha "$sha" -m "plain so
 check "attests.rs is still a source file that needs a test (todo 1349)" \
   1 'coverage-tests-check\] REFUSED' '' "$out" "$rc"
 
+# --- a new file at the old path of a staged `git mv` is committed with the rename, never left
+# untracked behind a "committed" exit 0: the vacated path used to classify as
+# index-removed, so only the removal landed and every importer of the path broke at HEAD ---
+r94=$(new_repo); tmp_dirs+=("$r94")
+printf 'old queries\nline2\nline3\n' > "$r94/queries.txt"
+git -C "$r94" add queries.txt
+git -C "$r94" commit -q -m "seed queries"
+git -C "$r94" mv queries.txt data.txt
+printf 'brand new queries\n' > "$r94/queries.txt"
+branch=$(git -C "$r94" rev-parse --abbrev-ref HEAD)
+sha=$(git -C "$r94" rev-parse HEAD)
+out=$("$cp" -C "$r94" --expect-branch "$branch" --expect-sha "$sha" -m "move queries to data, new queries" -- queries.txt data.txt 2>&1); rc=$?
+check "a new file at a staged git mv source path commits with the rename (todo 1368)" \
+  0 'queries\.txt: untracked .*replacement' 'REFUSED|ERROR|queries\.txt: index-removed' "$out" "$rc"
+if [ -z "$(git -C "$r94" status --porcelain)" ]; then
+  echo "PASS: todo 1368 - nothing is left untracked or dirty after the commit"
+else
+  echo "FAIL: todo 1368 - leftover status: $(git -C "$r94" status --porcelain)"
+  fail=1
+fi
+if [ "$(git -C "$r94" show HEAD:queries.txt 2>/dev/null)" = "brand new queries" ] && [ "$(git -C "$r94" show HEAD:data.txt 2>/dev/null | head -n1)" = "old queries" ]; then
+  echo "PASS: todo 1368 - HEAD holds the new file at the old path and the moved file at the new one"
+else
+  echo "FAIL: todo 1368 - HEAD tree is wrong: $(git -C "$r94" ls-tree -r HEAD --name-only | tr '\n' ' ')"
+  fail=1
+fi
+
+# A bare `git rm --cached` (working copy still equal to HEAD) stays an untrack, not a re-add.
+r95=$(new_repo); tmp_dirs+=("$r95")
+printf 'keep on disk\n' > "$r95/untrack.txt"
+git -C "$r95" add untrack.txt
+git -C "$r95" commit -q -m "seed untrack"
+git -C "$r95" rm -q --cached untrack.txt
+branch=$(git -C "$r95" rev-parse --abbrev-ref HEAD)
+sha=$(git -C "$r95" rev-parse HEAD)
+out=$("$cp" -C "$r95" --expect-branch "$branch" --expect-sha "$sha" -m "untrack untrack.txt" -- untrack.txt 2>&1); rc=$?
+check "an unchanged git rm --cached path is still an untrack (todo 1368)" \
+  0 'untrack\.txt: index-removed' 'REFUSED|ERROR' "$out" "$rc"
+if git -C "$r95" ls-files --error-unmatch -- untrack.txt >/dev/null 2>&1; then
+  echo "FAIL: todo 1368 - untrack.txt is tracked again after the untrack commit"
+  fail=1
+else
+  echo "PASS: todo 1368 - untrack.txt stays untracked after the untrack commit"
+fi
+
 if [ "$fail" -eq 0 ]; then
   echo "ALL PASS"
 else

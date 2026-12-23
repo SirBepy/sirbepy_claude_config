@@ -19,3 +19,7 @@ In `skills/commit/commit-pathspec.sh`, classify a path that is `index-removed` i
 ## Acceptance
 
 A test repo with a staged `git mv a b` and a new file at `a`: `commit-pathspec.sh -- a b` commits both, and `git status --porcelain` is empty afterwards.
+
+## Notes
+
+- 2026-12-23: classify_path now treats a path absent from the index whose disk content differs from its HEAD blob as untracked (a replacement), so only an unchanged git rm --cached stays index-removed; the classification line names the replacement. Decided: content compare over rename-pair detection, since a heavily edited git mv does not pair. Tests in test_commit_pathspec.sh (red proven with tools/red-check.ps1).
