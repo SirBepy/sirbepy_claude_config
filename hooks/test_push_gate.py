@@ -281,6 +281,43 @@ with tempfile.TemporaryDirectory() as tmp:
     denied_then_mark = [user_prompt("x")] + skill("t1", "test") + skill("t2", "e2e") + push("p1", False)
     expect("a denied push does not erase the skills loaded for it", run_mark(node, reason, denied_then_mark)[::2], (0, True))
 
+    # pc-1339: only a push into the repo being marked is the boundary; one into another repo is not.
+    def pushed_at(command: str, cwd=None) -> list:
+        use = tool_use("px", "Bash", command=command)
+        if cwd is not None:
+            use["cwd"] = str(cwd)
+        return [use, tool_result("px", "To origin\n  a..b  main -> main")]
+
+    loaded = [user_prompt("x")] + skill("t1", "test") + skill("t2", "e2e")
+    n, d = node.as_posix(), docs.as_posix()
+    elsewhere = [
+        (f'git -C "{d}" push', None, "git -C into another repo"),
+        (f'cd "{d}" && git push', node, "cd into another repo, then push"),
+        ("git push", docs, "a plain push from another repo's cwd"),
+        (f'git -C "{n}" status && git -C "{d}" push', node, "an unrelated git -C before a push into another repo"),
+    ]
+    for command, cwd, label in elsewhere:
+        expect(f"{label} is not the boundary", run_mark(node, reason, loaded + pushed_at(command, cwd))[::2], (0, True))
+    git(node, "worktree", "add", "-q", "--detach", str(tmpdir / "node-app-wt"))
+    wt = (tmpdir / "node-app-wt").as_posix()
+    here = [
+        (f'git -C "{wt}" push', None, "a push from another worktree of the marked repo"),
+        (f'git -C "{n}" push', docs, "git -C into the marked repo"),
+        ("git push", node, "a plain push from the marked repo's cwd"),
+        (f'git -C "{d}" push && git -C "{n}" push', None, "a chain whose second push goes into the marked repo"),
+        ("git push", None, "a push whose repo cannot be resolved fails closed"),
+        (f'cd "{d}" && git status; cd ~/proj && git push', node, "a later non-absolute cd unpins the earlier one"),
+        (f'(cd "{d}" && git status); git push', node, "a subshell cd cannot be scoped"),
+        (f'cd "{n}" && git -C sub push', docs, "a relative -C resolves against the cd pin"),
+        (f'git -C "{d}" -C ../node-app push', None, "several -C flags are unplaceable"),
+        (f'pushd "{d}" && git status; popd; git push', node, "popd restores a directory the walk never saw"),
+        (f'git --git-dir="{n}/.git" push', docs, "--git-dir points git at a repo the cwd does not name"),
+        (f'GIT_DIR="{n}/.git" git push', docs, "GIT_DIR points git at a repo the cwd does not name"),
+        (f'git -C "{tmpdir.as_posix()}/gone" push', None, "a push into a path that is not a repo fails closed"),
+    ]
+    for command, cwd, label in here:
+        expect(f"{label} is the boundary", run_mark(node, reason, loaded + pushed_at(command, cwd))[::2], (2, False))
+
     # pc-review item 14: a push that sends nothing is not the boundary the skills must follow.
     def pushed_with(command: str) -> list:
         return [tool_use("p9", "Bash", command=command), tool_result("p9", "Everything up-to-date")]
@@ -317,6 +354,17 @@ with tempfile.TemporaryDirectory() as tmp:
     expect("a gate chat is not asked for /test", run_mark(node, reason, [user_prompt(gate_prompt)] + skill("t2", "e2e"))[::2], (0, True))
     expect("a gate chat still needs /e2e", run_mark(node, reason, [user_prompt(gate_prompt)])[::2], (2, False))
     expect("a gate chat with the old /close ending is not asked for /test", run_mark(node, reason, [user_prompt(old_gate_prompt)] + skill("t2", "e2e"))[::2], (0, True))
+
+    # pc-1391: a Conductor gate sub's first message names the pipeline by section, not "step 2".
+    sub_prompt = "Run the push pipeline in /commit's Push pipeline section for zng-app, branch main. Read snippets/auto-commit.md first."
+    expect("a gate sub (pipeline named by section) is not asked for /test", run_mark(node, reason, [user_prompt(sub_prompt)] + skill("t2", "e2e"))[::2], (0, True))
+    expect("a gate sub still needs /e2e", run_mark(node, reason, [user_prompt(sub_prompt)])[::2], (2, False))
+    blocks_prompt = {"type": "user", "message": {"content": [{"type": "text", "text": sub_prompt}]}}
+    expect("a gate sub whose first message arrives as text blocks is not asked for /test", run_mark(node, reason, [blocks_prompt] + skill("t2", "e2e"))[::2], (0, True))
+    for prose in ("Fix the typo in /commit's Push pipeline section", "Update the gate chat docs so the Push pipeline section reads better",
+                  "Edit /commit's Push pipeline section: add a step 2 for X", "Run the push pipeline and tell me which section failed"):
+        expect(f"a prompt that only mentions the section is still asked for /test: {prose}", run_mark(node, reason, [user_prompt(prose)] + skill("t2", "e2e"))[::2], (2, False))
+    expect("an ordinary first message that only mentions pushing is still asked for /test", run_mark(node, reason, [user_prompt("please push the pipeline fix")] + skill("t2", "e2e"))[::2], (2, False))
 
     code, err, marked = run_mark(node, "pushing past a red e2e", [user_prompt("x")], "--skip-skill-check", "Joe said yes to pushing past the red e2e")
     expect("--skip-skill-check with his approval marks", (code, marked), (0, True))

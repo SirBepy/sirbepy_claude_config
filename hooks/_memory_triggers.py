@@ -15,7 +15,8 @@ A path glob without a leading "/" or drive letter or "**" matches any path
 whose tail it matches ("auth/*.ts" matches "C:/x/src/auth/a.ts"); "**"
 crosses directories, "*" and "?" do not. Matching is case-insensitive and
 slash-agnostic; `{a,b}` is an alternation. A skill trigger matches the Skill tool's
-`skill` argument, or a `/name` token in an Agent prompt (never the bare word).
+`skill` argument, or a `/name` token in an Agent prompt (never the bare word, and never `/commit`:
+see AGENT_PROMPT_IGNORED_SKILLS).
 A repo trigger matches the name of the git repo root above the tool call's
 cwd, on any covered tool.
 
@@ -49,6 +50,7 @@ FRONTMATTER_READ_BYTES = 6000
 BODY_CHAR_CAP = 1800
 TOTAL_CHAR_CAP = 5000
 FIRED_FILE_MAX_AGE_S = 14 * 86400
+AGENT_PROMPT_IGNORED_SKILLS = frozenset({"commit"})
 
 _HOOKS_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -460,8 +462,12 @@ def match_entries(table: dict, tool_name: str, tool_input: dict, cwd: str) -> li
         # signal: every dispatch preamble says "commit", so a word match fired and retired
         # commit-skill memories on the first dispatch of every session. The lookbehind keeps a
         # path segment (`skills/name`, `C:\x\name`, `http://h/name`) from reading as a token.
+        # `/commit` is the exception: the dispatch preamble tells every builder "Commit your own work
+        # with /commit" and a read-only one "the main agent will run /commit", so the token says
+        # nothing about the session's own commit. A commit-skill memory fires on the Skill tool only.
         if not matched and sig["text"] and any(
-            re.search(r"(?<![\w/\\:.-])/(?:[\w-]+:)?" + re.escape(s) + r"(?![\w/\\-])", sig["text"])
+            s not in AGENT_PROMPT_IGNORED_SKILLS
+            and re.search(r"(?<![\w/\\:.-])/(?:[\w-]+:)?" + re.escape(s) + r"(?![\w/\\-])", sig["text"])
             for s in entry["skills"]
         ):
             matched = True

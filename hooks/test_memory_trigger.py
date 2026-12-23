@@ -184,6 +184,15 @@ def run_cases(w):
     r = w.call("Agent", {"prompt": "Fix the parser, then commit your changes and git commit -m x.", "description": "commit work"}, "a6")
     case("the plain word commit in an Agent prompt does not fire a commit-skill memory", "Commit memory body" not in r[2] and r[1] == "")
     case("and does not retire its once-memory", "fired:" not in (w.mem / "commitmem.md").read_text(encoding="utf-8"))
+    # pc-1339: the dispatch preamble names `/commit` in every builder and read-only dispatch, so the
+    # token must not spend a commit-skill memory meant for the session's own /commit.
+    for i, prompt in enumerate((
+        "Fix the parser. Commit your own work with /commit before your report-back.",
+        "READ-ONLY DISPATCH. The main agent will run `/commit` by pathspec.",
+    )):
+        r = w.call("Agent", {"prompt": prompt, "description": "x"}, f"a6p{i}")
+        case(f"a /commit token in dispatch text {i} does not fire a commit-skill memory", "Commit memory body" not in r[2] and r[1] == "")
+        case(f"and does not retire its once-memory (dispatch text {i})", "fired:" not in (w.mem / "commitmem.md").read_text(encoding="utf-8"))
     r = w.call("Skill", {"skill": "commit"}, "a7")
     case("the Skill tool still fires the commit-skill memory", "Commit memory body" in context_of(r))
 

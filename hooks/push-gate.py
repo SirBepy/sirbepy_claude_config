@@ -53,7 +53,7 @@ GIT_TIMEOUT_SECONDS = 10
 
 try:
     import _hookboot  # retries a shared module another session is mid-way through writing
-    from _hooklib import read_payload, deny, git_repo_root, strip_quotes, split_gate_segments, is_program
+    from _hooklib import read_payload, deny, git_repo_root, git_common_dir, strip_quotes, split_gate_segments, is_program
 except Exception as e:
     sys.stderr.write(f"[push-gate] hook error, failing open: cannot import helpers ({e})\n")
     sys.exit(0)
@@ -63,6 +63,7 @@ VALUE_FLAGS = {
     "--config-env", "--super-prefix", "--attr-source",
 }
 CD_WORDS = {"cd", "cd.", "chdir", "pushd", "sl", "set-location", "push-location"}
+UNPLACEABLE_GIT_TOKEN_RE = re.compile(r"^(?:--(?:git-dir|work-tree|super-prefix)(?:=|$)|GIT_(?:DIR|WORK_TREE)=)", re.IGNORECASE)
 ABS_PATH_RE = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\|/[^/\s])")
 
 
@@ -263,6 +264,64 @@ def resolve_push_target(command: str, payload_cwd: str) -> str:
     return effective_cwd
 
 
+def push_targets(command: str, payload_cwd: str) -> list[str | None]:
+    """The effective path of EVERY `git push` in `command`, in order, with the same -C and cd
+    handling as resolve_push_target. None marks a push whose directory cannot be placed: no cwd
+    recorded, a cd to a non-absolute path, or several `-C` flags. An empty list means a push word
+    the walk cannot see."""
+    effective_cwd: str | None = payload_cwd or None
+    targets: list[str | None] = []
+    for segment in split_gate_segments(command):
+        tokens = _tokenize_segment(segment)
+        if not tokens:
+            continue
+        is_push, dash_c = _git_push_dash_c(tokens)
+        if is_push:
+            # --git-dir/--work-tree and GIT_DIR=/GIT_WORK_TREE= point git at a repo the cwd does not name.
+            if tokens.count("-C") > 1 or any(UNPLACEABLE_GIT_TOKEN_RE.match(t) for t in tokens):
+                targets.append(None)
+            elif dash_c and ABS_PATH_RE.match(dash_c):
+                targets.append(dash_c)
+            elif dash_c:
+                targets.append(os.path.join(effective_cwd, dash_c) if effective_cwd else None)
+            else:
+                targets.append(effective_cwd)
+            continue
+        # popd/Pop-Location restore a directory this walk never recorded, so the cwd becomes unknown.
+        if any(t.lower() in CD_WORDS or t.lower() in ("popd", "pop-location") for t in tokens):
+            effective_cwd = _pinned_cd(tokens)
+    return targets
+
+
+def _same_repo(a: str, b: str) -> bool:
+    """True when two repo paths are the same repo: the same worktree, or two worktrees of one
+    repository (they push to the same remote, so a push from either is a push of this repo)."""
+    if os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b)):
+        return True
+    common_a, common_b = git_common_dir(a), git_common_dir(b)
+    return bool(common_a and common_b and os.path.normcase(os.path.realpath(common_a)) == os.path.normcase(os.path.realpath(common_b)))
+
+
+def pushes_into_repo(command: str, payload_cwd: str, root) -> bool:
+    """True unless every push in `command` provably goes into a different repo than `root`.
+    Fails closed: a push whose repo cannot be resolved, a subshell or backtick the cd tracking
+    cannot scope, a command whose pushes the walk cannot place, or any error counts as a push
+    into `root` (it only costs a skill reload)."""
+    try:
+        if not root or "(" in command or "`" in command:
+            return True
+        targets = push_targets(command, payload_cwd)
+        if not targets or len(targets) != len(PUSH_WORD_RE.findall(command)):
+            return True
+        for target in targets:
+            target_root = git_repo_root(target) if target else None
+            if not target_root or _same_repo(target_root, str(root)):
+                return True
+        return False
+    except Exception:
+        return True
+
+
 def head_sha(path) -> str | None:
     try:
         proc = subprocess.run(
@@ -305,8 +364,14 @@ COMMAND_NAME_RE = re.compile(r"<command-name>\s*/?([^<\s]+)\s*</command-name>")
 PUSH_REFUSAL_MARKERS = ("[push-gate]", "[push-read-gate]", "[commit-window-guard]")
 # A gate chat (skills/gate-chat/SKILL.md) is spawned after /commit's step 1,
 # so the commit-time /test ran in the parent chat; the gate itself runs the CI
-# unit tests, not /test. Its first prompt carries this instruction.
-GATE_CHAT_PROMPT_RE = re.compile(r"Push pipeline.{0,200}step 2", re.IGNORECASE | re.DOTALL)
+# unit tests, not /test. Its first prompt names the pipeline by "step 2" (the gate-chat skill's
+# own wording) or, as a Conductor gate sub's hand-written prompt does, by an imperative "Run the
+# push pipeline in /commit's Push pipeline section". The imperative keeps a prompt that merely
+# mentions the section ("fix the typo in /commit's Push pipeline section") from waiving /test.
+GATE_CHAT_PROMPT_RE = re.compile(
+    r"Push pipeline\s+from\s+step 2|\brun\b[^\n]{0,80}push pipeline section\b",
+    re.IGNORECASE,
+)
 
 
 def find_transcript(session_id: str) -> Path | None:
@@ -354,11 +419,25 @@ def _result_text(entry: dict) -> tuple[str, bool]:
     return "\n".join(texts), is_error
 
 
-def transcript_evidence(transcript_path) -> tuple[set[str], bool] | None:
+def _first_prompt_text(entries: list) -> str:
+    """Text of the first real user prompt (a string, or text blocks with no tool_result)."""
+    for entry in entries:
+        if entry.get("type") != "user" or entry.get("isMeta"):
+            continue
+        content = (entry.get("message") or {}).get("content")
+        if isinstance(content, str):
+            return content
+        if isinstance(content, list) and content and not any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content):
+            return "\n".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
+    return ""
+
+
+def transcript_evidence(transcript_path, root=None) -> tuple[set[str], bool] | None:
     """(skills loaded after the last push that went through, is_gate_chat), or
     None when the transcript cannot be read. A push counts only when its tool
     result came back without an error or a push-hook refusal, so a denied
-    `git push` before this `mark` never erases the skills loaded for it."""
+    `git push` before this `mark` never erases the skills loaded for it. With `root`
+    (the repo being marked), a push that provably went into another repo does not count either."""
     try:
         entries = []
         with open(transcript_path, "r", encoding="utf-8", errors="replace") as f:
@@ -382,7 +461,12 @@ def transcript_evidence(transcript_path) -> tuple[set[str], bool] | None:
                     if block.get("name") not in ("Bash", "PowerShell"):
                         continue
                     command = (block.get("input") or {}).get("command") or ""
-                    if isinstance(command, str) and detector(command) and not all_pushes_upload_nothing(command):
+                    if (
+                        isinstance(command, str)
+                        and detector(command)
+                        and not all_pushes_upload_nothing(command)
+                        and pushes_into_repo(command, entry.get("cwd") or "", root)
+                    ):
                         push_ids[block.get("id") or ""] = i
             elif entry.get("type") == "user" and isinstance(content, list):
                 for block in content:
@@ -393,14 +477,7 @@ def transcript_evidence(transcript_path) -> tuple[set[str], bool] | None:
         skills: set[str] = set()
         for entry in entries[boundary + 1:]:
             skills.update(_skill_names(entry))
-        gate_chat = False
-        for entry in entries:
-            if entry.get("type") == "user" and not isinstance(
-                (entry.get("message") or {}).get("content"), list
-            ):
-                gate_chat = bool(GATE_CHAT_PROMPT_RE.search(str((entry.get("message") or {}).get("content"))))
-                break
-        return skills, gate_chat
+        return skills, bool(GATE_CHAT_PROMPT_RE.search(_first_prompt_text(entries)))
     except Exception:
         return None
 
@@ -446,7 +523,7 @@ def check_skill_evidence(root, reason: str, transcript=None):
         transcript = find_transcript(os.environ.get("CLAUDE_CODE_SESSION_ID", ""))
     if transcript is None:
         return [], "no transcript found for this session (CLAUDE_CODE_SESSION_ID unset or unmatched); skill loads not verified"
-    evidence = transcript_evidence(transcript)
+    evidence = transcript_evidence(transcript, root)
     if evidence is None:
         return [], f"transcript {transcript} unreadable; skill loads not verified"
     skills, is_gate_chat = evidence

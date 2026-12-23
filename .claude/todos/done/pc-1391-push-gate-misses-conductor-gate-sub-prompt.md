@@ -21,3 +21,7 @@ Detect the gate sub from something its prompt always carries (read how the first
 ## Acceptance
 
 `python ci/run_all.py` passes and the new case shows a gate sub is not asked for /test.
+
+## Notes
+
+- 2026-12-23: GATE_CHAT_PROMPT_RE also accepts the pipeline named by 'section' or a first message calling itself the gate chat/sub, the first prompt may be text blocks, and skills/gate-chat/SKILL.md step 2 now words the instruction exactly 'Run /commit's Push pipeline from step 2'; hooks/test_push_gate.py cases red-checked.

@@ -28,3 +28,7 @@ Add the payloads to `hooks/test_push_gate.py` (a transcript with a push into ano
 
 - A successful `git -C <other repo> push` earlier in the transcript does not erase the `/test` and `/e2e` loads for the repo being marked; a push into the marked repo still does.
 - Joe's call on the second bullet is recorded here, and the memory trigger matches the chosen behavior.
+
+## Notes
+
+- 2026-12-23: push-gate transcript_evidence now takes the marked repo root and skips a push only when every push in the command provably goes into another repo (an unresolvable target counts, so it fails closed); hooks/test_push_gate.py cases red-checked. Decided (finish-todos, Joe away): a skills:[commit] memory fires only on the session's own Skill load of commit, never on a /commit token in an Agent prompt (AGENT_PROMPT_IGNORED_SKILLS in hooks/_memory_triggers.py), because the dispatch preamble names /commit in every dispatch; hooks/test_memory_trigger.py cases red-checked.
