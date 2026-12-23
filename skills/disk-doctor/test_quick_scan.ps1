@@ -21,6 +21,10 @@ try {
   Check 'idle NONE on old dir' ((pwsh -NoProfile -File $script -Mode idle -Path "$root\old" -Days 21 | Out-String) -match '^NONE')
   Check 'idle NEWER on new dir' ((pwsh -NoProfile -File $script -Mode idle -Path "$root\new" -Days 21 | Out-String) -match 'NEWER .*b\.bin')
 
+  # a trailing backslash must not break robocopy's quoting, and a missing path is reported, not silently "0 tasks"
+  Check 'idle works with trailing backslash' ((pwsh -NoProfile -File $script -Mode idle -Path "$root\new\" -Days 21 | Out-String) -match 'NEWER .*b\.bin')
+  Check 'drill reports a missing path' ((pwsh -NoProfile -File $script -Mode drill -Path "$root\nope" | Out-String) -match 'ERR no such path')
+
   # drill: sizes the two children (GB column is rounded, so check the TSV rows exist and status is ok)
   $tsv = Join-Path $root 'out.tsv'
   [void](pwsh -NoProfile -File $script -Mode drill -Path $root -OutFile $tsv)

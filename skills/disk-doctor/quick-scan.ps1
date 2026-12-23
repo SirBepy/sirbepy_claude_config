@@ -40,9 +40,12 @@ $skipPF = @('Heroes of the Storm','WindowsApps','Windows Defender','Windows Kits
 
 # drill and idle take a caller path: refuse D: and the protected dirs so a typo cannot walk them.
 if ($Mode -ne 'quick') {
+  # A trailing backslash would escape robocopy's closing quote.
+  if ($Path.Length -gt 3) { $Path = $Path.TrimEnd('\') }
   $full = try { [IO.Path]::GetFullPath($Path) } catch { '' }
   $blocked = @('D:\',(Join-Path $env:USERPROFILE '.claude'), (Join-Path $env:USERPROFILE '.claude-personal'), (Join-Path $env:USERPROFILE 'fvm'), (Join-Path $env:LOCALAPPDATA 'Roblox'), (Join-Path $env:APPDATA '.minecraft'), 'C:\Program Files (x86)\Heroes of the Storm')
   if (-not $full -or ($blocked | Where-Object { $full -like ($_.TrimEnd('\') + '*') })) { "ERR refused path (D: or NEVER-TOUCH): $Path"; return }
+  if (-not (Test-Path -LiteralPath $Path)) { "ERR no such path: $Path"; return }
 }
 
 if ($Mode -eq 'idle') {
@@ -57,7 +60,8 @@ if ($Mode -eq 'idle') {
     if ($rd.Wait(2000)) {
       $line = $rd.Result
       if ($null -eq $line) { break }
-      if ($line.Trim() -and $line -notmatch '^\s*(ERROR|\d{4}/\d\d/\d\d .*ERROR)') { $hit = $line.Trim(); break }
+      # A file row carries the /TS timestamp; robocopy's two-line errors ("... ERROR 5 ..." then "Access is denied.") do not qualify.
+      if ($line -match '\d{4}/\d\d/\d\d \d\d:\d\d:\d\d' -and $line -notmatch 'ERROR') { $hit = $line.Trim(); break }
       $rd = $p.StandardOutput.ReadLineAsync()
     }
     if (((Get-Date) - $t0).TotalSeconds -gt $PerTask) { $hit = 'TIMEOUT'; break }
