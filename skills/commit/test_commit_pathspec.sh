@@ -2183,6 +2183,43 @@ out=$("$cp" -C "$r98" --expect-branch "$branch" --expect-sha none -m "not a root
 check "--expect-sha none against a branch that has commits is a head-guard refusal (todo 1370)" \
   1 'head-guard\] REFUSED: expected none' '' "$out" "$rc"
 
+# --- --own-files: an orchestrator committing its builders' files declares them in one flag; the
+# claim is trusted past the 2-marker UNVERIFIED gate but printed as DECLARED, NOT VERIFIED so the
+# commit report cannot pass it off as checked (todo pc-1364) ---
+of_fixture() {
+  local d
+  d=$(new_repo)
+  printf 'line %02d\n' $(seq 1 30) > "$d/multi.txt"
+  git -C "$d" add multi.txt
+  git -C "$d" commit -q -m "seed multi.txt"
+  awk 'NR==3{print "line 03 CHANGED"; next} NR==20{print "line 20 CHANGED"; next} {print}' "$d/multi.txt" > "$d/multi.tmp"
+  mv "$d/multi.tmp" "$d/multi.txt"
+  printf '%s' "$d"
+}
+r120=$(of_fixture); tmp_dirs+=("$r120")
+branch=$(git -C "$r120" rev-parse --abbrev-ref HEAD)
+sha=$(git -C "$r120" rev-parse HEAD)
+out=$(COMMIT_PATHSPEC_SESSION_MARKER_DIR="$multi_marker_dir" "$cp" -C "$r120" --expect-branch "$branch" --expect-sha "$sha" \
+  --own-files multi.txt -m "builders' file" -- multi.txt 2>&1); rc=$?
+check "--own-files commits a 2-hunk file under 2+ live markers" \
+  0 '\[commit\] committed' 'REFUSED' "$out" "$rc"
+check "--own-files prints the declared-not-verified line naming the file" \
+  0 '\[own-files\] DECLARED, NOT VERIFIED: multi\.txt' '' "$out" "$rc"
+check "--own-files marks the derivation note as declared" \
+  0 'multi\.txt: auto-derived own-range 1-6,17-23, DECLARED own via --own-files' 'UNVERIFIED' "$out" "$rc"
+
+# A file NOT named in --own-files keeps the UNVERIFIED refusal, so the flag is per file.
+r121=$(of_fixture); tmp_dirs+=("$r121")
+printf 'x\n' > "$r121/other.txt"
+git -C "$r121" add other.txt
+git -C "$r121" commit -q -m "seed other"
+sha=$(git -C "$r121" rev-parse HEAD)
+printf 'y\n' >> "$r121/other.txt"
+out=$(COMMIT_PATHSPEC_SESSION_MARKER_DIR="$multi_marker_dir" "$cp" -C "$r121" --expect-branch "$branch" --expect-sha "$sha" \
+  --own-files other.txt -m "only other declared" -- multi.txt 2>&1); rc=$?
+check "--own-files naming another file does not unlock this file" \
+  1 'foreign-hunk-check.*UNVERIFIED' '\[own-files\]' "$out" "$rc"
+
 if [ "$fail" -eq 0 ]; then
   echo "ALL PASS"
 else

@@ -15,6 +15,7 @@
 # Usage:
 #   commit-pathspec.sh [-C|--repo <repo>] --expect-branch <b> --expect-sha <sha>
 #     [--own <sha,sha,...>] [--own-since <sha>] [--own-range <file>:<a>-<b>[,<a>-<b>...]]...
+#     [--own-files <file>[,<file>...]]...
 #     [--force <check>[,<check>...]] [--todo <id>]... -m <message> [-m <body>]... -- <file> [<file> ...]
 #
 # --todo <id> (repeatable, todo 1105): appends that todo's archive-move paths to the pathspec
@@ -127,6 +128,10 @@ expect_sha=""
 own_shas=""
 own_since=""
 declare -A explicit_ranges
+# --own-files: the caller's DECLARED claim that every hunk in these files was written by this
+# session's own subagents (an orchestrator committing its builders' work). Nothing can verify it
+# (no record says which session touched a file), so it is printed as declared, never as verified.
+own_files_raw=""
 force_list=""
 messages=()
 todo_ids=()
@@ -139,6 +144,7 @@ while [ $# -gt 0 ]; do
     --expect-sha) expect_sha="${2:-}"; shift 2 ;;
     --own) own_shas="${2:-}"; shift 2 ;;
     --own-since) own_since="${2:-}"; shift 2 ;;
+    --own-files) own_files_raw="${own_files_raw:+$own_files_raw,}${2:-}"; shift 2 ;;
     --own-range)
       spec="${2:-}"; shift 2
       key="${spec%%:*}"
@@ -262,6 +268,13 @@ for k in "${!explicit_ranges[@]}"; do
 done
 explicit_ranges=()
 for k in "${!normalized_ranges[@]}"; do explicit_ranges["$k"]="${normalized_ranges[$k]}"; done
+declare -A declared_own_files
+if [ -n "$own_files_raw" ]; then
+  IFS=',' read -r -a _of_list <<<"$own_files_raw"
+  for k in "${_of_list[@]}"; do
+    [ -n "$k" ] && declared_own_files["$(to_repo_relative "$k")"]=1
+  done
+fi
 
 # --todo <id> resolution (todo 1105): the done/ half is a filesystem glob (complete-todo.ps1's
 # Move-Item never touches the index, so the file is untracked new content, not a git object yet)
@@ -889,6 +902,7 @@ whole_file_warnings=""
 fh_files=()
 fh_own_specs=()
 derive_notes=""
+declared_notes=""
 unverified_files=()
 declare -A unverified_diff
 for f in "${diffable_files[@]}"; do
@@ -922,6 +936,11 @@ for f in "${diffable_files[@]}"; do
       # that whatever is currently uncommitted must be mine - the same trust level as a
       # caller-declared --own-range (todo 978). Bypasses the multi-session gate below.
       derive_notes+="  - $f: auto-derived own-range $spec (derived since $own_since, trusted - own commit history, todo 978)"$'\n'
+    elif [ -n "${declared_own_files[$f]:-}" ]; then
+      # A declared claim stays trusted whatever the marker count, like a caller --own-range, but
+      # the report line says "declared" so a reader never mistakes it for a checked verdict.
+      derive_notes+="  - $f: auto-derived own-range $spec, DECLARED own via --own-files (caller claims every hunk is this session's own subagents' work; NOT VERIFIED)"$'\n'
+      declared_notes+="$f "
     elif [ "$multi_session" -eq 1 ] && file_has_head_blob "$f"; then
       unverified_files+=("$f")
       unverified_diff["$f"]="$diff_out"
@@ -935,6 +954,7 @@ for f in "${diffable_files[@]}"; do
 done
 printf '[own-range] derivation:\n%s' "${derive_notes:-  (nothing to derive)$'\n'}"
 [ -z "$whole_file_warnings" ] || printf '%s' "$whole_file_warnings"
+[ -z "$declared_notes" ] || printf '[own-files] DECLARED, NOT VERIFIED: %s- say in the commit report which of these were diff-read and which were taken on the builder'"'"'s word\n' "$declared_notes"
 
 if [ "$head_unborn" -eq 1 ]; then
   printf '[foreign-hunk-check] skipped (unborn HEAD: every line is new, no HEAD baseline to tell hunks apart)\n'
