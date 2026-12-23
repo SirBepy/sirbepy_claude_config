@@ -22,6 +22,17 @@ from _cilib import tracked_files  # noqa: E402
 
 TEST_GLOB = "test_*.py"
 TIMEOUT_SECONDS = 120
+# Suites that run long when other sessions share the machine: a gate on 2026-11-19
+# reported test_todo_duplicate_guard.py as TIMEOUT at 120s though it passes alone in
+# 75s, so a contended run looked like a failure. Keep a suite here only with a
+# measured solo time; every other suite keeps the default.
+SLOW_SUITE_TIMEOUT_SECONDS = {
+    "test_todo_duplicate_guard.py": 600,
+}
+
+
+def timeout_for(name: str) -> int:
+    return SLOW_SUITE_TIMEOUT_SECONDS.get(name, TIMEOUT_SECONDS)
 
 
 def discover(root: Path) -> list:
@@ -38,16 +49,17 @@ def discover(root: Path) -> list:
 
 def run_one(root: Path, test_path: Path) -> tuple:
     rel = test_path.relative_to(root)
+    limit = timeout_for(test_path.name)
     try:
         proc = subprocess.run(
             [sys.executable, str(rel)],
             cwd=root,
             capture_output=True,
             text=True,
-            timeout=TIMEOUT_SECONDS,
+            timeout=limit,
         )
     except subprocess.TimeoutExpired:
-        return False, "", f"TIMEOUT: exceeded {TIMEOUT_SECONDS}s"
+        return False, "", f"TIMEOUT: exceeded {limit}s"
     return proc.returncode == 0, proc.stdout, proc.stderr
 
 
