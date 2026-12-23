@@ -7,7 +7,9 @@ Every subcommand prints exactly one JSON object; a non-zero exit always prints {
   bump [repo]                      {"version", "build", "label", "files"}   (never commits)
   version-diff [repo] [--no-fetch] {"pending", "base_version", "head_version", "base_ref", "reason"}
   pre-bump [repo]                  {"ran": [commands]}   (runs the repo's .claude/pre-bump.txt)
-Exit codes: 1 = unexpected I/O or parse failure (OSError, RecursionError) or a failed pre-bump command,
+  release-entry [repo]             {"required", "doc", "entry", "ok"}   (the repo's .claude/release-entry.txt)
+Exit codes: 1 = unexpected I/O or parse failure (OSError, RecursionError), a failed pre-bump command or a
+missing release entry,
 2 = refused / bad input,
 3 = network (fetch or submodule update failed).
 
@@ -605,12 +607,54 @@ def cmd_pre_bump(repo):
     return {"ran": ran}
 
 
+# ---------------------------------------------------------------- release entry
+
+RELEASE_ENTRY_FILE = ".claude/release-entry.txt"
+
+
+def cmd_release_entry(repo):
+    """Stops a release whose repo keeps a per-release entry (What's new, changelog) until it is committed.
+
+    The marker names the doc that defines the entry and the file the entry lives in. A VERSION
+    commit pushed without it cannot be redone: CI publishes the tag, so the miss costs a second
+    version number (todo 1386). The entry file counts as written when a commit between the
+    merge-base with the upstream and HEAD touched it; an uncommitted edit does not count.
+    """
+    root = repo_root(repo)
+    marker = root / RELEASE_ENTRY_FILE
+    if not marker.is_file():
+        return {"required": False}
+    keys = {}
+    # utf-8-sig for the same PowerShell BOM reason as cmd_pre_bump.
+    for line in marker.read_text(encoding="utf-8-sig").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and ":" in line:
+            key, value = line.split(":", 1)
+            keys[key.strip()] = value.strip()
+    for key in ("doc", "entry"):
+        if not keys.get(key):
+            raise Fail(f"{RELEASE_ENTRY_FILE} needs a '{key}: <path>' line")
+    doc, entry = keys["doc"], keys["entry"]
+    name, rev = _base_ref(root)
+    if name is None:
+        raise Fail("no upstream and no origin/HEAD, origin/main or origin/master to compare against")
+    mb = git(root, "merge-base", "HEAD", rev)
+    if mb.returncode != 0 or not mb.stdout.strip():
+        raise Fail(f"no merge-base between HEAD and {name} (unrelated history)")
+    changed = git(root, "log", "--format=%h", f"{mb.stdout.strip()}..HEAD", "--", entry).stdout.strip()
+    if not changed:
+        raise Fail(
+            f"release entry missing: no commit since {name} touches {entry}. "
+            f"Read {doc}, write and commit the entry for the next version, then run the bump", 1)
+    return {"required": True, "doc": doc, "entry": entry, "ok": True}
+
+
 # ---------------------------------------------------------------- CLI
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="release.py")
     sub = parser.add_subparsers(dest="cmd", required=True)
-    for name in ("source", "kit-sync", "bump", "version-diff", "pre-bump"):
+    for name in ("source", "kit-sync", "bump", "version-diff", "pre-bump", "release-entry"):
         p = sub.add_parser(name)
         p.add_argument("repo", nargs="?", default=".")
         if name == "version-diff":
@@ -631,6 +675,8 @@ def main(argv=None):
             out = cmd_bump(args.repo)
         elif args.cmd == "pre-bump":
             out = cmd_pre_bump(args.repo)
+        elif args.cmd == "release-entry":
+            out = cmd_release_entry(args.repo)
         else:
             out = cmd_version_diff(args.repo, fetch=not args.no_fetch)
     except Fail as e:

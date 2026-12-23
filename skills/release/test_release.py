@@ -431,5 +431,63 @@ class PreBumpTest(ReleaseBase):
         self.assertTrue((Path(r) / "ran.txt").exists())
 
 
+class ReleaseEntryTest(ReleaseBase):
+    """`release.py release-entry`: a repo's What's new entry must be committed before the VERSION commit."""
+
+    MARKER = ".claude/release-entry.txt"
+    # Same bare-remote fixture as VersionDiffTest, without inheriting (and rerunning) its tests.
+    def setUp(self):
+        super().setUp()
+        self.bare = self.tmp / "remote.git"
+        self.bare.mkdir()
+        fx.git(self.bare, "init", "-q", "--bare", "-b", "main")
+
+    clone = VersionDiffTest.clone
+    seed = VersionDiffTest.seed
+
+    def local_with_marker(self, marker):
+        files = {"package.json": pkg("1.0.0"), "docs/release.md": "rule\n", "src/entries.ts": "[]\n"}
+        if marker is not None:
+            files[self.MARKER] = marker
+        self.seed(files)
+        return self.clone("local")
+
+    def test_no_marker_requires_nothing(self):
+        local = self.local_with_marker(None)
+        rc, out = self.release("release-entry", local)
+        self.assertEqual((rc, out), (0, {"required": False}))
+
+    def test_entry_untouched_since_base_stops_and_names_the_doc(self):
+        local = self.local_with_marker("# the repo's release entry\ndoc: docs/release.md\nentry: src/entries.ts\n")
+        fx.write(local, "src/app.ts", "x\n")
+        fx.commit_all(local, "feature")
+        rc, out = self.release("release-entry", local)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("docs/release.md", out["error"])
+        self.assertIn("src/entries.ts", out["error"])
+
+    def test_uncommitted_entry_edit_still_stops(self):
+        local = self.local_with_marker("doc: docs/release.md\nentry: src/entries.ts\n")
+        fx.write(local, "src/app.ts", "x\n")
+        fx.commit_all(local, "feature")
+        fx.write(local, "src/entries.ts", "[1]\n")
+        rc, out = self.release("release-entry", local)
+        self.assertEqual(rc, 1, out)
+
+    def test_entry_committed_in_the_unpushed_range_passes(self):
+        local = self.local_with_marker("doc: docs/release.md\nentry: src/entries.ts\n")
+        fx.write(local, "src/entries.ts", "[1]\n")
+        fx.commit_all(local, "FEAT: whats new")
+        rc, out = self.release("release-entry", local)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(out, {"required": True, "doc": "docs/release.md", "entry": "src/entries.ts", "ok": True})
+
+    def test_marker_missing_a_key_is_exit_2(self):
+        local = self.local_with_marker("doc: docs/release.md\n")
+        rc, out = self.release("release-entry", local)
+        self.assertEqual(rc, 2, out)
+        self.assertIn("entry", out["error"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

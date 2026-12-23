@@ -8,7 +8,7 @@ effort: medium
 
 # /release
 
-> Push pipeline plus four extra steps: 1b kit sync, 1d repo reports, 4a pre-bump checks and 4b version bump. A plain push ("push it", `/commit push`) never bumps a version.
+> Push pipeline plus four extra steps: 1b kit sync, 1d repo reports, 4a release-entry and pre-bump checks, and 4b version bump. A plain push ("push it", `/commit push`) never bumps a version.
 
 The sequence is `skills/commit/SKILL.md`'s "Push pipeline" list, the only place it is enumerated. This skill adds the mode decision and the release-only steps (1b, 1d, 4a, 4b), all defined below. "Unattended" means the same as in `/commit`: `/autopilot`, a `/finish-todos` sub, or any caller that cannot block on a question.
 
@@ -40,6 +40,8 @@ Runs after 1b, before the Gate chat hand-off, so Joe reads it in this chat. When
 ## 4a. Pre-bump checks
 
 Runs after the gate is green, before 4b, so a build the repo's own check rejects never gets a VERSION commit (a CI-only smoke failure once cost a version number, todo 1319).
+
+**Release entry first.** `python C:/Users/tecno/.claude/skills/release/release.py release-entry <repo>` reads the repo's `.claude/release-entry.txt` (lines `doc: <path to the doc that defines the entry>` and `entry: <file the entry lives in>`, `#` comments allowed). No file: it prints `{"required": false}`; when the repo's CLAUDE.md or docs nonetheless describe a per-release entry ("What's new", changelog entry) that goes in before the version commit, read that rule, write the marker (commit it in the repo), and continue. Exit 1 means no commit since the upstream touches `entry`: stop before 4b, name `doc` and `entry` from the error, read the doc, write the entry for the next version (`release.py source` gives the current one), commit it via `/commit`, add "release entry after gate" to the `mark --reason`, and re-run until it exits 0. Attended or unattended, never bump without it: CI publishes the tag on push, so a missed entry costs a second version (claude_conductor 0.2.164, then 0.2.165 for the entry alone). Exit 2: the marker is malformed, fix it.
 
 `python C:/Users/tecno/.claude/skills/release/release.py pre-bump <repo>` runs each non-blank line of the repo's `.claude/pre-bump.txt` that does not start with `#` as a shell command from the repo root, in order, and prints `{"ran": [...]}`. No file: it runs nothing, skip silently. Output of the commands goes to stderr; allow the call an explicit `timeout` of 600000ms or run it in the background, since a smoke check can build an image (the script itself allows each command 30 minutes).
 
