@@ -22,3 +22,11 @@ Either an audited third-party skill or an own skill that grounds Claude's durati
 ## Acceptance
 
 - A decision (adopt or build) put to Joe, and the chosen skill in place or declined.
+
+## Decided
+
+- 2026-12-23 (Joe, /finish-todos card): search existing skills first; audit any candidate with /supply-chain-audit before adopting.
+
+## Notes
+
+- 2026-12-23: Joe's card answer is the approach: existing skills first, /supply-chain-audit on any candidate, build only if none fits.

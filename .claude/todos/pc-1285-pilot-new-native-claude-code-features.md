@@ -30,3 +30,11 @@ One pilot at a time, each in a scratch or low-stakes repo, A/B against the curre
 ## Acceptance
 
 - Each of the four pilots has a recorded keep/adopt/drop verdict with the evidence.
+
+## Decided
+
+- 2026-12-23 (Joe, /finish-todos card): scope is a read-only auditor cross-check only. No interactive pilots, no settings.json env edits.
+
+## Notes
+
+- 2026-12-23: Joe narrowed this to the read-only auditor cross-check; the interactive pilots and env edits are out of scope.

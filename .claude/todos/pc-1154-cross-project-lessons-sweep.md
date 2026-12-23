@@ -48,15 +48,18 @@ Written by /loop-todos sub on 2026-11-07.
 - The mechanism is built and committed; only the first real promotion is left (see Open questions). Pieces: `skills/cleanup-memory/lessons_sweep.py` (`scan`, `promote`, `index`; documented as `/cleanup-memory --global` in that SKILL.md), `hooks/lessons-index.py` (SessionStart, injects the 4 KB `lessons/INDEX.md`), the trigger hook scanning `~/.claude/lessons/`, a `.gitignore` allowlist for `lessons/`. Tests: `hooks/test_lessons.py`.
 - Clustering is mechanical, no model call: same normalized name, or name+description token overlap of 0.35 or more, across 2+ distinct projects (a repo and its worktrees count once). 0.5 found 6 clusters and missed `feedback-auto-commit`; 0.35 finds 7 and still has no obvious false join.
 - Client protection is two-layered: a cluster with any member from a project whose dir name contains a `refs/client-repos.txt` repo name is held back and never listed (5 held back at dry run), and `promote` refuses a client-project source outright.
+- 2026-12-23 (Joe, /finish-todos card): Keep. Not archived.
 - Proof that a promoted lesson loads where it was never learned: a nested `claude -p` run from a directory with no copy of it received the `INDEX.md` text at SessionStart and the lesson body (via its path trigger) on a Read of a matching path.
 
 ## Open questions
 
 Written by /loop-todos sub on 2026-11-07. The next run opens with these.
 
-- [ ] [DATA] The corpus is 96 project dirs with only 7 text-level duplicates: most cross-project lessons were probably phrased differently each time and need a semantic pass, not token overlap. Wanted: a one-off panel read of the 831 feedback memory descriptions (a model call, so a spend decision for Joe) to find paraphrased duplicates, or accept the cheap scan as it is.
+- [x] (2026-12-23, Joe: Keep; cheap scan accepted, no paid pass) [DATA] The corpus is 96 project dirs with only 7 text-level duplicates: most cross-project lessons were probably phrased differently each time and need a semantic pass, not token overlap. Wanted: a one-off panel read of the 831 feedback memory descriptions (a model call, so a spend decision for Joe) to find paraphrased duplicates, or accept the cheap scan as it is.
 
 ## Notes
+
+- 2026-12-23: Joe said Keep in /finish-todos. Stays open, do not archive. The paid semantic pass is not approved; the cheap scan stands.
 
 - 2026-11-08: Joe picked local-gpu-runs-gentle-limits as the first global lesson; promoted with lessons_sweep.py into lessons/ (the other six clusters stay project memories).
 

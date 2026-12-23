@@ -39,3 +39,8 @@ Two more rounds at most. Each round: a fix pass on `skills/grill/`, then a FRESH
 
 - Round 1 cost was about 3.6M main input-equiv plus 1.13M Sonnet for two scopes. Expect similar per judge round.
 - One open question from Joe's pilot: writer-slot waits could not be measured because daemon.log has no slot events. That is a Conductor logging gap, not a /grill bug.
+- 2026-12-23: Joe decided to run one round; it asks him the two judgment findings first.
+
+## Decided
+
+- 2026-12-23 (Joe, /finish-todos card): run one round; the run asks the two judgment findings first, before acting.

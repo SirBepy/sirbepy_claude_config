@@ -18,3 +18,11 @@ Joe, 2026-11-14, asset-vault brainstorm, after seeing a mockup with Kenney icons
 - Pattern proven in the asset-vault mockup (`C:\Users\tecno\Desktop\Projects\asset-vault\.for_bepy\mockups\asset-vault-v4.html`, built by `C:\tmp\asset-vault-mockup\build4.js`): white PNGs applied as CSS `mask` so they take `currentColor`; hearts / broken heart for like / dislike; `Kenney Future.ttf` (CC0, `Other\Fonts`) for headings; buttons with a 3px bottom shadow.
 - Gap to decide: Kenney packs lack some UI glyphs (folder, image, sparkle/AI, font). The global rule today forbids mixing two icon libraries and forbids custom inline SVG, so the new rule must say what fills a gap (substitute a Kenney glyph, draw one in Kenney style, or allow a fallback set).
 - Touches: global `CLAUDE.md` "UI & visual changes" first bullet, possibly a new `code-style/kenney-ui.md`, and the `impeccable` / mockup skills if they default to Phosphor.
+
+## Decided
+
+- 2026-12-23 (Joe, /finish-todos card): adopt Kenney icons as the default now.
+
+## Notes
+
+- 2026-12-23: Joe approved the default switch. The icon-gap question above still needs a rule when the CLAUDE.md edit is written.

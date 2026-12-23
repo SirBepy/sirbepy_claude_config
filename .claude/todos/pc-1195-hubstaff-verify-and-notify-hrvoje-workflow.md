@@ -60,3 +60,8 @@ work, with Joe present, when he says he's ready. Questions to front-load at that
 
 Not urgent - Joe said explicitly the notification part "doesn't matter right now." Pick up only
 when he raises it again.
+- 2026-12-23: Joe said Keep in /finish-todos. Stays open, do not archive.
+
+## Decided
+
+- 2026-12-23 (Joe, /finish-todos card): Keep. Not archived.

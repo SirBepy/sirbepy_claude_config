@@ -61,7 +61,11 @@ Decided by the 2026-11-07 overnight run (loop-todos lane h5-hook-stack).
 
 Written by /auto-do-todos on 2026-11-07. The next run opens with these.
 
-- [ ] [TOOLING] Measure real wall-clock per Bash call (only the harness can: time a nested `claude -p` run with and without an `"if"` filter on the git/gh guards), then decide whether the saving justifies splitting those entries per tool. Needs a measurement run, not code.
+- [x] (2026-12-23, Joe: Keep; measurement not applied) [TOOLING] Measure real wall-clock per Bash call (only the harness can: time a nested `claude -p` run with and without an `"if"` filter on the git/gh guards), then decide whether the saving justifies splitting those entries per tool. Needs a measurement run, not code.
+
+## Notes
+
+- 2026-12-23: Joe said Keep in /finish-todos. Stays open, do not archive. The `"if"` filter measurement was decided not to apply.
 
 ## Landed
 

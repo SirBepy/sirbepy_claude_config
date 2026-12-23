@@ -1,5 +1,5 @@
 <!-- duplicate-checked: pc-0041, pc-0247 and pc-1204 only share vocabulary (projects, pages); none is about building landing pages with the project-landing-page skill. -->
-# pc-1390 - Landing pages for the rest of Joe's projects with /project-landing-page
+# pc-1405 - Landing pages for the rest of Joe's projects with /project-landing-page
 
 **Type:** feature
 **Origin:** dev
@@ -19,3 +19,11 @@ Run `/project-landing-page` per project, one at a time. Candidate list (real app
 - Skill: `C:\Users\tecno\.claude\skills\project-landing-page\SKILL.md`. Data-driven: one `src/data/landingPages/<slug>.js` per project plus a page entry in the site repo; `_template.js` documents every optional block.
 - Screenshots land in `C:\Users\tecno\Desktop\Projects\job-hunt\.for_bepy\project-shots\<project>\` and are reusable for decks.
 - Joe's feedback that shaped the skill: variants first in /preview with toggles, no pill buttons, hover-only popovers, hold-a-shot shows it full-window, no real name in the footer.
+
+## Decided
+
+- 2026-12-23 (Joe, /finish-todos card): do not run now. Possibly soon, but only after all the actually important todos are done. Renamed from pc-1390 (the id collided with pc-1390-friday-hubstaff-send).
+
+## Notes
+
+- 2026-12-23: Joe said "we could potentially work on this soon, but first let's do all the actually important to-dos." Stays open, low priority.

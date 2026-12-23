@@ -19,3 +19,11 @@ Open points:
 - Which scheduler fits: Conductor's `schedule` tool (one-shot prompts seen so far; UNVERIFIED whether it repeats) or the `/schedule` cloud routines (a cloud agent has no access to `~/.claude/.env` or the local data folder, so probably not).
 - "Clockify for the past week is done" has no machine check yet. The Zirtue reconciliator runs leave `~/.claude/skills/clockify-reconciliator/.runs/zirtue/<date>/`; a check that the last weekday of the billed month has a run could gate the draft.
 - First invoice of 2027 (January, for December 2026): `invoice.py` stops and asks for `--number`, because whether `001-1-N` restarts each year is the accountant's call. Ask before that run.
+
+## Decided
+
+- 2026-12-23 (Joe, /finish-todos card): schedule runs every Saturday and skips when the day of month is greater than 7 (so only the first Saturday acts). Only a main chat can create the schedule.
+
+## Notes
+
+- 2026-12-23: cadence settled as above; creating the schedule needs a main chat (a sub cannot schedule).

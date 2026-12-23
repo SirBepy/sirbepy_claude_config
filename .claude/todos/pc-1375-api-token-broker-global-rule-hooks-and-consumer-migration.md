@@ -42,9 +42,17 @@ Ship G0-G3 from the plan doc `C:\Users\tecno\Desktop\Projects\claude_usage_in_ta
   - G1: `hooks/_broker_calls.py` turns an `api_write` tool use or a `cc_api` command into one call (service, method, path, body). `outbound-verify-guard.py` (3-verifier gate and night window), `shortcut-create-guard.py` (ground check and night window), `linear-create-guard.py`, `linear-update-guard.py` (marker, delete ask) and `shortcut-raw-write-guard.py` (Testing ceiling) judge it like the curl twin. `api_read` and GETs are never matched. Tests: `hooks/test_broker_calls.py` (red against pre-fix code via `tools/red-check.ps1`, green after). `shortcut-mutation-guard.py` needs no change (MCP-tool only).
   - Still open for G1: the four `settings.json` matchers below. They were not edited because `settings.json` was outside this job's write list; until they land the hooks are inert for the `api_write` tool (the `cc_api` command path is live already, it rides the Bash matcher).
 
+## Decided
+
+- 2026-12-23 (Joe, /finish-todos card): apply the 4-string `settings.json` matcher edit (G1) and autopilot G2 batch 2. G3 (rotate tokens, delete `.env`) stays Joe's: it is a credential Hard Stop, never autopilot.
+
+## Notes
+
+- 2026-12-23: the matcher question below is answered yes (Joe approved); the matcher text is kept for the builder.
+
 ## Open questions
 
-- Apply the `settings.json` matcher change (an edit of four strings, no code), in `hooks.PreToolUse`:
+- (answered 2026-12-23, yes, see Decided) Apply the `settings.json` matcher change (an edit of four strings, no code), in `hooks.PreToolUse`:
   - `"^(mcp__shortcut__stories-create|Bash|PowerShell)$"` becomes `"^(mcp__shortcut__stories-create|mcp__cc_conductor__api_write|Bash|PowerShell)$"`
   - `"^(Bash|PowerShell|mcp__.*[Ll]inear.*)$"` becomes `"^(Bash|PowerShell|mcp__.*[Ll]inear.*|mcp__cc_conductor__api_write)$"`
   - `"^(Bash|PowerShell|mcp__shortcut__.*|mcp__.*[Ll]inear.*|mcp__.*[Gg]it[Hh]ub.*)$"` gets `|mcp__cc_conductor__api_write` before the closing `)$`

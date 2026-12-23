@@ -24,3 +24,11 @@ Compare restyling the HTTP Shortcuts widget with a small own app, and show Joe t
 ## Acceptance
 
 - Joe picks a look and one tap still wakes the PC from mobile data.
+
+## Decided
+
+- 2026-12-23 (Joe, /finish-todos card): restyle the HTTP Shortcuts widget; mockup first, Joe picks the look.
+
+## Notes
+
+- 2026-12-23: Joe chose to restyle the HTTP Shortcuts widget, mockup first.
