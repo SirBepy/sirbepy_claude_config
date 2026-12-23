@@ -210,59 +210,63 @@ if not _testlib.report(
 ):
     fails.append("template negative")
 
-# Autofill: a dispatch missing markers is completed rather than denied, except a
-# read-only dispatch that contradicts itself.
-AUTOFILL_CASES = [
-    ({"prompt": "Review this diff.", "model": "sonnet"}, True, "bare prompt gets every marker"),
-    ({"prompt": "Review this diff."}, True, "bare prompt with no model gets sonnet too"),
-    ({"prompt": f"{STAGING}\n\n{BACKGROUND}\n\n{SCREENSHOT}", "model": "sonnet"}, None, "complete dispatch needs no fill"),
+# fill_lines: the exact lines a denial tells the author to append.
+FILL_CASES = [
+    ({"prompt": "Review this diff.", "model": "sonnet"}, True, "bare prompt gets every marker line"),
+    ({"prompt": f"{STAGING}\n\n{BACKGROUND}\n\n{SCREENSHOT}", "model": "sonnet"}, False, "complete dispatch needs no line"),
     ({"prompt": f"{UNSTAGED}\n\n{PARAPHRASE}\n\nREAD-ONLY DISPATCH", "model": "sonnet"}, True, "paraphrase-only gets the real paragraph"),
-    ({"prompt": f"READ-ONLY DISPATCH\n\n{STAGING}\n\n{BACKGROUND}", "model": "sonnet"}, False, "read-only + stage line stays denied"),
-    ({"prompt": f"READ-ONLY DISPATCH\n\n{COMMIT_OWN}\n\n{BACKGROUND}", "model": "sonnet"}, False, "read-only + commit line stays denied"),
-    ({"prompt": "x", "subagent_type": "fork"}, True, "fork dispatch gets markers but no model"),
 ]
-for tool_input, want, label in AUTOFILL_CASES:
-    fixed = guard.autofill(tool_input)
-    if want is None:
-        ok = fixed is not None and fixed["prompt"] == tool_input["prompt"]
-    elif want:
-        ok = fixed is not None and not guard.missing_markers(fixed["prompt"]) and not guard.model_missing(fixed)
-        if tool_input.get("subagent_type") == "fork":
-            ok = ok and "model" not in fixed
-        if "model" not in tool_input and tool_input.get("subagent_type") != "fork":
-            ok = ok and fixed.get("model") == "sonnet"
-        # The original prompt text is kept intact, only appended to.
-        ok = ok and fixed["prompt"].startswith(tool_input["prompt"].rstrip())
-    else:
-        ok = fixed is None
-    if not _testlib.report(ok, f"autofill: {label}"):
-        fails.append(f"autofill: {label}")
+for tool_input, want_lines, label in FILL_CASES:
+    lines = guard.fill_lines(tool_input)
+    ok = bool(lines) == want_lines
+    if want_lines:
+        ok = ok and not guard.missing_markers(tool_input["prompt"] + "\n\n" + "\n\n".join(lines))
+    if not _testlib.report(ok, f"fill_lines: {label}"):
+        fails.append(f"fill_lines: {label}")
 
 # The auto-background paragraph is read from the shipped preamble file, so the
-# autofilled text is the canonical wording and not a drifted copy.
+# suggested text is the canonical wording and not a drifted copy.
 _bg = guard.canonical_background_paragraphs()
 if not _testlib.report(
     guard.AUTO_BG_PHRASE in _bg and "FORBIDDEN" in _bg and _bg != guard.FALLBACK_BACKGROUND_PARAGRAPHS,
-    "autofill: background paragraphs come from refs/builder-preamble.md",
+    "fill_lines: background paragraphs come from refs/builder-preamble.md",
 ):
-    fails.append("autofill: canonical paragraphs")
+    fails.append("fill_lines: canonical paragraphs")
 
-# End to end through the hook script: exit 0 with updatedInput for a fillable
-# dispatch, exit 2 with the old denial for a contradictory one.
+# End to end through the hook script. Auto mode refuses a call a hook rewrote
+# so no dispatch is ever answered with updatedInput: a bare
+# READ-ONLY DISPATCH passes with empty stdout, anything else missing a marker is
+# denied (exit 2) with the exact lines to append.
 _script = str(Path(__file__).resolve().parent / "dispatch-preamble-guard.py")
-for _prompt, _want_rc, _label in (
-    ("Review this diff.", 0, "e2e: bare dispatch is rewritten, not denied"),
-    (f"READ-ONLY DISPATCH\n\n{STAGING}\n\n{BACKGROUND}", 2, "e2e: contradictory read-only dispatch is still denied"),
-):
-    _payload = json.dumps({"tool_name": "Agent", "tool_input": {"prompt": _prompt, "model": "sonnet"}})
-    _done = subprocess.run([sys.executable, _script], input=_payload, text=True, capture_output=True)
-    _ok = _done.returncode == _want_rc
-    if _want_rc == 0:
-        _new = json.loads(_done.stdout)["hookSpecificOutput"]["updatedInput"]
-        _ok = _ok and not guard.missing_markers(_new["prompt"]) and _new["model"] == "sonnet"
-    else:
-        _ok = _ok and "dispatch-preamble-guard" in _done.stderr
-    if not _testlib.report(_ok, _label):
-        fails.append(_label)
+
+
+def run_hook(tool_input: dict, env_extra: dict | None = None, tool_name: str = "Agent"):
+    env = None
+    if env_extra:
+        import os
+        env = {**os.environ, **env_extra}
+    payload = json.dumps({"tool_name": tool_name, "tool_input": tool_input}, ensure_ascii=False)
+    return subprocess.run([sys.executable, _script], input=payload.encode("utf-8"), capture_output=True, env=env)
+
+
+E2E = (
+    ({"prompt": "READ-ONLY DISPATCH\n\nReview this diff.", "model": "sonnet"}, 0, "", "bare READ-ONLY DISPATCH passes unchanged"),
+    ({"prompt": "Review this diff.", "model": "sonnet"}, 2, "Leave all changes unstaged", "bare non-read-only dispatch is denied with the exact lines"),
+    ({"prompt": f"READ-ONLY DISPATCH\n\n{STAGING}\n\n{BACKGROUND}", "model": "sonnet"}, 2, "dispatch-preamble-guard", "contradictory read-only dispatch is denied"),
+    ({"prompt": f"READ-ONLY DISPATCH\n\n{UNSTAGED}\n\n{PARAPHRASE}", "model": "sonnet"}, 2, "auto-background paragraph", "read-only + paraphrase-only is denied"),
+    ({"prompt": "READ-ONLY DISPATCH\n\nReview this diff."}, 2, "model", "bare read-only without a model is denied, never given one"),
+)
+for _ti, _want_rc, _want_text, _label in E2E:
+    _done = run_hook(_ti)
+    _err = _done.stderr.decode("utf-8", "replace")
+    _ok = _done.returncode == _want_rc and _want_text in _err and not _done.stdout.strip()
+    if not _testlib.report(_ok, f"e2e: {_label} (rc={_done.returncode}, stdout={_done.stdout[:80]!r})"):
+        fails.append(f"e2e: {_label}")
+
+# Hook stdio is forced to UTF-8: under a cp1250 console encoding a Croatian prompt
+# used to fail to decode and the guard failed open on a dispatch it should deny.
+_cro = run_hook({"prompt": "Provjeri nacrt: STIŽE SLOPČINA, ā", "model": "sonnet"}, {"PYTHONIOENCODING": "cp1250", "PYTHONUTF8": "0"})
+if not _testlib.report(_cro.returncode == 2, f"e2e: non-ASCII prompt under a cp1250 stdio default is still checked (rc={_cro.returncode})"):
+    fails.append("e2e: utf-8 stdio")
 
 sys.exit(_testlib.summarize(fails, style="count"))

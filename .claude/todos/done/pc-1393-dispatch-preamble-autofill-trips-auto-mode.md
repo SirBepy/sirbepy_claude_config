@@ -18,7 +18,7 @@ UNVERIFIED: that `hooks/dispatch-preamble-guard.py` (autofill, `updatedInput`, a
 
 The retry also means the model retypes the whole prompt plus the appended preamble, thousands of output tokens.
 
-2026-12-07, a zng-app gate sub: same refusal on 3 parallel checker dispatches, and the quoted rewritten input had non-ASCII text mangled (`STIŽE SLOPČINA` came back as `STIĹ˝E SLOPÄŚINA`, UTF-8 read as cp1250). So the hook also corrupts non-ASCII prompts: a checker verifying a Croatian draft reads garbled text. Fix the hook's stdin/stdout encoding too.
+2026-12-07, a zng-app gate sub: same refusal on 3 parallel checker dispatches, and the quoted rewritten input had non-ASCII text mangled (`STIĹ˝E SLOPÄŚINA` came back as `STIÄąËťE SLOPĂ„ĹšINA`, UTF-8 read as cp1250). So the hook also corrupts non-ASCII prompts: a checker verifying a Croatian draft reads garbled text. Fix the hook's stdin/stdout encoding too.
 
 ## Approach
 
@@ -27,3 +27,7 @@ Either have the autofill deny with the exact missing lines when the permission m
 ## Acceptance
 
 - In auto mode, an Agent call with only `READ-ONLY DISPATCH` as its preamble is not refused for a changed input.
+
+## Notes
+
+- 2026-12-23 (/finish-todos G4): dispatch-preamble-guard.py no longer rewrites via updatedInput. A bare READ-ONLY DISPATCH passes unchanged (a staging/commit line or a run_in_background-FORBIDDEN paraphrase still denies); any other missing marker or model is denied with the exact lines to append (fill_lines()). stdio forced to UTF-8. Tested in hooks/test_dispatch_preamble_guard.py, red-checked via tools/red-check.ps1. Trade-off: outside auto mode a bare non-read-only dispatch now costs one denial instead of a silent rewrite. Same auto-mode hazard exists in hooks/cargo-test-pipe-guard.py:343 (updatedInput on Bash), not touched here.

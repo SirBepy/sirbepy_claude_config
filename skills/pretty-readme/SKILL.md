@@ -37,7 +37,7 @@ Explore subagent (`model: 'sonnet'`, prompt opens with the read-only preamble be
 **Read-only preamble** for every read-only subagent this skill dispatches (Step 1 and Step 7). Keep
 the three markers (staging line, `run_in_background` + `FORBIDDEN` with the auto-background phrase
 or `builder-preamble.md` + `VERBATIM`, screenshot-id line or `READ-ONLY DISPATCH`):
-`hooks/dispatch-preamble-guard.py` autofills a missing one, but a pasted line is the better dispatch.
+`hooks/dispatch-preamble-guard.py` denies a dispatch missing one and prints the exact lines to paste, so paste them up front.
 
 ```
 READ-ONLY DISPATCH

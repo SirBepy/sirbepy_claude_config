@@ -2,13 +2,12 @@
 whose prompt is missing one of the three always-required canonical-preamble
 markers (todo 331).
 
-A dispatch with missing markers is rewritten through `updatedInput` (see
-autofill()) instead of denied: the denial's only remedy was pasting those same
-lines and retrying, ~450 wasted calls in the week of 2026-11-18. The 2026-10-13
-incident (a paraphrased preamble parked a builder ~45 minutes) is covered
-because the rewrite appends the canonical background paragraphs themselves. A
-READ-ONLY DISPATCH combined with a stage/commit line is a contradiction only the
-author can resolve, so that one is still denied.
+A dispatch with missing markers is denied with the exact lines to append
+(fill_lines()), never rewritten through `updatedInput`: auto mode refuses a call
+a hook changed after it reviewed it (2026-12-02), so a rewrite cost a
+refusal plus a full retype. A bare READ-ONLY DISPATCH (see is_bare_readonly())
+passes unchanged. A READ-ONLY DISPATCH combined with a stage/commit line is a
+contradiction only the author can resolve, so it is denied.
 
 Verbatim-only by design: this checks three literal substrings and nothing else.
 The conditional orphan-check line is deliberately NOT enforced here - deciding
@@ -32,7 +31,6 @@ Also checks the dispatch's own `model` input is present and non-empty (todo
 design, so it has no `model` param to give.
 """
 
-import json
 import sys
 from pathlib import Path
 
@@ -150,18 +148,16 @@ def canonical_background_paragraphs() -> str:
     return FALLBACK_BACKGROUND_PARAGRAPHS
 
 
-def autofill(tool_input: dict) -> dict | None:
-    """The tool input with every missing marker supplied, or None when the dispatch
-    must be denied instead (a read-only dispatch combined with a staging/commit line
-    is a contradiction only its author can resolve). Each fill is the safe default:
-    the never-commit staging line, the canonical background paragraphs, a truthful
-    screenshot-id instruction, and `sonnet` (CLAUDE.md's mandatory subagent model).
+def fill_lines(tool_input: dict) -> list[str]:
+    """The exact lines a dispatch is missing, ready to paste: the never-commit
+    staging line, the canonical background paragraphs and a truthful
+    screenshot-id instruction. Returned in a denial instead of applied through
+    `updatedInput`: auto mode refuses any call a hook changed after it reviewed
+    it (2026-12-02, 2026-12-07), so a rewrite cost a refusal plus a full retype.
     A READ-ONLY DISPATCH marker is never invented here: it also changes what the
     harness lets the subagent write."""
     prompt = tool_input.get("prompt", "") or ""
     adds = []
-    if READONLY_MARKER in prompt and (STAGING_A in prompt or STAGING_C in prompt):
-        return None
     if STAGING_A not in prompt and STAGING_B not in prompt and STAGING_C not in prompt:
         adds.append(READONLY_REPLACEMENT_LINE)
     has_bg_words = "run_in_background" in prompt and "FORBIDDEN" in prompt
@@ -170,17 +166,35 @@ def autofill(tool_input: dict) -> dict | None:
         adds.append(canonical_background_paragraphs())
     if READONLY_MARKER not in prompt and SCREENSHOT_MARKER not in prompt:
         adds.append(SCREENSHOT_LINE)
-    fixed = dict(tool_input)
-    if adds:
-        fixed["prompt"] = prompt.rstrip() + "\n\n" + "\n\n".join(adds)
-    if model_missing(fixed):
-        fixed["model"] = "sonnet"
-    if missing_markers(fixed.get("prompt", "") or "") or model_missing(fixed):
-        return None
-    return fixed
+    return adds
+
+
+def is_bare_readonly(tool_input: dict) -> bool:
+    """A READ-ONLY DISPATCH with nothing to stage or commit passes unchanged:
+    the declaration itself is the preamble, and a rewrite would make auto mode
+    refuse the call. Still excluded: a staging/commit line (contradiction) and
+    the `run_in_background ... FORBIDDEN` paraphrase without its paragraph, the
+    2026-10-13 shape that parked a builder."""
+    prompt = tool_input.get("prompt", "") or ""
+    if READONLY_MARKER not in prompt or STAGING_A in prompt or STAGING_C in prompt:
+        return False
+    paraphrase = "run_in_background" in prompt and "FORBIDDEN" in prompt
+    has_paragraph = AUTO_BG_PHRASE in prompt or (PREAMBLE_FILE in prompt and READ_VERBATIM in prompt)
+    return not (paraphrase and not has_paragraph)
+
+
+def force_utf8_stdio() -> None:
+    """Hook stdio follows the Windows ANSI code page by default, which decoded a
+    UTF-8 Croatian prompt as cp1250 mojibake (2026-12-07). The harness speaks UTF-8."""
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8")
+        except Exception:
+            pass
 
 
 def main() -> None:
+    force_utf8_stdio()
     payload = read_payload()
     tool_name = payload.get("tool_name", "") or ""
     if tool_name not in DISPATCH_TOOLS:
@@ -194,20 +208,21 @@ def main() -> None:
         missing.append("model (must be passed explicitly, e.g. 'sonnet' - see CLAUDE.md's Subagent model section; exempt only for subagent_type: \"fork\")")
     if not missing:
         sys.exit(0)
-
-    # Supplying the missing lines beats denying: the denial's only remedy is to
-    # paste them and retry (~450 wasted calls a week), and the dispatch still
-    # carries every marker the guard exists to enforce.
-    fixed = autofill(tool_input)
-    if fixed is not None:
-        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": fixed}}))
+    if is_bare_readonly(tool_input) and not model_missing(tool_input):
         sys.exit(0)
 
-    deny(
+    reason = (
         "[dispatch-preamble-guard] Dispatch prompt is missing required preamble marker(s): "
         + "; ".join(missing)
-        + ". Paste the canonical block from refs/builder-preamble.md before dispatching."
+        + ". Issue the Agent call again with these lines appended to the prompt "
+        "(a READ-ONLY DISPATCH needs none of them):"
     )
+    lines = fill_lines(tool_input)
+    if lines:
+        reason += "\n\n" + "\n\n".join(lines)
+    if model_missing(tool_input):
+        reason += "\n\nAlso pass model: 'sonnet'."
+    deny(reason)
 
 
 if __name__ == "__main__":
