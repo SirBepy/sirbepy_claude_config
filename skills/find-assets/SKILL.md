@@ -22,8 +22,8 @@ missing asset is a search task, then a placeholder (a flat
 colour block or the engine's default) while the search runs. Asking for "a character" in a
 brainstorm is not asking Claude to draw one.
 
-Two things this does not cover: UI icons (use Phosphor, per the global UI rules, which is a
-library, not drawn art) and a free deterministic pipeline Joe names (an LPC generator export, a
+Two things this does not cover: UI icons (use Kenney's CC0 icons, per `refs/kenney-ui.md`, which
+is a pack to use, not drawn art; a glyph it lacks follows that file's gap rule) and a free deterministic pipeline Joe names (an LPC generator export, a
 palette swap script): running those is fine, hand-drawing is not.
 
 ## Steps

@@ -23,6 +23,12 @@ Joe, 2026-11-14, asset-vault brainstorm, after seeing a mockup with Kenney icons
 
 - 2026-12-23 (Joe, /finish-todos card): adopt Kenney icons as the default now.
 
+- [x] [UX] What fills a glyph Kenney lacks - decided **nearest Kenney glyph first, then Phosphor `bold` for that one slot (listed as a known gap), never inline SVG**, because it keeps the UI consistent without drawing art and the old no-mixing rule only needs this one documented exception (decided 2026-12-23, recommendation gate).
+- [x] [ARCH] Where the rule body lives - decided **`refs/kenney-ui.md`, with a one-bullet pointer in `CLAUDE.md`**, because the instruction budget is a ratchet and the sources, recipe and gap rule are not needed every session.
+- [x] [UX] Existing projects already on Phosphor - decided **keep their set unless Joe asks to migrate**, because restyling a shipped UI unasked is a drive-by change.
+
 ## Notes
 
-- 2026-12-23: Joe approved the default switch. The icon-gap question above still needs a rule when the CLAUDE.md edit is written.
+- 2026-12-23: Joe approved the default switch. Done in the same pass: `CLAUDE.md` UI bullet (net -54 bytes, budget PASS), new `refs/kenney-ui.md`, `skills/find-assets` (SKILL.md, sources.md), `skills/mockup`, `refs/styleguide-pywebview.md`, `code-style/tauri.md`.
+- Left on Phosphor on purpose: `context/style-guide.md` (Fibo's own project rule), `skills/project-landing-page` (fixed shared landing design), `skills/pretty-readme` and `skills/report` (page-asset recipes, not the default icon set).
+- Nothing was downloaded: the refs point at kenney.nl and Joe's local kit; no package added.

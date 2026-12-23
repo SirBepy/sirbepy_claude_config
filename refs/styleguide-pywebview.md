@@ -29,7 +29,7 @@ Register the folder as package data in `pyproject.toml`:
 Each dialog HTML file must:
 
 - Link the styleguide CDN in `<head>` before any other stylesheet (see `refs/web-project-setup.md` section 6).
-- Load Phosphor Icons via CDN.
+- Icons are Kenney glyphs as CSS masks per `refs/kenney-ui.md` (a project that names Phosphor loads it via CDN).
 - Use the standard component classes from `refs/web-project-setup.md` section 6 - never hand-rolled component styles.
 - Use CSS vars from `refs/web-project-setup.md` section 6 for any custom CSS - never hardcoded hex/px for themeable values.
 - Talk to Python via `window.pywebview.api.<method>()` and close itself by calling a `submit()` / `cancel()` API method (Python calls `window.destroy()`).

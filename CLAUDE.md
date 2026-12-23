@@ -92,7 +92,7 @@ Every rule here has an incident behind it. The stories, dates and quotes are in 
 
 ## UI & visual changes
 
-- Frontend icons: **unless the project specifies its own icon set, always Phosphor Icons** - never inline SVG or custom icon markup. A project opts out by naming its set in its own `CLAUDE.md`; check that first, and never mix two icon libraries in one package. Use the web CDN or `@phosphor-icons/react`.
+- Icons and look: **unless the project names its own icon set, default to Kenney's CC0 icons and the chunky Kenney style** (apps, games, UI): read `refs/kenney-ui.md` (sources, mask recipe, glyph-gap rule). Never inline SVG or custom icon markup; a project opts out in its own `CLAUDE.md`.
 - **UI polish bar:** any change a user sees, in a project with a UI (not copy-only, backend or CLI): read `refs/ui-polish.md` first and paste its checklist into every UI brief. Working but flat is not done.
 - **Design exists = match it.** When a ticket links a design (Figma or other), build to it and compare the result side by side with every frame before calling it done; put that compare in every UI brief. A brief building an agreed design names a committed picture FILE (`docs/design/*.html` or PNG, never a preview slug or transcript line) and needs an agreed|built side by side per state, each opened with Read and handed to the reviewer; a design sub commits its approved page there before finishing (`refs/ui-polish.md`). Skip only when Joe explicitly says to ignore the design (e.g. older than the ticket). (Incidents: 2026-11-17 sc-56709, 2026-12-17 Plan card.)
 - **HTML previews are dark** (recipe: `skills/preview/SKILL.md`); light only if Joe asks or it mocks a light product.

@@ -29,7 +29,8 @@ before 2026-11-07 carry only a code. The avoid table has no kinds or license col
 
 | Source | Kinds | Typical license | Notes | Seen |
 |---|---|---|---|---|
-| Phosphor Icons | UI icons | MIT | The global default for frontend icons (see UI rules); a library, not an asset hunt | bg |
+| Kenney Game Icons, Game Icons Expansion, Board Game Icons, Input Prompts | UI icons, key glyphs | CC0 | The global default for UI icons (`refs/kenney-ui.md`); a pack to use, not an asset hunt | 2026-12-23 |
+| Phosphor Icons | UI icons | MIT | Fallback for one glyph Kenney lacks (gap rule in `refs/kenney-ui.md`), nothing else | bg |
 | game-icons.net | game item/ability icons | CC-BY 3.0 | Credit the artist per icon | bg |
 
 ## Sound
