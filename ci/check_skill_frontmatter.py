@@ -240,8 +240,10 @@ def main() -> int:
 
     # skills/synced/ is the Claude app's own synced-skill bucket: third-party frontmatter this
     # repo neither owns nor commits (it is gitignored), so its budget is not ours to enforce.
+    # skills/.trash/ holds deleted skills: untracked, never installed, so their frontmatter is moot.
+    skipped = {("skills", "synced"), ("skills", ".trash")}
     files = sorted(
-        (p for p in root.glob("skills/**/SKILL.md") if p.relative_to(root).parts[:2] != ("skills", "synced")),
+        (p for p in root.glob("skills/**/SKILL.md") if p.relative_to(root).parts[:2] not in skipped),
         key=lambda p: p.relative_to(root).as_posix(),
     )
 

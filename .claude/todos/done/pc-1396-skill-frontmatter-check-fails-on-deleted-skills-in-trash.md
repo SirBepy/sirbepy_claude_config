@@ -18,3 +18,6 @@ Exclude `skills/.trash` in `ci/check_skill_frontmatter.py` the same way `skills/
 ## Acceptance
 - A test with a bad SKILL.md under `skills/.trash/` passes the check and fails without the change.
 - A bad SKILL.md in a real skill folder is still reported.
+
+## Notes
+- Done 2026-12-23: check_skill_frontmatter.py skips skills/.trash, .gitignore ignores it, ci/test_check_skill_frontmatter.py covers both acceptance lines (red proven by hand against a HEAD copy: tools/red-check.ps1 errored with a null Path). The other ci/check_*.py globs have no gap: check_removed_names reads git-tracked files.
