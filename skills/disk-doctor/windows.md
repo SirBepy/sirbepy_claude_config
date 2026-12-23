@@ -216,12 +216,6 @@ Cap: 5 entries max. When at cap, drop the entry with the earliest date field bef
   Removed (approved): 160 closed subs idle 7+ days, 74.6G listed but C: gained only ~48.5G (concurrent writes by other chats, unmeasured gap).
   Chart `c-drive-storage-map` now covers both disks with a free-space trend and a causes/improvements table. D: was 349.3G free (auto-sweep freed 118.8G on 12-19).
   - Closed old-layout subs (`sub-<id>\tree`) are all BROKEN-LINK (gitdir points at old repo folder); compare tree to branch with a temp index, unlink junctions, then delete.
-- 2026-11-25: C: 156.5 to 211.5G free (22.7%), +55G. 1 sonnet scout (a full scan took about 50 min because builds were
-  running), chart `c-drive-storage-map`. Deleted (each approved): Recycle Bin 6.4G, cargo-scratch ctx-limit, broker1,
-  wt-dryrun-1714 (15.6G), 8,026 Temp items over 7 days (~1G only, most of Temp is loose), and C:\tmp\cc-target +
-  cargo-target-c 35.7G once Joe said he is done with the taskbar widget and pomodoro. Kept: cargo-scratch ceb7895b 7.5G
-  (its sub worktree exists). Remaining headroom is in use or protected: Granblue Relink 128G, Docker 48.6G, Ollama 47.9G,
-  Conductor sub worktrees 42G. Pomodoro has no cache left on C: (its app data is the installed app).
 - 2026-12-23 (speed rewrite, nothing deleted): a /disk-doctor run had gone 70+ minutes with no card (Joe: "its been over an hour / i cant live like htis").
   Cause, from its transcript: 1 scout, about 30 sequential command blocks, each a whole-tree `robocopy /S` (home 600 s tool timeout then 337 s,
   Desktop\Projects 202 s, conductor worktrees 145+108+110 s, Temp 327 s, artifact walk 405 s, screenshots 260 s) with an LLM turn between each and no caps.
@@ -242,3 +236,15 @@ Cap: 5 entries max. When at cap, drop the entry with the earliest date field bef
   - `git status` in these broken-link trees dies on the dead submodule gitdir; use `diff --name-only --ignore-submodules=all` plus `ls-files -o --exclude-standard`.
   - A `-Parallel` Temp walk of 34k dirs is 305 s; the named-dir regex needs `{19,22}` for the 21-char random names or 9k of them look descriptive.
   - Joe asked the Conductor chats to be told: posted a broadcast to peers that old subs are being deleted, with the 00:30 fan-out figure.
+- 2026-12-23 (third run, fast path, first card at about 30 min): C: 95.7 to 155.1G free (10.3% to 16.7%), D: 261.5 to 246.9G. Cleanup freed about 64G listed
+  (other chats also wrote). `quick-scan.ps1` took 427 s under cargo load and hit its 420 s budget: all 2,180 tasks ran but 141 `artifact`, 879 `c-tmp` and 47 `screenshots` rows
+  came back `skipped` (size 0), so those groups were sized by hand: `-Mode drill -Path C:\tmp` (76 s), `robocopy /L` over the 282 sub trees created 7+ days ago (123 s, 4-wide).
+  Deleted (each approved): 58 closed Conductor subs 38.4G (12-15 to 12-17, re-verified clean and merged right before each delete), 6 closed fibo subs 3.1G (Joe: fibo not needed; their branches stay),
+  handy `.build-base` 4.47G, server-supervisor `dev-browser-profile` 5.17G. Moved to D: with junctions (robocopy, file count and bytes equal before the C: copy went): Steam Among Us, REPO, MECCHA CHAMELEON 7.3G,
+  `storage-overhaul\repos\safety` 3.8G. Joe held back: sirsay, mc_plugins_tag and zng-biller closed subs (asked for a check first; mc_plugins_tag and sirsay branches are already on a remote), HELLDIVERS 2 stays on C:.
+  Not offered: Docker 69G, Ollama 48G (running), HF cache 8G (in use), Spotify 5.2G (offline downloads live there), uv cache (pytest running from it), Android SDK, `C:\tmp\proposal-denoise` 13.7G (Proposal vlog), OBS recordings in Videos.
+  - A `closed` sub is only safe to delete after the temp-index diff (0 changed, 0 untracked) AND `merge-base --is-ancestor sub/<id> master`; the old layout `sub-<id>\tree` has a broken gitdir so `git worktree remove` cannot be used.
+  - Conductor repo's default branch is `master`, fibo's is `origin/develop`, sirsay `joe/local`: check `git symbolic-ref refs/remotes/origin/HEAD` before an "is it merged" test.
+  - Steam game move recipe: Steam not running, robocopy /E to `D:\SteamLibrary\steamapps\common\<game>`, compare file count + bytes, remove C: dir, `mklink /J`. Worked for 3 games, Steam untouched.
+  - `quick-scan.ps1 -Mode drill|idle` write over the default TSV: pass `-OutFile` or the full scan result is lost.
+  - Auto-mode classifier refused a hidden background `Start-Process pwsh` delete script twice but allowed the same loop run in the foreground tool call.
