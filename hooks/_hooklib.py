@@ -156,8 +156,20 @@ _LINE_CONTINUATION_RE = re.compile(r"[\\`]\r?\n[ \t]*")
 def join_line_continuations(command: str) -> str:
     """Join bash `\\<newline>` and PowerShell `<backtick><newline>` continuations
     into one space, so `git \\<newline>commit` reads as `git commit`. Joining can
-    only merge words, never hide one."""
+    only merge words, never hide one. That is the PowerShell reading; bash removes
+    `\\<newline>` with no space, so `gi\\<newline>t` is `git` there (see
+    `join_bash_continuations`, which shell_word_variants also tries)."""
     return _LINE_CONTINUATION_RE.sub(" ", command)
+
+
+_BASH_CONTINUATION_RE = re.compile(r"\\\r?\n")
+
+
+def join_bash_continuations(command: str) -> str:
+    """`command` with each bash `\\<newline>` removed outright, as bash does: the
+    letters either side of it fuse into one word, and the next line's leading
+    whitespace stays."""
+    return _BASH_CONTINUATION_RE.sub("", command)
 
 
 def split_shell_words(command: str) -> list[str]:
@@ -235,17 +247,24 @@ def shell_word_variants(command: str) -> list[list[str]]:
     cannot know whether the command runs in bash or PowerShell, so it checks
     both, with operators spaced under both escape readings too (an ambiguous
     command is read as the stricter one). Raises ValueError only when no
-    reading parses."""
+    reading parses. A bash `\\<newline>` inside a word fuses the letters (`gi\\<newline>t`
+    is `git`) while the space-joined reading above keeps them apart, so the
+    command is also read with the continuations removed outright."""
     variants: list[list[str]] = []
-    for honor_escapes in (False, True):
-        spaced = _space_operators(command, honor_escapes)
-        for split in (split_shell_words, lambda c: shlex.split(join_line_continuations(c), posix=True)):
-            try:
-                words = split(spaced)
-            except ValueError:
-                continue
-            if words not in variants:
-                variants.append(words)
+    texts = [command]
+    bash_joined = join_bash_continuations(command)
+    if bash_joined != command:
+        texts.append(bash_joined)
+    for text in texts:
+        for honor_escapes in (False, True):
+            spaced = _space_operators(text, honor_escapes)
+            for split in (split_shell_words, lambda c: shlex.split(join_line_continuations(c), posix=True)):
+                try:
+                    words = split(spaced)
+                except ValueError:
+                    continue
+                if words not in variants:
+                    variants.append(words)
     if not variants:
         raise ValueError("unbalanced quotes")
     return variants

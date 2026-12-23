@@ -80,6 +80,8 @@ INVOCATION_CASES = [
     ("g\\it commit -m x", True, "a backslash-escaped letter inside the program name"),
     ("git comm\\it -m x", True, "a backslash-escaped letter inside the subcommand"),
     ("git \\commit -m x", True, "a backslash before the subcommand"),
+    ("gi\\\nt commit -m x", True, "a bash continuation inside the program name joins the letters"),
+    ("git comm\\\r\nit -m x", True, "a bash continuation (CRLF) inside the subcommand joins the letters"),
     ("C:\\Git\\git.exe status", False, "an unquoted Windows git path with a read-only subcommand"),
     ("echo 'C:\\Git\\git.exe commit'", False, "a quoted path with commit inside one token is not a call"),
 ]
@@ -166,6 +168,7 @@ LANDING_CASES = [
     ("echo it's; git --config-env a=b commit -m x", True, "--config-env value in the regex fallback"),
     ("echo it's; git --super-prefix x commit -m x", True, "--super-prefix value in the regex fallback"),
     ("echo it's; git \\\ncommit -m x", True, "a continuation in the regex fallback"),
+    ("echo it's; gi\\\nt commit -m x", True, "a bash continuation inside the program name in the regex fallback"),
     ("echo it's; C:\\Git\\git.exe commit -m x", True, "a Windows path after an apostrophe"),
     ("echo it's about env git commit", False, "prose that mentions env git commit stays ungated"),
     ("echo it's; echo then git commit", False, "prose after echo that mentions then git commit stays ungated"),
@@ -209,6 +212,13 @@ PATHSPEC_CASES = [
         ["a.py", "b.py"],
         "the pathspec still resolves when a here-string body had to be masked to tokenize",
     ),
+    # A redirection after the pathspec is not a path: the prefilter re-check ran on `2>` and exited 2.
+    ("git commit -m x -- a.py 2>&1", ["a.py"], "a 2>&1 after the pathspec is not a path"),
+    ("git commit -m x -- a.py > out.txt", ["a.py"], "a > redirect and its target are not paths"),
+    ("git commit -m x -- a.py >out.txt", ["a.py"], "a glued >out.txt is not a path"),
+    ("git commit -m x -- a.py 2>/dev/null", ["a.py"], "a glued 2>/dev/null is not a path"),
+    ("git commit -m x -- a.py >> log.txt", ["a.py"], "a >> redirect is not a path"),
+    ("git commit -m x -- a.py < in.txt", ["a.py"], "a < redirect is not a path"),
 ]
 
 

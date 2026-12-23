@@ -75,7 +75,7 @@ try:
     from _hooklib import (
         read_payload, deny, consume_fresh_marker, FRESHNESS_SECONDS,
         HEREDOC_BODY_RE, HERESTRING_BODY_RE, is_agent_call, is_command_position, is_program,
-        shell_word_variants, join_line_continuations, command_word,
+        shell_word_variants, join_line_continuations, join_bash_continuations, command_word,
     )
 except Exception as e:
     sys.stderr.write(f"[commit-guard] FATAL: cannot import _hooklib ({e}); blocking to avoid silently disabling this guard.\n")
@@ -108,6 +108,11 @@ VALUE_FLAGS = {
 # command; a pathspec scan must stop at these, never swallow tokens from a
 # following command as if they were commit paths.
 _CHAIN_OPERATORS = {";", "&&", "||", "&", "|", ")"}
+
+# A redirection (`>`, `>>`, `2>`, `<`, glued `>out.txt`, `2>/dev/null`) ends the
+# pathspec too: its operator and target are not commit paths. Anything after it
+# is left unread, which only narrows the prefilter re-check, never widens it.
+_REDIRECT_TOKEN_RE = re.compile(r"^\d*[<>]")
 
 PREFILTER_GATE_SCRIPT = _HOOKS_DIR.parent / "skills" / "commit" / "prefilter-gate.sh"
 
@@ -173,7 +178,11 @@ def _unparsed_commit_landing(command: str) -> bool:
     `git` call sits at command position (a `VAR=1` prefix does not move it). A
     mention in prose (`echo it's about git commit`) is not at command
     position, so it stays ungated."""
-    command = join_line_continuations(command)
+    # Both continuation readings: a space (PowerShell) and nothing (bash, `gi\<nl>t`).
+    return any(_unparsed_landing_in(c) for c in (join_line_continuations(command), join_bash_continuations(command)))
+
+
+def _unparsed_landing_in(command: str) -> bool:
     for m in _UNPARSED_LANDING_RE.finditer(command):
         start = m.start()
         starts = [start]
@@ -326,7 +335,7 @@ def extract_commit_pathspec(tokens: list[str]) -> list[str] | None:
         if tokens[k] == "--":
             paths = []
             m = k + 1
-            while m < len(tokens) and tokens[m] not in _CHAIN_OPERATORS:
+            while m < len(tokens) and tokens[m] not in _CHAIN_OPERATORS and not _REDIRECT_TOKEN_RE.match(tokens[m]):
                 paths.append(tokens[m])
                 m += 1
             return paths

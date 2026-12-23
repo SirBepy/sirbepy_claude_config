@@ -56,6 +56,8 @@ ACTION_CASES = [
     ("(gh pr create)", ("create", None), "a subshell around gh pr create"),
     ("gh pr cre\\ate", ("create", None), "a backslash-escaped letter inside the action"),
     ("gh pr \\create", ("create", None), "a backslash before the action"),
+    ("gh pr cre\\\nate", ("create", None), "a bash continuation inside the action joins the letters"),
+    ("g\\\nh pr create", ("create", None), "a bash continuation inside the program name joins the letters"),
     ("g\\h pr create", ("create", None), "a backslash-escaped letter inside the program name"),
     ("gh pr view 1; gh pr create", ("create", None), "a mutating call after a read-only gh pr call is the one reported"),
     ("C:\\gh\\gh.exe issue list", None, "an unquoted Windows gh path with another command"),
@@ -156,6 +158,19 @@ with tempfile.TemporaryDirectory() as tmp:
     got = run_main("gh pr edit 123 --title y")
     if not _testlib.report(got == 2, f"{label} (got exit={got})"):
         fails.append(label)
+
+    # Every edit target must be the dev's own, not only the first one.
+    guard.pr_is_owned = lambda target, cwd, command: target == "5"
+    for command, expected, label in (
+        ("gh pr edit 5; gh pr edit 99", 2, "a second edit target that is not owned blocks the call"),
+        ("gh pr edit 99; gh pr edit 5", 2, "an unowned first edit target blocks the call"),
+        ("gh pr edit 5 --title x && gh pr edit 99 --title y", 2, "an && chained unowned edit blocks the call"),
+        ("gh pr edit 5; gh pr edit 5", 0, "two edits of the same owned PR pass"),
+        ("gh pr edit 5 --title y", 0, "a single owned edit still passes"),
+    ):
+        got = run_main(command)
+        if not _testlib.report(got == expected, f"{label} (got exit={got})"):
+            fails.append(label)
 
 with tempfile.TemporaryDirectory() as tmp:
     tmpdir = Path(tmp)

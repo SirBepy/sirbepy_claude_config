@@ -69,6 +69,22 @@ def gh_pr_action(command: str) -> tuple[str, str | None] | None:
     so quoted text or paths containing "pr create" never match. `target` is
     the positional after the action (PR number/URL/branch), None if absent.
     """
+    # A chained call must not hide a stricter one: `create` always needs a marker, an
+    # `edit` of the dev's own PR does not, so `gh pr edit 5; gh pr create` reports the
+    # create. Then the first mutating call, then the first call of any kind.
+    actions = _all_pr_actions(command)
+    if actions is None:
+        return None
+    for wanted in (lambda a: a[0] == "create", lambda a: a[0] in MUTATING_ACTIONS, lambda a: True):
+        for action in actions:
+            if wanted(action):
+                return action
+    return None
+
+
+def _all_pr_actions(command: str) -> list[tuple[str, str | None]] | None:
+    """Every `(action, target)` of a `gh pr` call in `command`, over every word
+    split, or None when no reading tokenizes."""
     try:
         # Both readings of an unquoted backslash: `C:\gh\gh.exe` keeps it (posix
         # shlex ate it, so the program no longer read as gh), bash's `cre\ate`
@@ -77,16 +93,17 @@ def gh_pr_action(command: str) -> tuple[str, str | None] | None:
     except ValueError:
         # Unbalanced quotes etc. - can't safely tokenize; don't block on a guess.
         return None
+    return [a for tokens in variants for a in _pr_actions(tokens)]
 
-    # A chained call must not hide a stricter one: `create` always needs a marker, an
-    # `edit` of the dev's own PR does not, so `gh pr edit 5; gh pr create` reports the
-    # create. Then the first mutating call, then the first call of any kind.
-    actions = [a for tokens in variants for a in _pr_actions(tokens)]
-    for wanted in (lambda a: a[0] == "create", lambda a: a[0] in MUTATING_ACTIONS, lambda a: True):
-        for action in actions:
-            if wanted(action):
-                return action
-    return None
+
+def edit_targets(command: str) -> list[str | None]:
+    """The target of every `gh pr edit` in `command`, deduplicated in order. Each
+    one must be the dev's own PR for the marker-less edit path to apply."""
+    targets: list[str | None] = []
+    for action, target in _all_pr_actions(command) or []:
+        if action == "edit" and target not in targets:
+            targets.append(target)
+    return targets
 
 
 def _pr_actions(tokens: list[str]):
@@ -174,7 +191,8 @@ def main() -> None:
     if consume_fresh_marker(MARKER_DIR, MARKER_GLOB, FRESHNESS_SECONDS):
         sys.exit(0)
 
-    if action == "edit" and pr_is_owned(target, payload.get("cwd"), command):
+    # `gh pr edit 5; gh pr edit 99` is one call: owning the first PR must not cover the second.
+    if action == "edit" and all(pr_is_owned(t, payload.get("cwd"), command) for t in (edit_targets(command) or [target])):
         sys.exit(0)
 
     deny(

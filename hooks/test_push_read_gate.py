@@ -56,6 +56,8 @@ INVOCATION_CASES = [
     ("(git push)", True, "a subshell around git push"),
     ("g\\it push", True, "a backslash-escaped letter inside the program name"),
     ("git pu\\sh", True, "a backslash-escaped letter inside the subcommand"),
+    ("gi\\\nt push", True, "a bash continuation inside the program name joins the letters"),
+    ("git pu\\\r\nsh", True, "a bash continuation (CRLF) inside the subcommand joins the letters"),
     ("C:\\Git\\cmd\\git.exe status", False, "an unquoted Windows git path with another subcommand"),
 ]
 

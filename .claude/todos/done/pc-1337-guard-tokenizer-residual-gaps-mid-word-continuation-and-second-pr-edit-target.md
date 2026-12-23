@@ -30,3 +30,7 @@ Add the payloads to `hooks/test_commit_guard.py`, `hooks/test_push_read_gate.py`
 
 - `gi\<newline>t commit -m x` (bash reading) is gated by commit-guard, and `gi\<newline>t push` / `gh pr cre\<newline>ate` by their guards.
 - `gh pr edit 5; gh pr edit 99` is blocked unless both targets are owned.
+
+## Notes
+
+- 2026-12-23 /finish-todos: shell_word_variants also reads a bash backslash-newline as nothing (join_bash_continuations), pr-guard requires every gh pr edit target owned (edit_targets), commit pathspec stops at redirection tokens, commit-guard regex fallback tries both continuation readings. Red-first via tools/red-check.ps1; tests in test_commit_guard.py, test_push_read_gate.py, test_pr_guard.py.
