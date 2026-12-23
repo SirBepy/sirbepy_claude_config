@@ -176,8 +176,7 @@ def render_sources(sources) -> str:
 
 
 CSS = """
-:root{--ink:#16202a;--muted:#5d6874;--line:#e2e7ec;--bg:#f6f8fa;--card:#fff;--accent:#0b63f6;--code:#eef2f6;--good:#16794a;--warn:#a65f00;--bad:#b3261e;--neutral:#5d6874;color-scheme:light dark}
-@media (prefers-color-scheme:dark){:root{--ink:#e6edf3;--muted:#9aa6b2;--line:#2b3540;--bg:#0d1117;--card:#151b23;--accent:#6ea8fe;--code:#222c37;--good:#4cc38a;--warn:#e5a13a;--bad:#ff7b72;--neutral:#9aa6b2}}
+:root{--ink:#e6edf3;--muted:#9aa6b2;--line:#2b3540;--bg:#0d1117;--card:#151b23;--accent:#6ea8fe;--code:#222c37;--good:#4cc38a;--warn:#e5a13a;--bad:#ff7b72;--neutral:#9aa6b2;color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main{max-width:860px;margin:0 auto;padding:32px 20px 72px}

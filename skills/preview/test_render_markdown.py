@@ -230,7 +230,8 @@ def test_narrow_css(root):
     check("#wrap{display:block}" in media, "narrow layout drops the sidebar grid column")
     check('<a id="top" href="#">Top</a>' in html and "#top{display:block;position:fixed" in media, "a floating Top link exists on narrow")
     check("show(startDoc,true)" in html and "if(!init&&" in html, "first paint adds no hash (it would scroll a phone past the nav)")
-    check("@media (prefers-color-scheme:dark)" in html, "a dark palette exists")
+    check("color-scheme:dark}" in html and "--bg:#0d1117" in html, "the base palette is dark")
+    check("prefers-color-scheme" not in html and "color-scheme:light" not in html, "no light palette or scheme switch remains")
     check(
         "background:#fff" not in html and "background:#f2f5f8" not in html and "color:#1c242c" not in html,
         "base rules use variables, not hardcoded surface colours",

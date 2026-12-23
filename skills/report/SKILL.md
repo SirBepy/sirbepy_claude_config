@@ -51,7 +51,7 @@ Only on `/report <topic>`. Not for a mockup (`/mockup`), a screenshot gallery or
 4. **Push through `show_preview`** with `slug: report-<slug>` and the built file's text as `html`,
    passed through unchanged (a retyped page can drift from the file). Reports are small enough to
    pass inline. The page carries `<meta name="preview-template"
-   content="bare">` because it owns its layout (860px column, light/dark, phone cards for tables,
+   content="bare">` because it owns its layout (860px column, always dark, phone cards for tables,
    print CSS), so the panel adds no second padding. Re-push the same slug to revise in place.
    Where `show_preview` is unavailable (no Conductor tool), `build_report.py <spec> --post` pushes
    through `skills/preview/push_html.py` instead; with Conductor not running, say so and give the

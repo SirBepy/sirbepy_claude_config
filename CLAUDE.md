@@ -94,11 +94,12 @@ Every rule here has an incident behind it. The stories, dates and quotes are in 
 
 - Frontend icons: **unless the project specifies its own icon set, always Phosphor Icons** - never inline SVG or custom icon markup. A project opts out by naming its set in its own `CLAUDE.md`; check that first, and never mix two icon libraries in one package. Use the web CDN or `@phosphor-icons/react`.
 - **UI polish bar:** any change a user sees, in a project with a UI (not copy-only, backend or CLI): read `refs/ui-polish.md` first and paste its checklist into every UI brief. Working but flat is not done.
-- **Design exists = match it.** When a ticket links a design (Figma or other), build to it and compare the result side by side with every frame before calling it done; put that compare in every UI brief. Skip only when Joe explicitly says to ignore the design (usually because it is older than the ticket). Incident 2026-11-17: sc-56709 desktop Invite via email modal shipped "simplified" and QA caught it.
-- User-facing/visual change: show Joe - bring the app up via `/supervised-run`, give him the URL, and capture a screenshot via SendUserFile (or `/preview` image branch if absent). Skip for pure logic/backend/config (noise there).
-- Screenshot capture only through an isolated, Claude-launched browser (fresh Playwright profile, throwaway port) - never raw Win32 window automation (`SetForegroundWindow`, `mouse_event`/`SendInput`, `SendKeys`) against the dev's own live windows: focus can land on the wrong window. If the dev's live window genuinely must be captured, ask first and have the dev confirm it's focused.
-- Per-repo run mechanics (env file, login/OTP, ports, web-server vs chrome device, CORS) live in project memories - check them first; don't rediscover them.
-- Throwaway verification screenshots go in `.for_bepy/screenshots/<id>/`, where `<id>` is the output of `~/.claude/tools/rename-session.ps1 -GetId`, never hand-rolled. The `/screenshot` skill's portfolio keepers stay in `.portfolio-data/`.
+- **Design exists = match it.** When a ticket links a design (Figma or other), build to it and compare the result side by side with every frame before calling it done; put that compare in every UI brief. Skip only when Joe explicitly says to ignore the design (usually because it is older than the ticket). (Incident 2026-11-17: sc-56709.)
+- **HTML previews are dark** (recipe: `skills/preview/SKILL.md`); light only if Joe asks or it mocks a light product.
+- User-facing/visual change: show Joe - bring the app up via `/supervised-run`, give him the URL, and capture a screenshot via SendUserFile (or `/preview` image branch if absent). Skip for pure logic/backend/config.
+- Screenshot capture only through an isolated, Claude-launched browser (fresh Playwright profile, throwaway port) - never raw Win32 window automation (`SetForegroundWindow`, `mouse_event`/`SendInput`, `SendKeys`) against the dev's own live windows: focus can land on the wrong window. If one genuinely must be captured, ask first and have the dev confirm it's focused.
+- Per-repo run mechanics (env file, login/OTP, ports, web-server vs chrome device, CORS) live in project memories: check them first.
+- Throwaway verification screenshots go in `.for_bepy/screenshots/<id>/` (`<id>` = output of `~/.claude/tools/rename-session.ps1 -GetId`, never hand-rolled). The `/screenshot` skill's portfolio keepers stay in `.portfolio-data/`.
 
 ## AI todos + plan - `.claude/todos/` (per project)
 

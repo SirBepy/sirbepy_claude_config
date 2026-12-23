@@ -15,8 +15,7 @@ import markdown
 MD_EXTENSIONS = ["toc", "tables", "fenced_code", "sane_lists", "attr_list"]
 
 CSS = """
-:root{--ink:#11161c;--muted:#5b6570;--line:#e4e8ec;--bg:#fbfcfd;--accent:#0b63f6;--surface:#fff;--hover:#f2f5f8;--active:#e8f0fe;--text:#1c242c;--code-bg:#eef2f6;--th-bg:#f4f7fa;--quote-bg:#f4f8ff;--quote-ink:#26313c;--pre-bg:#0f1720;--pre-ink:#e6edf3;color-scheme:light dark}
-@media (prefers-color-scheme:dark){:root{--ink:#e6edf3;--muted:#9aa6b2;--line:#2b3540;--bg:#0d1117;--accent:#6ea8fe;--surface:#151b23;--hover:#1f2833;--active:#1d2f4d;--text:#d5dde5;--code-bg:#222c37;--th-bg:#1b232c;--quote-bg:#14202f;--quote-ink:#c5d0db;--pre-bg:#070b10;--pre-ink:#e6edf3}}
+:root{--ink:#e6edf3;--muted:#9aa6b2;--line:#2b3540;--bg:#0d1117;--accent:#6ea8fe;--surface:#151b23;--hover:#1f2833;--active:#1d2f4d;--text:#d5dde5;--code-bg:#222c37;--th-bg:#1b232c;--quote-bg:#14202f;--quote-ink:#c5d0db;--pre-bg:#070b10;--pre-ink:#e6edf3;color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.65 -apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:var(--bg)}
 #wrap{display:grid;grid-template-columns:290px 1fr;min-height:100vh}

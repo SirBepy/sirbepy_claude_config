@@ -137,9 +137,9 @@ def build_gallery_html(files, title, budget_bytes):
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         f"<title>{html_mod.escape(title)}</title>"
         f"<style>{_LIGHTBOX_CSS}</style>"
-        "</head>"
+        '<meta name="color-scheme" content="dark"></head>'
         '<body style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;'
-        'background:#fbfcfd;margin:0;padding:24px">'
+        'background:#0d1117;color:#e6edf3;margin:0;padding:24px">'
         f"<h1>{html_mod.escape(title)}</h1>"
         + "".join(figs)
         + lightbox
@@ -155,16 +155,16 @@ class ManifestError(Exception):
 # Section layout for the manifest branch. Shots sit side by side and shrink to fit, so a row of
 # phone-width before/after captures stays visible without horizontal scrolling.
 _PAIRS_CSS = (
-    "section.item{margin:0 0 32px;padding:16px;border:1px solid #d8dde3;border-radius:8px;"
-    "background:#fff}"
+    "section.item{margin:0 0 32px;padding:16px;border:1px solid #2b3540;border-radius:8px;"
+    "background:#151b23}"
     "section.item h2{margin:0 0 4px;font-size:1.15rem}"
     ".badge{display:inline-block;min-width:1.6em;padding:0 .4em;margin-right:8px;"
-    "border-radius:1em;background:#1f2937;color:#fff;text-align:center;font-size:.95em}"
-    "p.note{margin:0 0 12px;color:#4b5563}"
+    "border-radius:1em;background:#2b3540;color:#e6edf3;text-align:center;font-size:.95em}"
+    "p.note{margin:0 0 12px;color:#9aa6b2}"
     ".shots{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}"
     ".shots figure{flex:1 1 0;min-width:140px;max-width:360px;margin:0}"
     ".shots figcaption{font-weight:600;margin-bottom:6px;font-size:.9rem}"
-    ".shots img{width:100%;border:1px solid #d8dde3}"
+    ".shots img{width:100%;border:1px solid #2b3540}"
 )
 
 
@@ -298,9 +298,9 @@ def build_manifest_html(items, title, budget_bytes, convert=convert_to_webp):
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         f"<title>{html_mod.escape(title)}</title>"
         f"<style>{_LIGHTBOX_CSS}{_PAIRS_CSS}</style>"
-        "</head>"
+        '<meta name="color-scheme" content="dark"></head>'
         '<body style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;'
-        'background:#fbfcfd;margin:0;padding:24px">'
+        'background:#0d1117;color:#e6edf3;margin:0;padding:24px">'
         f"<h1>{html_mod.escape(title)}</h1>"
         + "".join(sections)
         + (_LIGHTBOX_HTML if included else "")

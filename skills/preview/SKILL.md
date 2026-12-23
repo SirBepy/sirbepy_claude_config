@@ -38,6 +38,15 @@ Every preview is a real HTML page, and Conductor's panel puts a **template** aro
 - "Open in browser" writes the page with the same template, so it matches the panel.
 - A bundled app-CSS board (`/mockup`'s `bundle-board.mjs`) re-applies the template after its bundled CSS, because the app's own `html, body { padding: 0 }` reset would otherwise win; a board override must be written `html body.<root> { ... }`.
 
+## Dark by default (hand-written pages)
+
+Every preview is dark unless Joe asks for light or the page mocks a light product. The panel's template does not force it and your own CSS wins, so a full hand-written page carries the recipe itself (the generators here, `render_markdown.py`, `build_gallery.py`, `report/build_report.py` and `test-report`'s template, are already dark):
+
+- `<meta name="color-scheme" content="dark">` and `:root{color-scheme:dark}`
+- page `#14161a`, text `#e4e6eb`, headings `#fff`, muted `#9aa0aa`, dividers `#2e333b`, links `#7db3ff`, code bg `#242830`
+- status boxes (bg on border): green `#16301f`/`#2f6b44`, red `#3a1b1d`/`#7a3a3d`, amber `#3a2e14`/`#7a6230`
+- chips (bg/text): blue `#1f3a66`/`#cfe0ff`, pink `#5a2644`/`#ffd6ea`
+
 ## Keeping Joe's place (`ccPreview.state`)
 
 A page with a position worth keeping (slide, tab) saves it so the panel, the pop-out window and the phone reopen where he was. The daemon stores one JSON value per preview (under 64KB), keeps it when the same slug is re-pushed, and shared-mockup controls persist on their own. Call `save` on every change, `onRestore` once at load, and never `save` from inside the restore. The inline chat card has no `ccPreview`, so guard it:

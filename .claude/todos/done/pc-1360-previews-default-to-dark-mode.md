@@ -40,6 +40,12 @@ Dark support already exists in part, so this todo closes the gaps rather than st
 - Rendered markdown, report, test-report and `build_gallery.py` gallery outputs show dark in the panel (screenshot checked for contrast), or step 3 records why the first three stay scheme-following.
 - Light mocks of light products can still be shown light on request.
 
+## Open questions
+
+- Approach step 4 (Conductor repo: make the `show_preview` wrapper dark by default) is parked, out of scope for this pass. Joe chose force-dark everywhere, so the panel-reports-dark UNVERIFIED check no longer gates steps 1-3, but the wrapper-level default would still cover a page that forgets the recipe. File it in the claude_conductor repo's backlog if wanted.
+
 ## Notes
+
+- Done 2026-12-23: forced dark (Joe's call) in the CLAUDE.md UI line, the recipe in `skills/preview/SKILL.md`, `render_markdown.py`, `build_gallery.py`, `skills/report/build_report.py` and `skills/test-report/scripts/template.html`. Rendered markdown, gallery, report and the test-report template in headless Chrome and read the screenshots for contrast. `template.test.cjs` not run (no node on the Mac). `complete-todo.ps1` needs `~/.claude/device-label`, absent on this Mac, so the move was done by hand.
 
 - Joe was unsure of the repo; this todo is filed in `~/.claude` because the rule and skills live here. The Conductor-side default is Approach step 4.

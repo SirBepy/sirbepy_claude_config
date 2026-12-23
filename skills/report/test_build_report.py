@@ -72,6 +72,7 @@ check('data-label="Route"' in page, "table cells carry data-label for the phone 
 check('<span class="tw">OK</span>' in page and '<span class="tw">Problem</span>' in page, "tone also prints a word")
 check('rel="noopener noreferrer"' in page and 'href="https://example.com/d/1"' in page, "source link rendered with rel")
 check('content="bare"' in page, "bare template meta present")
+check("color-scheme:dark}" in page and "--bg:#0d1117" in page and "prefers-color-scheme" not in page, "report palette is always dark")
 check(page.index("Summary") < page.index("What changed") < page.index("Next steps") < page.index("Sources"), "fixed section order")
 
 minimal = br.build({"title": "T", "summary": "S", "sections": [{"heading": "H", "blocks": [{"p": "x"}]}]})

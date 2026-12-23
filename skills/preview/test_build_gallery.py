@@ -116,6 +116,10 @@ def test_twelve_pairs_build_under_cap(root):
     check(idxs == [str(i) for i in range(24)], "every shot joins the lightbox sequence 0..23")
     check("function openLightbox" in html and html.count('id="lightbox"') == 1, "lightbox is included once")
     check("Note for 7" in html and "<title>Sweep</title>" in html, "notes and the manifest title render")
+    check(
+        'content="dark"' in html and "background:#0d1117" in html and "#fbfcfd" not in html and "background:#fff}" not in html,
+        "gallery page is dark, no light surface left",
+    )
 
 
 def test_budget_drops_whole_items(root):
