@@ -109,10 +109,10 @@ VALUE_FLAGS = {
 # following command as if they were commit paths.
 _CHAIN_OPERATORS = {";", "&&", "||", "&", "|", ")"}
 
-# A redirection (`>`, `>>`, `2>`, `<`, glued `>out.txt`, `2>/dev/null`) ends the
-# pathspec too: its operator and target are not commit paths. Anything after it
-# is left unread, which only narrows the prefilter re-check, never widens it.
+# A redirection (`>`, `>>`, `2>`, `<`, glued `>out.txt`, `2>/dev/null`) is not a
+# commit path, nor is its target; a path written after it still is one.
 _REDIRECT_TOKEN_RE = re.compile(r"^\d*[<>]")
+_BARE_REDIRECT_RE = re.compile(r"\d*(?:>>?|<)")
 
 PREFILTER_GATE_SCRIPT = _HOOKS_DIR.parent / "skills" / "commit" / "prefilter-gate.sh"
 
@@ -335,9 +335,20 @@ def extract_commit_pathspec(tokens: list[str]) -> list[str] | None:
         if tokens[k] == "--":
             paths = []
             m = k + 1
-            while m < len(tokens) and tokens[m] not in _CHAIN_OPERATORS and not _REDIRECT_TOKEN_RE.match(tokens[m]):
-                paths.append(tokens[m])
+            while m < len(tokens) and tokens[m] not in _CHAIN_OPERATORS:
+                tok = tokens[m]
                 m += 1
+                if not _REDIRECT_TOKEN_RE.match(tok):
+                    paths.append(tok)
+                    continue
+                # A bare operator (`>`, `2>`) takes the next word as its target, and `2>&1`
+                # arrives as `2>`, `&`, `1`. Skipping both keeps a path written after the
+                # redirect in the list, since git still commits it.
+                if _BARE_REDIRECT_RE.fullmatch(tok) and m < len(tokens):
+                    if tokens[m] == "&" and m + 1 < len(tokens) and re.fullmatch(r"\d+|-", tokens[m + 1]):
+                        m += 2
+                    elif tokens[m] not in _CHAIN_OPERATORS:
+                        m += 1
             return paths
         k += 1
     return None

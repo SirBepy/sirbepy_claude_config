@@ -219,6 +219,12 @@ PATHSPEC_CASES = [
     ("git commit -m x -- a.py 2>/dev/null", ["a.py"], "a glued 2>/dev/null is not a path"),
     ("git commit -m x -- a.py >> log.txt", ["a.py"], "a >> redirect is not a path"),
     ("git commit -m x -- a.py < in.txt", ["a.py"], "a < redirect is not a path"),
+    # A path after a redirect is still committed by git, so it must still be prefilter-checked.
+    ("git commit -m x -- a.py > out.txt b.py", ["a.py", "b.py"], "a path after a > redirect and its target is kept"),
+    ("git commit -m x -- a.py >out.txt b.py", ["a.py", "b.py"], "a path after a glued >out.txt is kept"),
+    ("git commit -m x -- a.py 2>&1 b.py", ["a.py", "b.py"], "a path after 2>&1 is kept"),
+    ("git commit -m x -- >out b.py", ["b.py"], "a redirect before the first path is skipped"),
+    ("git commit -m x -- a.py >&2 b.py && echo done", ["a.py", "b.py"], "a >&2 redirect is skipped and the chain operator still stops"),
 ]
 
 

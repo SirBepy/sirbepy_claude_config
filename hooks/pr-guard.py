@@ -25,6 +25,7 @@ this hook.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -106,6 +107,23 @@ def edit_targets(command: str) -> list[str | None]:
     return targets
 
 
+_PR_REF_RE = re.compile(r"^\d+$|/pull/\d+")
+
+
+def _flagged_edit_target(rest: list[str]) -> str | None:
+    """The PR number or URL of `gh pr edit --title x 99`, where flags come before the
+    positional and the flag values cannot be told from it without gh's own flag table.
+    Reads the first number or pull URL before the statement ends. A flag value that
+    looks like a number (`--add-label 99`) is read as a target too, which only
+    makes the ownership check stricter."""
+    for tok in rest:
+        if tok in _STATEMENT_OPERATORS:
+            break
+        if _PR_REF_RE.search(tok):
+            return tok
+    return None
+
+
 def _pr_actions(tokens: list[str]):
     """Every `(action, target)` of a `gh pr` call in `tokens`, in order."""
     for i, tok in enumerate(tokens):
@@ -128,6 +146,8 @@ def _pr_actions(tokens: list[str]):
                 after = tokens[k + 1] if k + 1 < len(tokens) else None
                 glued = action != tokens[k] or after in _STATEMENT_OPERATORS
                 target = after if not glued and after is not None and not after.startswith("-") else None
+                if action == "edit" and target is None and not glued:
+                    target = _flagged_edit_target(tokens[k + 1:])
                 yield action, target
 
 

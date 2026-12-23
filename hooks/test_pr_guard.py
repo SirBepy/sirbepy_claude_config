@@ -56,6 +56,10 @@ ACTION_CASES = [
     ("(gh pr create)", ("create", None), "a subshell around gh pr create"),
     ("gh pr cre\\ate", ("create", None), "a backslash-escaped letter inside the action"),
     ("gh pr \\create", ("create", None), "a backslash before the action"),
+    ("gh pr edit --title x 99", ("edit", "99"), "a PR number after flag-first edit options is the target"),
+    ("gh pr edit --add-label bug 99", ("edit", "99"), "a PR number after a flag value is the target"),
+    ("gh pr edit --title x", ("edit", None), "a flag-only edit has no target (the current branch's PR)"),
+    ("gh pr edit --title x https://github.com/o/r/pull/7", ("edit", "https://github.com/o/r/pull/7"), "a PR URL after flags is the target"),
     ("gh pr cre\\\nate", ("create", None), "a bash continuation inside the action joins the letters"),
     ("g\\\nh pr create", ("create", None), "a bash continuation inside the program name joins the letters"),
     ("g\\h pr create", ("create", None), "a backslash-escaped letter inside the program name"),
@@ -165,6 +169,7 @@ with tempfile.TemporaryDirectory() as tmp:
         ("gh pr edit 5; gh pr edit 99", 2, "a second edit target that is not owned blocks the call"),
         ("gh pr edit 99; gh pr edit 5", 2, "an unowned first edit target blocks the call"),
         ("gh pr edit 5 --title x && gh pr edit 99 --title y", 2, "an && chained unowned edit blocks the call"),
+        ("gh pr edit 5 --title x; gh pr edit --title y 99", 2, "an unowned target placed after flags blocks the call"),
         ("gh pr edit 5; gh pr edit 5", 0, "two edits of the same owned PR pass"),
         ("gh pr edit 5 --title y", 0, "a single owned edit still passes"),
     ):
