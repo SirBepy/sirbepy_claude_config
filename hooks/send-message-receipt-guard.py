@@ -19,6 +19,8 @@ unexpected error is denied only when the text already holds a claim next to a st
 reference, so a bug here can never silence send_message for text that makes none.
 """
 
+from __future__ import annotations
+
 import json
 import re
 import sys
@@ -91,6 +93,7 @@ def receipted_stories(transcript_path: str) -> set[str]:
     the transcript cannot be read."""
     receipts: set[str] = set()
     pending_shortcut: dict[str, str] = {}  # tool_use id -> story id
+    kickoff_calls: set[str] = set()  # ids of Bash/PowerShell calls that ran kickoff.py
     with open(transcript_path, "r", encoding="utf-8", errors="replace") as f:
         for line in f:
             line = line.strip()
@@ -107,21 +110,28 @@ def receipted_stories(transcript_path: str) -> set[str]:
             for block in blocks:
                 if not isinstance(block, dict):
                     continue
-                if block.get("type") == "tool_use" and SHORTCUT_WRITE_TOOL_RE.search(block.get("name") or ""):
+                if block.get("type") == "tool_use" and block.get("id") and re.search(r"(?:^|__)(?:Bash|PowerShell)$", block.get("name") or "")                         and "kickoff.py" in str((block.get("input") or {}).get("command") or ""):
+                    kickoff_calls.add(block["id"])
+                elif block.get("type") == "tool_use" and SHORTCUT_WRITE_TOOL_RE.search(block.get("name") or ""):
                     story = (block.get("input") or {}).get("storyPublicId") or (block.get("input") or {}).get("story_id")
                     if story is not None and block.get("id"):
                         pending_shortcut[block["id"]] = str(story)
                 elif block.get("type") == "tool_result" and not block.get("is_error"):
                     text = tool_result_text(block)
-                    for m in COMMENT_RESULT_RE.finditer(text):
-                        receipts.add(m.group(1))
-                    for m in DESCRIBE_RESULT_RE.finditer(text):
-                        receipts.add(m.group(1))
+                    # Only a kickoff.py run's own output is a receipt: a Read or grep that
+                    # happens to print "comment N on #M" is not a post.
+                    if block.get("tool_use_id") in kickoff_calls:
+                        for m in COMMENT_RESULT_RE.finditer(text):
+                            receipts.add(m.group(1))
+                        for m in DESCRIBE_RESULT_RE.finditer(text):
+                            receipts.add(m.group(1))
                     story = pending_shortcut.get(block.get("tool_use_id") or "")
                     if story:
                         receipts.add(story)
                     receipts |= posted_rider_stories(text)
-            if entry.get("type") == "user" and not any(isinstance(b, dict) and b.get("type") == "tool_result" for b in blocks):
+            # Hand-backs arrive as user text or as `attachment` entries; Claude's own
+            # (assistant) text is never a receipt.
+            if entry.get("type") != "assistant" and not any(isinstance(b, dict) and b.get("type") == "tool_result" for b in blocks):
                 for text in entry_strings(entry):
                     receipts |= posted_rider_stories(text)
     return receipts
@@ -142,10 +152,10 @@ def posted_rider_stories(text: str) -> set[str]:
 def deny_unreceipted(stories: set[str], detail: str) -> None:
     ids = ", ".join(f"sc-{s}" for s in sorted(stories))
     deny(
-        f"[send-message-receipt-guard] This message says a post happened on {ids}, but {detail}. "
-        "Run the post and wait for its output (`kickoff.py comment` prints `comment <id> on #<N>`) "
-        "or let the sub's Posted verdict arrive, then send. If nothing was posted, say what is true "
-        "(\"draft ready, not posted\")."
+        f"[send-message-receipt-guard] This message claims a ticket post on {ids}, but {detail}.\n"
+        "Run the post and wait for its output (`kickoff.py comment` prints `comment <id> on #<N>`), "
+        "or let the finished sub's verdict arrive, then send. If nothing went out, say what is true "
+        "(\"draft ready, not sent\")."
     )
 
 
@@ -167,7 +177,7 @@ def check(payload: dict) -> None:
         deny_unreceipted(stories, "this session's transcript could not be read to look for a receipt")
     missing = stories - have
     if missing:
-        deny_unreceipted(missing, "this session has no receipt for it (no `kickoff.py comment` result, no Shortcut comment result, no Posted verdict from a finished sub)")
+        deny_unreceipted(missing, "this session has no receipt for it (no `kickoff.py comment` result, no Shortcut comment result, no finished sub reporting it)")
     sys.exit(0)
 
 

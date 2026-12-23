@@ -4,6 +4,8 @@ Run directly: python hooks/test_send_message_receipt_guard.py
 Exits 0 on all-pass, 1 on any failure, printing a PASS/FAIL line per case.
 """
 
+from __future__ import annotations
+
 import json
 import os
 import subprocess
@@ -93,7 +95,7 @@ with tempfile.TemporaryDirectory(prefix="receipt-guard-") as _tmp:
     kickoff_ok = write_transcript(tmp, [USER, KICKOFF_CALL, tool_result("t1", "comment 4242 on #56680\n")], "ok.jsonl")
     kickoff_err = write_transcript(tmp, [USER, KICKOFF_CALL, tool_result("t1", "comment 4242 on #56680", is_error=True)], "err.jsonl")
     other_story = write_transcript(tmp, [USER, KICKOFF_CALL, tool_result("t1", "comment 4242 on #56999")], "other.jsonl")
-    describe_ok = write_transcript(tmp, [USER, tool_use("Bash", "t1", {}), tool_result("t1", "#56680 description updated, updated_at 2026-12-23")], "describe.jsonl")
+    describe_ok = write_transcript(tmp, [USER, tool_use("Bash", "t1", {"command": "python kickoff.py describe 56680 --body-file b.md"}), tool_result("t1", "#56680 description updated, updated_at 2026-12-23")], "describe.jsonl")
     sc_call = tool_use("mcp__shortcut__stories-create-comment", "t2", {"storyPublicId": 56680, "text": "hi"})
     shortcut_ok = write_transcript(tmp, [USER, sc_call, tool_result("t2", '{"id": 9}')], "sc.jsonl")
     shortcut_err = write_transcript(tmp, [USER, sc_call, tool_result("t2", "boom", is_error=True)], "scerr.jsonl")
@@ -101,6 +103,10 @@ with tempfile.TemporaryDirectory(prefix="receipt-guard-") as _tmp:
     rider_ok = write_transcript(tmp, [USER, rider], "rider.jsonl")
     rider_not = entry("user", [{"type": "text", "text": "<agent-message from=\"sub\">sc-56680: Not posted, draft only</agent-message>"}])
     rider_neg = write_transcript(tmp, [USER, rider_not], "ridern.jsonl")
+    read_call = tool_use("Read", "t4", {"file_path": "notes.txt"})
+    read_text = write_transcript(tmp, [USER, read_call, tool_result("t4", "comment 4242 on #56680")], "read.jsonl")
+    attach = {"type": "attachment", "attachment": {"type": "queued_command", "prompt": "<agent-message from=\"sub\">Posted: sc-56680 reply is live</agent-message>"}}
+    attach_ok = write_transcript(tmp, [USER, attach], "attach.jsonl")
     own_message = write_transcript(tmp, [USER, tool_use(TOOL, "t3", {"text": "Posted sc-56680"})], "own.jsonl")
 
     # (payload, expected rc, stderr needle, label)
@@ -114,6 +120,8 @@ with tempfile.TemporaryDirectory(prefix="receipt-guard-") as _tmp:
         (send(CLAIM, shortcut_err), 2, "sc-56680", "a failed Shortcut comment is no receipt"),
         (send(CLAIM, rider_ok), 0, "", "a sub's Posted verdict naming the story is a receipt"),
         (send(CLAIM, rider_neg), 2, "sc-56680", "a Not posted hand-back is no receipt"),
+        (send(CLAIM, read_text), 2, "sc-56680", "kickoff-looking text from a Read is no receipt"),
+        (send(CLAIM, attach_ok), 0, "", "a Posted hand-back delivered as an attachment entry is a receipt"),
         (send(CLAIM, own_message), 2, "sc-56680", "Claude's own earlier message is no receipt"),
         (send(CLAIM, None), 2, "no transcript", "no transcript path fails closed"),
         (send(CLAIM, str(tmp / "missing.jsonl")), 2, "could not be read", "unreadable transcript fails closed"),
