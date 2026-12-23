@@ -115,6 +115,22 @@ with tempfile.TemporaryDirectory() as tmp:
     )
 
     CASES = [
+        ("Bash", f'curl -s -X PUT "{URL}/bulk" -d \'{{"story_ids":[111],"workflow_state_id":500018659}}\'', plain, 2,
+         "a curl bulk PUT to Ready for deploy is denied"),
+        ("Bash", f'curl -s -X PATCH "{URL}/bulk" -d \'{{"story_ids":[111],"workflow_state_id":500018258}}\'', plain, 2,
+         "a curl bulk PATCH to Complete is denied"),
+        ("PowerShell", f'Invoke-RestMethod -Method Put -Uri "{URL}/bulk" -Body \'{{"story_ids":[111],"workflow_state_id":500018258}}\'', plain, 2,
+         "an Invoke-RestMethod bulk PUT to Complete is denied"),
+        ("Bash", f'curl -s -X PUT "{URL}/bulk" -d \'{{"story_ids":[111],"workflow_state_id":500018257}}\'', plain, 0,
+         "a curl bulk PUT to Testing passes"),
+        ("Bash", f'curl -s -X POST "{URL}/bulk" -d \'{{"stories":[{{"workflow_state_id":500018258}}]}}\'', plain, 0,
+         "a curl bulk POST is creation and left to the create guard"),
+        ("Bash", f'curl -s -X PUT "{URL}/bulk" -d @b.json', plain, 2,
+         "a curl bulk PUT with a body file cannot be checked and is denied"),
+        ("Bash", f'curl -s "{URL}/bulk-x" -X PUT -d \'{{"workflow_state_id":500018258}}\'', plain, 0,
+         "a longer path that merely starts with bulk is not the bulk endpoint"),
+        ("Bash", f'echo "curl -X PUT {URL}/bulk -d workflow_state_id:500018258"', plain, 0,
+         "a bulk PUT only printed is not a write"),
         ("Bash", f'curl -s -X PUT "{URL}/111" -d \'{{"workflow_state_id":500018257}}\'', plain, 0,
          "own story moved to Testing passes"),
         ("Bash", f'curl -s -X PUT "{URL}/222" -d \'{{"workflow_state_id":500018257}}\'', plain, 2,

@@ -40,6 +40,7 @@ _TAG = re.compile(r"\[\[(cur|ann|bad|rec|app|web)\|(.+?)\]\]")
 _BOLD = re.compile(r"\*\*(.+?)\*\*")
 STATUS_TAG = {"current": ("cur", "CURRENT"), "announced": ("ann", "ANNOUNCED"), "bad": ("bad", "NOT IN STOCK")}
 SOURCE_TAG = {"app": ("app", "APP"), "web": ("web", "WEB"), "browser": ("web", "BROWSER")}
+TAG_KINDS = frozenset({"cur", "ann", "bad", "rec", "app", "web"})  # the only values that may reach a class attribute
 
 
 def esc(s) -> str:
@@ -49,11 +50,21 @@ def esc(s) -> str:
 
 
 def tag(kind: str, text: str) -> str:
+    if kind not in TAG_KINDS:
+        raise ValueError(f"unknown tag {kind!r}: use one of {sorted(TAG_KINDS)}")
     return f'<span class="tag {kind}">{html.escape(text)}</span>'
 
 
+def safe_url(url) -> str:
+    """The input is agent-written, so a `javascript:` or `data:` href is refused rather than rendered."""
+    u = str(url).strip()
+    if not re.match(r"https?://", u, re.I):
+        raise ValueError(f"link url {u!r} is not http(s)")
+    return html.escape(u, quote=True)
+
+
 def links(items) -> str:
-    return " | ".join(f'<a href="{html.escape(l["url"], quote=True)}">{esc(l["text"])}</a>' for l in items or [])
+    return " | ".join(f'<a href="{safe_url(l["url"])}">{esc(l["text"])}</a>' for l in items or [])
 
 
 def money(v) -> str:
@@ -117,7 +128,7 @@ def cell(c) -> str:
         if c.get("tag"):
             text = tag(c["tag"], str(c.get("text", "")))
         if c.get("url"):
-            text = f'<a href="{html.escape(c["url"], quote=True)}">{text}</a>'
+            text = f'<a href="{safe_url(c["url"])}">{text}</a>'
         return f'<td class="n">{text}</td>' if c.get("n") else f"<td>{text}</td>"
     return f"<td>{esc(c)}</td>"
 

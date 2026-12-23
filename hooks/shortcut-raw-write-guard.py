@@ -62,6 +62,15 @@ CEILING_STATE_IDS = ("500018659", "500018258")
 EXEMPT_SKILLS = ("/zirtue-release-backfill", "/shortcut-done-audit")
 
 STORY_ID_RE = re.compile(r"api\.app\.shortcut\.com/api/v3/stories/(\d+)", re.IGNORECASE)
+# `/stories/bulk` names no id. Only PUT/PATCH/DELETE moves stories; a bulk POST is creation (shortcut-create-guard.py's).
+BULK_URL_RE = re.compile(r"api\.app\.shortcut\.com/api/v3/stories/bulk(?![\w-])", re.IGNORECASE)
+BULK_VERB_RE = re.compile(
+    r"(?:-T\s*|--upload-file\s+)|(?:-X\s*|--request\s+)[\"']?(?:PUT|PATCH|DELETE)\b"
+    r"|-Method\s+[\"']?(?:Put|Patch|Delete)\b"
+    r"|method\s*=\s*[\"'](?:PUT|PATCH|DELETE)[\"']"
+    r"|requests\.(?:put|patch|delete)\(",
+    re.IGNORECASE,
+)
 HTTP_TOOL_RE = re.compile(
     r"\b(?:curl(?:\.exe)?|invoke-restmethod|invoke-webrequest|irm|iwr|wget|python3?|py|node)\b",
     re.IGNORECASE,
@@ -76,6 +85,7 @@ WRITE_VERB_RE = re.compile(
     re.IGNORECASE,
 )
 DATA_FLAG_RE = re.compile(r"(?:^|\s)(?:-d\b|--data(?:-raw|-binary|-urlencode)?\b)", re.IGNORECASE)
+DATA_FILE_RE = re.compile(r"(?:^|\s)(?:-d|--data(?:-raw|-binary)?|--json|-T|--upload-file)[=\s]*[\"']?@", re.IGNORECASE)
 GET_FLAG_RE = re.compile(r"(?:^|\s)(?:-G\b|--get\b)", re.IGNORECASE)
 
 
@@ -87,6 +97,17 @@ def _segment_write_ids(segment: str) -> list[int]:
         return []
     writes = WRITE_VERB_RE.search(segment) or (DATA_FLAG_RE.search(segment) and not GET_FLAG_RE.search(segment))
     return ids if writes else []
+
+
+def _segment_bulk_write(segment: str) -> bool:
+    if not BULK_URL_RE.search(segment) or not BULK_VERB_RE.search(segment):
+        return False
+    return any(COMMAND_START_RE.search(segment[: m.start()]) for m in HTTP_TOOL_RE.finditer(segment))
+
+
+def bulk_story_write(command: str) -> bool:
+    """True when a shell command PUTs/PATCHes/DELETEs `/stories/bulk`, judged per statement."""
+    return any(_segment_bulk_write(seg) for seg in split_command_segments(command))
 
 
 def written_story_ids(command: str) -> list[int]:
@@ -183,13 +204,21 @@ def main() -> None:
     broker_writes = [c for c in broker_calls_of(tool_name, tool_input, payload.get("cwd"))
                      if shortcut_story_id(c) is not None
                      or (c.method in ("PUT", "PATCH", "DELETE") and shortcut_path(c) == "/api/v3/stories/bulk")]
-    if not (story_ids or broker_writes) or os.environ.get(OVERRIDE_ENV):
+    raw_bulk = bulk_story_write(command)
+    if not (story_ids or broker_writes or raw_bulk) or os.environ.get(OVERRIDE_ENV):
         sys.exit(0)
 
     texts = real_user_texts(payload.get("transcript_path", ""))
     transcript_path = payload.get("transcript_path", "")
     if any(skill_invoked(texts, transcript_path, skill) for skill in EXEMPT_SKILLS):
         sys.exit(0)
+
+    if raw_bulk and DATA_FILE_RE.search(command):
+        # A `-d @file` body is not in the command string, so the ceiling check below cannot see its state id.
+        deny(
+            "[shortcut-raw-write-guard] This raw `/stories/bulk` write sends its body from a file, so it cannot "
+            "be checked against the Testing ceiling. Pass the body inline or use the broker."
+        )
 
     if any(c.method in ("PUT", "PATCH") and c.body_unreadable and "/comments" not in shortcut_path(c) for c in broker_writes):
         # body_text is "" for an unreadable `-d @file`, so the ceiling check below could not see a

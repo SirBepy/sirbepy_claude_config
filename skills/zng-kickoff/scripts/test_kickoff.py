@@ -381,7 +381,8 @@ class EligibleCommand(unittest.TestCase):
             if path.endswith('/history'):
                 return (histories or {}).get(int(path.split('/')[2]), [])
             return {'data': hits, 'next': None}
-        with mock.patch.object(kickoff, 'api_get', api_get), mock.patch.object(kickoff, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}):
+        with mock.patch.object(kickoff, 'api_get', api_get), mock.patch.object(kickoff, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}), \
+                mock.patch.object(kickoff.time, 'sleep'):
             return run(kickoff.cmd_eligible)
 
     def test_counts_only_the_devs_unblocked_fe_stories_in_backlog_or_to_do(self):
@@ -466,6 +467,34 @@ class EligibleCommand(unittest.TestCase):
         history = [{'changed_at': '2026-11-20T10:00:00Z', 'actions': [
             {'entity_type': 'story', 'changes': {'workflow_state_id': {'old': kickoff.TESTING_STATE_ID, 'new': 500018258}}}]}]
         self.assertEqual(kickoff.bounced_at(history), '')
+
+    def test_a_move_out_of_testing_to_ready_for_deploy_is_not_a_bounce(self):
+        history = [{'changed_at': '2026-11-20T10:00:00Z', 'actions': [
+            {'entity_type': 'story', 'changes': {'workflow_state_id': {'old': kickoff.TESTING_STATE_ID, 'new': 500018659}}}]}]
+        self.assertEqual(kickoff.bounced_at(history), '')
+
+    def test_eligible_states_are_the_unstarted_states(self):
+        self.assertEqual(kickoff.ELIGIBLE_STATES, kickoff.UNSTARTED_STATES)
+
+    def test_history_is_capped_and_paced_and_the_skip_is_reported(self):
+        calls, slept = [], []
+
+        def api_get(path, token):
+            if path == '/workflows':
+                return [{'states': [{'id': 2, 'name': 'To Do'}]}]
+            if path == '/members':
+                return []
+            if path.endswith('/history'):
+                calls.append(path)
+                return []
+            return {'data': [self.story(i) for i in range(1, 6)], 'next': None}
+        with mock.patch.object(kickoff, 'api_get', api_get), mock.patch.object(kickoff, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}), \
+                mock.patch.object(kickoff, 'HISTORY_MAX_CALLS', 3), mock.patch.object(kickoff.time, 'sleep', slept.append):
+            out = run(kickoff.cmd_eligible)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(slept, [kickoff.HISTORY_PAUSE_S] * 2)  # between calls, never before the first
+        self.assertIn('5 eligible', out)
+        self.assertIn('bounce check skipped for the 2 oldest-updated stories', out)
 
     def test_a_move_into_testing_is_not_a_bounce(self):
         history = [{'changed_at': '2026-11-20T10:00:00Z', 'actions': [

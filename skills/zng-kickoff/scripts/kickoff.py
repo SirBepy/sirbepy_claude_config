@@ -61,6 +61,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -77,7 +78,8 @@ DEV_MENTION = 'josipmui'
 ENG_TEAM_ID = '6880fd7c-2327-429c-9483-f1490a6cfed3'
 ENG_TODO_STATE_ID = 500018254
 PICKUP_OWNERS = [DEV_MENTION, 'peter']
-UNSTARTED_STATES = {'Backlog', 'To Do'}
+# Also the eligible set: `eligible` searches `is:unstarted`, so it can only ever hold these two names.
+UNSTARTED_STATES = ('Backlog', 'To Do')
 OFF_PLATE_STATES = {'Complete', "Won't do", 'Ready for deploy'}
 TICKET_MAX_AGE_DAYS = 90
 FEED_KEEP_DAYS = 30
@@ -710,7 +712,12 @@ FIELD_TECH_AREA = '6216069e-ae53-4892-a4f2-d9cc796f1484'
 TECH_AREA_REPO = {'Web App': 'zng-app', 'Admin Portal': 'zng-admin', 'Biller Portal': 'zng-biller', 'Database': 'zng-api'}
 TESTING_STATE_ID = 500018257
 DONE_STATE_IDS = {500018258, 500019415}
-ELIGIBLE_STATES = ('Backlog', 'To Do')
+# Testing -> Ready for deploy is QA passing (a "started" state in refs/shortcut-api.md, so not in DONE_STATE_IDS).
+NOT_A_BOUNCE_STATE_IDS = DONE_STATE_IDS | {TESTING_STATE_ID, 500018659}
+ELIGIBLE_STATES = UNSTARTED_STATES
+# One /history call per eligible row: capped and paced so a big backlog cannot hammer the API.
+HISTORY_MAX_CALLS = 40
+HISTORY_PAUSE_S = 0.25
 # Airion's priority notes (2026-11-24) as keyword buckets, first hit wins. A guess from the title and area:
 # the triage reader corrects it from the ticket text.
 BUCKETS = [
@@ -765,12 +772,12 @@ def exclusion_of(story):
 
 
 def bounced_at(history):
-    """Date of the latest move out of Testing to anything but a done state (a QA bounce), else ''."""
+    """Date of the latest move out of Testing to anything but done or Ready for deploy (a QA bounce), else ''."""
     found = ''
     for e in history if isinstance(history, list) else []:
         for a in e.get('actions') or []:
             ch = (a.get('changes') or {}).get('workflow_state_id')
-            if a.get('entity_type') == 'story' and ch and ch.get('old') == TESTING_STATE_ID and ch.get('new') not in DONE_STATE_IDS | {TESTING_STATE_ID}:
+            if a.get('entity_type') == 'story' and ch and ch.get('old') == TESTING_STATE_ID and ch.get('new') not in NOT_A_BOUNCE_STATE_IDS:
                 found = max(found, (e.get('changed_at') or '')[:10])
     return found
 
@@ -799,16 +806,23 @@ def cmd_eligible(_):
     found, truncated = search_capped(token, f'owner:{DEV_MENTION} !is:archived is:unstarted', cap=500)
     warn_if_truncated(truncated, 500)
     hits = [s for s in found if DEV_UUID in s['owner_ids'] and states.get(s['workflow_state_id']) in ELIGIBLE_STATES]
-    rows, excluded = [], {}
+    rows, excluded, history_calls, unchecked = [], {}, 0, 0
     for s in sorted(hits, key=lambda s: s['updated_at'], reverse=True):
         why = exclusion_of(s)
         if why:
             excluded.setdefault(why, []).append(s['id'])
             continue
-        try:
-            bounce = bounced_at(api_get(f"/stories/{s['id']}/history", token))
-        except (urllib.error.HTTPError, OSError):
-            bounce = ''
+        bounce = ''
+        if history_calls >= HISTORY_MAX_CALLS:
+            unchecked += 1
+        else:
+            if history_calls:
+                time.sleep(HISTORY_PAUSE_S)
+            history_calls += 1
+            try:
+                bounce = bounced_at(api_get(f"/stories/{s['id']}/history", token))
+            except (urllib.error.HTTPError, OSError):
+                pass
         comments = sorted((c for c in s.get('comments') or [] if not c.get('deleted')), key=lambda c: c.get('created_at') or '')
         last = comments[-1] if comments else None
         waiting = last and last.get('author_id') != DEV_UUID
@@ -830,6 +844,8 @@ def cmd_eligible(_):
             tally[r[key]] = tally.get(r[key], 0) + 1
         print(f'{label}: ' + (', '.join(f'{k} {v}' for k, v in sorted(tally.items())) or '-'))
     print(f"QA-bounced among them: {sum(1 for r in rows if r['bounce'])}")
+    if unchecked:
+        print(f'bounce check skipped for the {unchecked} oldest-updated stories (history capped at {HISTORY_MAX_CALLS} calls): the count above is a floor')
     for why, ids in sorted(excluded.items()):
         print(f"excluded {why}: {len(ids)} (" + ', '.join(f'#{i}' for i in ids) + ')')
     print('buckets are keyword guesses from the title and area; the reader corrects them from the ticket text')

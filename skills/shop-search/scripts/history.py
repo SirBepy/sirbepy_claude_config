@@ -88,7 +88,7 @@ def snapshot(conn: sqlite3.Connection, category: str, min_price: float | None = 
              max_price: float | None = None) -> list[dict]:
     """Latest observation per listing in `category`, cheapest first. specs_json is returned raw."""
     q = """SELECT p.shop, p.name, po.condition, p.brand, p.model, p.specs_json, p.match_key, po.price,
-                  po.currency, po.was_price, p.url, p.sku, po.observed_at AS scraped_at, p.last_seen
+                  po.currency, po.was_price, p.url, p.sku, po.observed_at AS price_changed_at, p.last_seen
            FROM products p JOIN price_observations po ON po.id = (
                SELECT id FROM price_observations WHERE product_id = p.id ORDER BY observed_at DESC, id DESC LIMIT 1)
            WHERE p.category = ?"""
@@ -130,7 +130,8 @@ def main() -> None:
         print(f"{len(rows)} rows read, {new} new observations appended to {a.db or default_path()}")
     elif a.cmd == "show":
         for r in snapshot(conn, a.category, max_price=a.max_price):
-            print(f"{r['price']:>8.2f}  {r['shop']:<22} {r['name']}  [{r['scraped_at'][:16]}]")
+            # last_seen, not price_changed_at: the latter is when the price last CHANGED, which can be weeks old.
+            print(f"{r['price']:>8.2f}  {r['shop']:<22} {r['name']}  [{r['last_seen'][:16]}]")
     else:
         for r in trend(conn, a.match_key):
             print(f"{r['observed_at'][:16]}  {r['price']:>8.2f}  {r['shop']:<22} {r['name']}")

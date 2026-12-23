@@ -39,6 +39,12 @@ _SUBSTITUTION_RE = re.compile(r"\$\(|`")
 # What precedes a string that a shell then runs: `bash -c`, `-ec`, `/c`, eval, iex, -ArgumentList.
 _SHELL_STRING_PREV_RE = re.compile(r"-[a-z]*c|-command|-encodedcommand|-argumentlist|/c|/k|eval|iex|invoke-expression")
 _PIPE_TO_SHELL_RE = re.compile(r"\|\s*&?\s*(?:\S*[\/])?(?:bash|sh|zsh|pwsh|powershell|iex|invoke-expression)(?:\.exe)?\b", re.IGNORECASE)
+# PowerShell parks a string in a variable (`Write-Output "..." | Set-Variable c`) and a later `iex $c` / `& $c` runs it.
+_PIPE_TO_VAR_RE = re.compile(r"\|\s*(?:set-variable|new-variable|sv|nv)\b", re.IGNORECASE)
+_EXEC_VAR_RE = re.compile(
+    r"\b(?:iex|invoke-expression|invoke-command|start-process|scriptblock)\b|&\s*[\$(]|(?:^|[;\n(])\s*\.\s+[\$(]", re.IGNORECASE)
+# A PowerShell here-string body; _hooklib.split_command_segments drops it as data, so a body that is run is scanned here.
+_HERESTRING_CAPTURE_RE = re.compile(r"@(['\"])\r?\n(.*?)\r?\n\1@", re.DOTALL)
 _LONG_OPTIONS = ("--method", "--data", "--out-file", "--download")
 _SERVICES = {"shortcut", "linear", "trello", "figma", "clockify", "hubstaff"}
 # A quoted string that opens with the cc_api command is a call; consumers filter by method, so a bodyless one is a GET and ignored.
@@ -234,15 +240,19 @@ def _only_runners_before(words: list, end: int) -> bool:
     return True
 
 
-def _opens_with_cc_api(text: str, posix: bool) -> bool:
+def _opens_with_cc_api(text: str, posix: bool, quoted_assign: bool = False) -> bool:
     """True when a statement inside `text` runs the cc_api script: it comes first, or only runners
     (interpreter, wrapper, option, env assignment) stand before it. Words before it that are anything
     else (`please run cc_api.py ...`) make the string prose."""
     text = text.strip()
     # Two readings of a leading `K=`: the value of an assignment whose string follows (`CMD="python cc_api.py ..."`,
     # so `K=` is dropped), or a real env prefix (`FOO=1 python cc_api.py`, so the whole `K=V` word is dropped).
-    # The second only counts for a plain value: `MSG=Joe, run cc_api.py` is prose.
-    for reading, drop in ((_ENV_ASSIGN_RE.sub("", text, count=1), _ENV_ASSIGN_RE), (text, _PLAIN_ENV_ASSIGN_RE)):
+    # The second only counts for a plain value: `MSG=Joe, run cc_api.py` is prose. When the source wrote
+    # `K="..."` (`quoted_assign`) the string is the value, never an env prefix: `MSG="please run cc_api.py ..."`.
+    readings = ((_ENV_ASSIGN_RE.sub("", text, count=1), _ENV_ASSIGN_RE),)
+    if not quoted_assign:
+        readings += ((text, _PLAIN_ENV_ASSIGN_RE),)
+    for reading, drop in readings:
         for segment in split_command_segments(reading):
             words = _split(segment, posix)
             while words and drop.match(words[0]):
@@ -259,7 +269,7 @@ def _opens_with_cc_api(text: str, posix: bool) -> bool:
 def _scan(text: str, posix: bool, cwd, substitutions_only: bool, depth: int, calls: list) -> None:
     if depth > _MAX_NESTING:
         return
-    shell_fed = bool(_PIPE_TO_SHELL_RE.search(text))
+    shell_fed = bool(_PIPE_TO_SHELL_RE.search(text) or (_PIPE_TO_VAR_RE.search(text) and _EXEC_VAR_RE.search(text)))
     for segment in split_command_segments(text):
         tokens = _split(segment, posix)
         for i, tok in enumerate(tokens):
@@ -283,7 +293,10 @@ def _scan(text: str, posix: bool, cwd, substitutions_only: bool, depth: int, cal
                     or (_INTERPRETER_RE.fullmatch(first) and any(_SCRIPT_FILE_RE.search(t) for t in tokens[1:i]))
                 )
                 # `--body="..."` glues the prose to its option, so a token that starts with `-` is an option value too.
-                opens_command = not is_prose_cmd and not prev.startswith("-") and not tok.startswith("-") and _opens_with_cc_api(tok, posix)
+                key = re.match(r"\$?(\w+)=", tok)
+                quoted_assign = bool(key and re.search(r"(?:^|[\s;&|(])\$?" + re.escape(key.group(1)) + r"=[\"']", segment))
+                opens_command = (not is_prose_cmd and not prev.startswith("-") and not tok.startswith("-")
+                                 and _opens_with_cc_api(tok, posix, quoted_assign))
                 runs = shell_fed or _SHELL_STRING_PREV_RE.fullmatch(prev) or _SUBSTITUTION_RE.search(tok) or opens_command
                 if runs and (not substitutions_only or _SUBSTITUTION_RE.search(tok)):
                     _scan(tok, posix, cwd, False, depth + 1, calls)
@@ -308,6 +321,11 @@ def from_command(command: str, posix: bool = True, cwd: str | None = None) -> li
     calls: list = []
     _scan(visible, posix, cwd, False, 0, calls)
     _scan(joined, posix, cwd, True, 0, calls)
+    # A here-string body is data until something runs it (`@'...'@ | iex`, `$s = @'...'@; iex $s`);
+    # when an executor is present anywhere, every body is read as a command line.
+    if _EXEC_VAR_RE.search(joined) or _PIPE_TO_SHELL_RE.search(joined):
+        for m in _HERESTRING_CAPTURE_RE.finditer(joined):
+            _scan(m.group(2), posix, cwd, False, 1, calls)
     return calls
 
 

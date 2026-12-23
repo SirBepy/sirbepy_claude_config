@@ -39,7 +39,7 @@ If empty: output "No todos found." and stop.
 
 Read every file's title + Goal section, flag pairs describing the same underlying task
 (near-identical titles, overlapping file/target references, same skill pointer for
-`skill-improvement` type) - same dedupe criteria as ever. For each duplicate pair,
+`skill-improvement` type); these three signals are the whole dedupe criteria. For each duplicate pair,
 identify which one has the more complete Context/Approach (or the lower id if tied) - that one is
 kept. Tag the other as a proposed removal: `origin: dedupe`, with the kept id recorded.
 

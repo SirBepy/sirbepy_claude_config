@@ -16,6 +16,7 @@ import build_deals_page  # noqa: E402
 import history  # noqa: E402
 import listing_scan  # noqa: E402
 import mini_dom  # noqa: E402
+import probe_shop  # noqa: E402
 import product_parse  # noqa: E402
 import score  # noqa: E402
 import vat  # noqa: E402
@@ -397,6 +398,14 @@ class ScoreTest(unittest.TestCase):
         new = dict(row(IRONWOLF, 2), last_seen="2026-11-25T09:00:00+00:00")
         self.assertEqual(score.drop_stale([old, new]), [new])
 
+    def test_nas_bonus_follows_the_cmr_line_set(self):
+        from classify import CMR_LINES
+
+        base = {"recording": "CMR", "form_factor": "3.5", "cache_mb": 0}
+        plain = score.hdd_quality_score(dict(base, product_line="barracuda"))
+        for line in CMR_LINES:
+            self.assertEqual(round(score.hdd_quality_score(dict(base, product_line=line)) - plain, 4), 0.10, line)
+
     def test_monitor_score_orders_by_quality(self):
         hi = score.monitor_quality_score(parse_specs('Monitor 32" LG UHD OLED 240Hz', "monitor"))
         lo = score.monitor_quality_score(parse_specs('Monitor 24" LG FHD TN 60Hz', "monitor"))
@@ -440,6 +449,39 @@ class HistoryTest(unittest.TestCase):
             self.assertEqual((len(snap), snap[0]["price"]), (1, 229.99))
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM price_observations").fetchone()[0], 2)
             conn.close()
+
+    def test_snapshot_separates_last_price_change_from_last_seen(self):
+        with tempfile.TemporaryDirectory() as d:
+            conn = history.connect(Path(d) / "h.sqlite3")
+            r = dict(row(IRONWOLF, 249.99, "links.hr"), match_key="k")
+            history.record(conn, r, now="2026-11-01T00:00:00+00:00")
+            history.record(conn, r, now="2026-11-20T00:00:00+00:00")  # same price: seen again, no new observation
+            snap = history.snapshot(conn, "hdd")[0]
+            self.assertEqual(snap["last_seen"], "2026-11-20T00:00:00+00:00")
+            self.assertEqual(snap["price_changed_at"], "2026-11-01T00:00:00+00:00")
+            conn.close()
+
+    def test_show_prints_last_seen_not_the_price_change_time(self):
+        import contextlib
+        import io
+
+        with tempfile.TemporaryDirectory() as d:
+            db = str(Path(d) / "h.sqlite3")
+            conn = history.connect(db)
+            r = dict(row(IRONWOLF, 249.99, "links.hr"), match_key="k")
+            history.record(conn, r, now="2026-11-01T00:00:00+00:00")
+            history.record(conn, r, now="2026-11-20T00:00:00+00:00")
+            conn.close()
+            out = io.StringIO()
+            old_argv = sys.argv
+            sys.argv = ["history.py", "--db", db, "show", "--category", "hdd"]
+            try:
+                with contextlib.redirect_stdout(out):
+                    history.main()
+            finally:
+                sys.argv = old_argv
+            self.assertIn("[2026-11-20T00:00]", out.getvalue())
+            self.assertNotIn("2026-11-01", out.getvalue())
 
 
 LINKS_HTML = """<div class="card" data-productid="1"><h3>%s</h3>
@@ -553,6 +595,80 @@ class BuildDealsPageTest(unittest.TestCase):
         self.res["picks"] = []
         with self.assertRaises(ValueError):
             build_deals_page.build(self.res)
+
+    def test_a_non_http_link_is_refused_in_every_place_a_link_renders(self):
+        for bad in ("javascript:alert(1)", "data:text/html,x", "  JAVASCRIPT:x", "//evil.example/x"):
+            res = json.loads(json.dumps(self.res))
+            res["picks"][0]["links"] = [{"text": "x", "url": bad}]
+            with self.assertRaises(ValueError, msg=bad):
+                build_deals_page.build(res)
+            res = json.loads(json.dumps(self.res))
+            res["sections"][0]["blocks"][0]["table"]["rows"][0][2]["url"] = bad
+            with self.assertRaises(ValueError, msg=bad):
+                build_deals_page.build(res)
+
+    def test_a_cell_tag_outside_the_known_kinds_cannot_reach_a_class_attribute(self):
+        self.res["sections"][0]["blocks"][0]["table"]["rows"][0][2]["tag"] = 'cur" onmouseover="x'
+        with self.assertRaises(ValueError):
+            build_deals_page.build(self.res)
+
+    def test_https_links_still_render(self):
+        self.assertIn('<a href="https://tech24.hr/', build_deals_page.build(self.res))
+
+
+class ProbeShopTest(unittest.TestCase):
+    def test_fingerprint_needs_real_tokens_and_reads_headers(self):
+        self.assertEqual(probe_shop.fingerprint("<script src='https://cdn.shopify.com/x.js'>", {}), ["Shopify"])
+        self.assertEqual(probe_shop.fingerprint("<p>navtext</p>", {}), [])  # bare "vtex" substring is not VTEX
+        self.assertEqual(probe_shop.fingerprint("", {"X-ShopId": "1"}), ["Shopify"])
+        self.assertEqual(probe_shop.fingerprint('<script type="application/ld+json">', {}), ["has ld+json"])
+
+    @staticmethod
+    def _fetcher(pages):
+        """pages: url -> (status, content_type, body); anything else is a 404 HTML page."""
+        clock = Clock()
+
+        def opener(url, headers, timeout):
+            status, ctype, body = pages.get(url, (404, "text/html", "not found"))
+            return status, {"Content-Type": ctype}, body.encode(), url
+
+        return PoliteFetcher(opener=opener, sleep=clock.sleep, clock=clock)
+
+    def test_readable_shop_records_platform_and_only_real_json_endpoints(self):
+        base = "https://s.hr"
+        f = self._fetcher({
+            base + "/robots.txt": (200, "text/plain", "User-agent: *\nCrawl-delay: 10\n"),
+            base + "/": (200, "text/html", "<html>cdn.shopify.com</html>"),
+            base + "/products.json?limit=1": (200, "application/json; charset=utf-8", '{"products": []}'),
+            base + "/wp-json/wc/store/products?per_page=1": (200, "text/html", "<html>soft 404 homepage</html>"),
+            base + "/rest/V1/store/storeConfigs": (200, "application/json", "{not json"),
+        })
+        out = probe_shop.probe("s.hr", f)
+        self.assertEqual(out["verdict"], "ok")
+        self.assertEqual(out["platform"], ["Shopify"])
+        self.assertEqual(out["robots"]["crawl_delay"], 10)
+        self.assertEqual(out["pacing_s"], 10.0)
+        ep = out["json_endpoints"]
+        self.assertTrue(ep["/products.json?limit=1"]["json_ok"])
+        self.assertEqual(ep["/products.json?limit=1"]["top_level"], ["products"])
+        self.assertNotIn("json_ok", ep["/wp-json/wc/store/products?per_page=1"])  # a 200 HTML page proves nothing
+        self.assertFalse(ep["/rest/V1/store/storeConfigs"]["json_ok"])
+
+    def test_unreadable_robots_drops_the_shop_without_touching_the_homepage(self):
+        out = probe_shop.probe("s.hr", self._fetcher({"https://s.hr/robots.txt": (403, "text/html", "no")}))
+        self.assertTrue(out["verdict"].startswith("DROP: robots.txt"))
+        self.assertNotIn("homepage_status", out)
+
+    def test_bot_wall_drops_the_shop_and_probes_no_json_endpoint(self):
+        out = probe_shop.probe("s.hr", self._fetcher({"https://s.hr/robots.txt": (200, "text/plain", ""),
+                                                      "https://s.hr/": (403, "text/html", "Just a moment...")}))
+        self.assertTrue(out["verdict"].startswith("DROP: bot wall"))
+        self.assertEqual(out["json_endpoints"], {})
+
+    def test_a_robots_disallowed_json_endpoint_is_skipped_silently(self):
+        f = self._fetcher({"https://s.hr/robots.txt": (200, "text/plain", "User-agent: *\nDisallow: /products.json\n"),
+                           "https://s.hr/": (200, "text/html", "<html></html>")})
+        self.assertNotIn("/products.json?limit=1", probe_shop.probe("s.hr", f)["json_endpoints"])
 
 
 class CoverageTests(unittest.TestCase):

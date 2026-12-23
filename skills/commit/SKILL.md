@@ -26,7 +26,7 @@ The marker is keyed to this session and never consumed: one write per session.
 - Steps 2-3 (`git status`, `git diff`): skip when this run wrote the changes and knows the file list. Read the diff only for an unfamiliar change.
 - Step 5a: skip the separate gate call. `commit-pathspec.sh` runs the same prefilter gate first and refuses on a hit, so fix what it prints and rerun.
 - Step 7: skip `git submodule status` when the repo root has no `.gitmodules`.
-- Step 7a: skip `read_messages` and `list_peers`. A dedicated worktree has no concurrent editor, and a stop or hold from Joe or the main chat reaches this session as a user turn.
+- Step 7a: skip `list_peers` only (a dedicated worktree has no concurrent editor). `read_messages` stays mandatory: a stop or hold addressed to this session can arrive as a message, and `list_peers` has returned a false empty list, so neither is a receipt that nothing is waiting.
 - Step 1a: one call, `git rev-parse HEAD --abbrev-ref HEAD` prints the full sha, then the branch (`--abbrev-ref` only affects the arguments after it).
 - Step 8(f): the script's last line is already `git rev-parse HEAD`; read the sha from it, no second call.
 - Step 9: run the save step once when the whole job finishes, not after every commit.

@@ -479,6 +479,25 @@ for label, command, posix in (
 ):
     got = bc.from_command(command, posix)
     expect(f"cc_api write still parsed ({label})", len(got) == 1 and got[0].path == SC12 and bc.is_write(got[0]))
+# pc-1385: an unquoted-comma-free prose assignment, a PowerShell variable fed by a pipe, and a here-string that is run.
+expect("MSG=\"please run cc_api ...\" (no comma) is prose, not an env prefix plus a runner",
+       bc.from_command(f'MSG="please run {PROSE_BODY}"', True) == [])
+expect("MSG=\"python cc_api ...\" is still a call when the shell runs it",
+       len(bc.from_command(f'MSG="python {PROSE_BODY}"; eval $MSG', True)) == 1)
+PS_WRITE = f"python {CCP} shortcut {SC12} -X PUT -d '{{}}'"
+for label, command, want in (
+    ("Write-Output | Set-Variable, iex", f'Write-Output "{PS_WRITE}" | Set-Variable c; iex $c', 1),
+    ("Write-Output | sv, & $c", f'Write-Output "{PS_WRITE}" | sv c; & $c', 1),
+    ("Write-Output | Set-Variable, never run", f'Write-Output "{PS_WRITE}" | Set-Variable c', 0),
+    ("here-string piped into iex", f"@'\n{PS_WRITE}\n'@ | iex", 1),
+    ("here-string assigned then iex", f"$s = @'\n{PS_WRITE}\n'@; iex $s", 1),
+    ('here-string with @" quotes piped to iex', f'@"\n{PS_WRITE}\n"@ | Invoke-Expression', 1),
+    ("here-string run through a scriptblock", f"$s = @'\n{PS_WRITE}\n'@; . ([scriptblock]::Create($s))", 1),
+    ("here-string run through Invoke-Command", f"$s = @'\n{PS_WRITE}\n'@; Invoke-Command -ScriptBlock ([scriptblock]::Create($s))", 1),
+    ("here-string that is never run", f"$s = @'\n{PS_WRITE}\n'@\nWrite-Host done", 0),
+):
+    got = bc.from_command(command, False)
+    expect(f"PowerShell ({label}) yields {want} call(s)", len(got) == want and all(c.method == "PUT" and c.path == SC12 for c in got))
 # `printf -v` is rewritten only for the display-segment pass; a body that says so is judged as written.
 got = bc.from_command(f"{CC} shortcut {SC12}/comments -X POST -d '{{\"text\":\"use printf -v x to assign\"}}'", True)
 expect("a body mentioning printf -v is parsed byte-identical", len(got) == 1 and got[0].body == {"text": "use printf -v x to assign"})

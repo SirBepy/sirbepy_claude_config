@@ -3,7 +3,9 @@ name: shop-search
 description: Search Croatian and EU shops for the best deal on a product, net of VAT. Black Friday prices, price comparison.
 ---
 
-# shop-search
+# /shop-search
+
+> Find the best deal on a product across Croatian and EU shops, net of VAT, with every price dated and re-checkable.
 
 Find the best price for a product across Croatian and EU shops without the old shop-scraper app. Everything needed is in this folder:
 `shops.md` (every shop: platform, URLs, quirks, what is dropped), `categories.md` (how phone, monitor, hdd, dock are classified and

@@ -18,6 +18,8 @@ import re
 import sys
 from datetime import datetime, timedelta
 
+from classify import CMR_LINES
+
 
 def monitor_quality_score(specs: dict) -> float:
     """Resolution 0.35, refresh 0.30, panel 0.20, size 0.15. Each part is capped at a generous
@@ -35,8 +37,8 @@ def hdd_quality_score(specs: dict) -> float:
     (0.60): CMR full, UNKNOWN a quarter (not safe, not proven bad), SMR none. 3.5 in 0.20, NAS or
     enterprise line 0.10, cache up to 256 MB 0.10. Price is NOT in the score: EUR/TB breaks ties."""
     rec = {"CMR": 1.0, "UNKNOWN": 0.25, "SMR": 0.0}.get(specs.get("recording"), 0.25)
-    nas = (specs.get("product_line") or "").lower() in {
-        "ironwolf", "ironwolf pro", "red plus", "red pro", "n300", "exos", "ultrastar", "gold"}
+    # Same set classify.py reads CMR from: a NAS/enterprise line is exactly a known-CMR line, so one list.
+    nas = (specs.get("product_line") or "").lower() in CMR_LINES
     return round(0.60 * rec + 0.20 * (specs.get("form_factor") == "3.5") + 0.10 * nas
                  + 0.10 * min((specs.get("cache_mb") or 0) / 256, 1.0), 4)
 
