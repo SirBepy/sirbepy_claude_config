@@ -18,7 +18,9 @@ similar item minutes earlier.
   approving that specific command, not a category.
 - The question must also name (a) what created the item - which tool, app, or session type, and
   how that was determined (a known cache/build-artifact pattern, a path convention, a grep hit),
-  and (b) last-use evidence - the newest file mtime under it, or "unknown" if that wasn't checked.
+  and (b) last-use evidence - the newest file mtime under it, or "unknown" if that wasn't checked
+  (Windows: `quick-scan.ps1 -Mode idle -Path <dir>` returns the first file newer than N days in 1 to 3 s,
+  which is enough for the 21-day rule; a full newest-file walk of a big tree is not worth the minutes).
   "Nothing references it" needs a receipt (a grep result, a process list), not an assertion. This
   is the information Joe actually asks for before approving (2026-10-05: 4 of 7 cards stalled on
   "what's it from?" / "are we still using it?" and needed a second round to answer).

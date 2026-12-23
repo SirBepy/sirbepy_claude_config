@@ -2,162 +2,91 @@
 
 Repeatable cleanup scan for Joe's PC (win32, Windows 11). You may run the read-only **scan** commands yourself. You may also run a delete/uninstall command (`Remove-Item`, `Clear-RecycleBin`, `cleanmgr`, `docker prune`, an uninstaller, etc.) yourself, but ONLY per the delete-confirmation gate in `gate.md` (in this skill folder) - never on a bare chat "yes"/"go ahead", and never a standing grant covering future items. NEVER-TOUCH items below are never offered as delete options, no approval overrides that.
 
-## Sizing helper (robocopy, not Get-ChildItem -Recurse)
+## Fast path (default, first card within 5 to 10 minutes, whole scan under 20)
 
-Directory sizes use `robocopy` in list-only mode, NOT `Get-ChildItem -Recurse`. Reasons (all verified on this machine 2026-06-03):
-- **Speed:** robocopy sized the full home tree in ~32s; the recursive `Get-ChildItem` version hung past 2 minutes and had to be killed.
-- **Junctions:** `/XJ` skips junction points, so it never loops through the reparse points scattered across `AppData`.
-- **`robocopy` ships with Windows** - no external tool to install (WizTree/TreeSize not present here).
+2026-12-23: a /disk-doctor run went over 70 minutes with no card (Joe: "its been over an hour / i cant live
+like htis"). Cause, from that run's transcript: one scout subagent ran about 30 sequential command blocks, each
+one a `robocopy /L /S` walk of a whole tree (the first block sized the full home tree and hit the 600 s tool
+timeout, the rerun took 337 s, the Desktop\Projects split 202 s, the conductor worktrees 145 s + 108 s + 110 s,
+Temp 327 s then killed, the build-artifact walk 405 s, the screenshots walk 260 s), plus an LLM turn between
+every command, no per-command cap, and a "mandatory" step list that sized everything before showing anything.
+The old claim "robocopy sized the full home tree in ~32s" dated from 2026-06-03 and no longer holds (home now
+holds 300 GB of Conductor worktrees and about 800k Temp files). Other builds running at the same time slow every
+walk further.
 
-GOTCHA: robocopy exits with code 1-7 on SUCCESS (1 = "files found"). The harness/PowerShell will surface "Exit code 1" even though the scan worked - that is normal, not an error. Only exit code ≥ 8 is a real failure.
+The fix is a script, not a scout: `quick-scan.ps1` (this folder) sizes about 2,200 known paths in a 4-wide pool at
+BelowNormal priority, every path under its own timeout, the whole pass under a 420 s budget, results streamed to
+a TSV. Measured 2026-12-23 on this PC with other sessions' cargo builds running (CPU 67 to 76% from other work):
+188 s, 204 s and 233 s for all 2,169 to 2,172 paths, zero timeouts. A first version that listed 880 tiny `C:\tmp`
+dirs ahead of Program Files used a whole 300 s budget and skipped 750 paths, and a later 300 s run under heavier
+load finished only 973 paths; the order in the script is now broad-cheap first, tail last, and the budget is 420 s.
 
-GOTCHA: PowerShell functions do NOT persist between separate tool calls, so each sizing command below **embeds** this helper inline. When running them yourself, paste the whole block, not just the pipeline.
+Time budget for a run:
+- **T+0 to 3 min:** run the script (below). Do not dispatch a scout for this: a subagent adds an LLM turn per command and hides progress.
+- **T+3 to 6 min:** read the TSV and the digest, read the `FACT proc` lines (in-use probe), run `-Mode idle` on the top 5 to 8 candidates (1 to 3 s each when something recent exists; a fully idle tree needs a full walk, capped at 150 s, then reads UNKNOWN), draw the chart, show the first card.
+- **After the first card:** optional round 2 (`-Mode drill`, seconds per dir) for the top dirs over 2 GB, while Joe answers.
+- **Hard cap:** anything not finished by minute 10 is reported as "not scanned", never waited for. Every command you run during a scan carries its own timeout; never `Get-ChildItem -Recurse` over the profile and never a bare `robocopy /S` of `C:\Users\tecno` (measured 600 s+).
+
+Run it yourself in the background, then read the output file when the completion notice arrives (no polling loop):
+
+```powershell
+pwsh -NoProfile -File C:\Users\tecno\.claude\skills\disk-doctor\quick-scan.ps1 *> $env:TEMP\disk-doctor-quick.log
+```
+
+It prints `FACT` lines (free space, pagefile, Docker vhdx sizes, Windows.old, Steam sizes and last-played from
+the manifests, running ollama/docker/cargo/java/python processes), then a ranked digest, group totals and
+`NOT FINISHED` paths. The TSV (default `%TEMP%\disk-doctor-quick.tsv`) has one line per path:
+GB, status, seconds, group, label, path. Groups: `home`, `desktop`, `appdata-local`, `appdata-roaming`,
+`program-files`, `c-root`, `temp`, `worktree` (every `.claude\worktrees\*` dir under Desktop\Projects), `repo`
+(whole repo minus `.claude`), `artifact` (target, build, .dart_tool, dist, venvs, node_modules, found by a pruned
+walk), `screenshots` (files over 30 days per `.for_bepy\screenshots`), `c-tmp` (children of C:\tmp).
+`artifact`, `screenshots`, `c-tmp` rows and the `Temp files older than 7d` row sit inside other rows: never add
+them to `repo`, `home` or `Temp (all)`. The script's `ATTRIBUTED` line already sums the non-overlapping groups.
+
+Other modes (both read-only, both seconds):
+- `-Mode drill -Path <dir>`: sizes the children of `<dir>` (round 2 for the top dirs over 2 GB).
+- `-Mode idle -Path <dir> [-Days 21]`: prints `NEWER <file>` at the first file modified inside the window (stops there), `NONE`, or `UNKNOWN` after 150 s. This is the last-use evidence for the 21-day rule and the delete card, replacing a full `Sort-Object LastWriteTime` walk. Mtime is still not evidence for a venv or model dir, see the in-use probe below.
+
+The script skips the NEVER-TOUCH dirs it can name when quick-scanning (`~/.claude*`, `.ssh`, fvm, Minecraft, Roblox, PrismLauncher,
+Heroes of the Storm, Warcraft III) and never touches D:; `drill` and `idle` refuse D: and those dirs. A Minecraft UWP package under `AppData\Local\Packages` can still show up as a size-only row: NEVER-TOUCH still means never offered. Check its skip lists against NEVER-TOUCH when that list changes.
+
+Reuse the SCAN LOG: it names the known sinks and what already decided each (in use, kept by rule, declined). Start
+the card list from the digest filtered by that, instead of re-deriving it.
+
+Still needed by hand, because the script does not do them:
+- Recycle Bin size: `(New-Object -ComObject Shell.Application).Namespace(0xA).Items() | Measure-Object Size -Sum` (fast).
+- Temp, at card time: list the top-level Temp dirs older than 7 days with a file written today excluded, and run the named-dir reference grep from KNOWN SAFE below (cap the grep at 120 s, report "not checked" if it times out; 2026-12-15 it timed out and Temp 6.3G was dropped).
+- Screenshot session folders at card time: `Get-ChildItem <screenshots dir>` top level only (name, LastWriteTime), no recursion.
+- Report-only Windows overhead (WinSxS size) is skipped on the fast path: a `robocopy /S` of `C:\Windows\WinSxS` is slow and the answer never changes the card list. Run it only if Joe asks.
+
+GOTCHA: robocopy exits with code 1-7 on SUCCESS (1 = "files found"). The harness/PowerShell will surface "Exit code 1" even though the scan worked - that is normal, not an error. Only exit code 8 or more is a real failure. A recursive `Get-ChildItem` over a tree this size is far slower than robocopy: use robocopy or the script.
 
 GOTCHA: `Start-Process ... -Wait` reports the wrapper script's exit code, not the launched process's. An uninstaller that fails silently (missing elevation, cancelled UAC, locked file) still looks like success. ALWAYS verify independently after any delete/uninstall claim - re-check the file/folder is actually gone (`Test-Path`) and/or the registry Uninstall entry is actually cleared - before telling Joe it's done.
 
 GOTCHA: `Remove-Item` failing with "in use by another process" - find the locking process (`Get-CimInstance Win32_Process -Filter "..."` or `Get-Process`), then judge: a background daemon/orphan (Gradle daemon, a stray venv `python.exe`) is safe to kill and retry; the user's actual foreground application (an IDE's main process) is NOT - skip the delete and report it instead of killing the app out from under them.
 
-```powershell
-function Get-DirGB($p){ $o=robocopy $p NULL /L /S /NJH /NFL /NDL /BYTES /XJ /R:0 /W:0; $l=@($o|Where-Object{$_ -match '^\s*Bytes :'})[0]; if($l -and $l -match 'Bytes :\s+(\d+)'){[math]::Round([int64]$Matches[1]/1GB,2)}else{0} }
-```
-
-## How to run a scan
-
-**Dispatch, don't run inline.** Send the scan commands for this round to a `general-purpose` subagent,
-`model: sonnet`, prompted to run the listed PowerShell blocks and return only a digested summary
-(dirs/caches over ~1GB with sizes, PLUS the newest file mtime inside each candidate over 1GB -
-`(Get-ChildItem $path -Recurse -File -Force -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1).LastWriteTime` - so delete cards can quote last-use
-evidence without a second round) - never raw robocopy table dumps into the main thread. One subagent
-call per round (initial sweep, then a separate one per drill-down round) keeps the back-and-forth
-Joe-steered without a monolithic report. Paste the canonical preamble from `refs/builder-preamble.md`
-into the dispatch prompt (it's read-only, so the `READ-ONLY DISPATCH` opt-out applies) -
-`hooks/dispatch-preamble-guard.py` rejects a prompt missing its markers.
-
-Run these (PowerShell), then rank findings by payoff (GB freed × ease × reversibility). All read-only.
+Ad-hoc size of one dir (single call, not a loop):
 
 ```powershell
-Get-Volume C | Select-Object DriveLetter, @{n='FreeGB';e={[math]::Round($_.SizeRemaining/1GB,1)}}, @{n='TotalGB';e={[math]::Round($_.Size/1GB,1)}}
-```
-```powershell
-# Home top dirs
-function Get-DirGB($p){ $o=robocopy $p NULL /L /S /NJH /NFL /NDL /BYTES /XJ /R:0 /W:0; $l=@($o|Where-Object{$_ -match '^\s*Bytes :'})[0]; if($l -and $l -match 'Bytes :\s+(\d+)'){[math]::Round([int64]$Matches[1]/1GB,2)}else{0} }
-Get-ChildItem $env:USERPROFILE -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object { [PSCustomObject]@{ GB=(Get-DirGB $_.FullName); Dir=$_.Name } } | Sort-Object GB -Descending | Select-Object -First 12
-```
-```powershell
-# LocalAppData top dirs - biggest Windows blind spot (caches, package stores, app data)
-function Get-DirGB($p){ $o=robocopy $p NULL /L /S /NJH /NFL /NDL /BYTES /XJ /R:0 /W:0; $l=@($o|Where-Object{$_ -match '^\s*Bytes :'})[0]; if($l -and $l -match 'Bytes :\s+(\d+)'){[math]::Round([int64]$Matches[1]/1GB,2)}else{0} }
-Get-ChildItem $env:LOCALAPPDATA -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object { [PSCustomObject]@{ GB=(Get-DirGB $_.FullName); Dir=$_.Name } } | Sort-Object GB -Descending | Select-Object -First 12
-```
-```powershell
-# Temp + Recycle Bin - TempGB is recursive (Get-DirGB), not top-level-only: a non-recursive
-# Get-ChildItem -File undercounted this by ~35x on 2026-10-05 (0.4G vs 14.5G), missing subfolder
-# contents like build scratch dirs. TempOver2DaysGB is the slice the 2026-10-05 run actually
-# deleted - top-level items only, since that's the delete command's own granularity.
-function Get-DirGB($p){ $o=robocopy $p NULL /L /S /NJH /NFL /NDL /BYTES /XJ /R:0 /W:0; $l=@($o|Where-Object{$_ -match '^\s*Bytes :'})[0]; if($l -and $l -match 'Bytes :\s+(\d+)'){[math]::Round([int64]$Matches[1]/1GB,2)}else{0} }
-[PSCustomObject]@{
-  TempGB=(Get-DirGB $env:TEMP)
-  TempOver2DaysGB=[math]::Round(((Get-ChildItem $env:TEMP -Force -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-2) } | ForEach-Object { if ($_.PSIsContainer) { (Get-DirGB $_.FullName)*1GB } else { $_.Length } }) | Measure-Object -Sum).Sum/1GB,2)
-  RecycleGB=[math]::Round((((New-Object -ComObject Shell.Application).Namespace(0xA).Items() | Measure-Object Size -Sum).Sum)/1GB,2)
-}
-```
-```powershell
-# Stale node_modules (depth-capped to keep it fast)
-function Get-DirGB($p){ $o=robocopy $p NULL /L /S /NJH /NFL /NDL /BYTES /XJ /R:0 /W:0; $l=@($o|Where-Object{$_ -match '^\s*Bytes :'})[0]; if($l -and $l -match 'Bytes :\s+(\d+)'){[math]::Round([int64]$Matches[1]/1GB,2)}else{0} }
-Get-ChildItem $env:USERPROFILE -Directory -Recurse -Depth 5 -Filter node_modules -Force -ErrorAction SilentlyContinue | ForEach-Object { [PSCustomObject]@{ GB=(Get-DirGB $_.FullName); Path=$_.FullName.Replace($env:USERPROFILE,'~') } } | Sort-Object GB -Descending | Select-Object -First 10
-```
-```powershell
-# Build-artifact sweep across every repo - MANDATORY, not optional. On 2026-07-19 this single
-# step found 150GB+ (Rust `target` dirs left over from switched CARGO_TARGET_DIR configs, Flutter
-# `build`/.dart_tool, Python venv/.venv) - bigger than every other scan step in this file combined.
-# Scans the full user profile (mirrors the node_modules sweep above) instead of a hand-maintained
-# root list - a mandatory step shouldn't depend on remembering which dev roots exist.
-function Get-DirGB($p){ $o=robocopy $p NULL /L /S /NJH /NFL /NDL /BYTES /XJ /R:0 /W:0; $l=@($o|Where-Object{$_ -match '^\s*Bytes :'})[0]; if($l -and $l -match 'Bytes :\s+(\d+)'){[math]::Round([int64]$Matches[1]/1GB,2)}else{0} }
-$names = @('target','build','.dart_tool','dist','.venv','venv')
-Get-ChildItem $env:USERPROFILE -Directory -Recurse -Depth 6 -Force -ErrorAction SilentlyContinue | Where-Object { $names -contains $_.Name } | ForEach-Object { [PSCustomObject]@{ GB=(Get-DirGB $_.FullName); Path=$_.FullName.Replace($env:USERPROFILE,'~') } } | Sort-Object GB -Descending | Select-Object -First 25
-```
-```powershell
-# Screenshot session folders across all repos - nothing deletes a session's folder when its chat
-# ends, so they only age out here. Flags anything over 30 days (a closed chat's shots have no further use).
-$cutoffDays = 30
-Get-ChildItem $env:USERPROFILE -Directory -Recurse -Depth 6 -Force -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match '\\\.for_bepy\\screenshots$' } | ForEach-Object {
-  $root = $_.FullName
-  Get-ChildItem $root -Force -ErrorAction SilentlyContinue | ForEach-Object {
-    $mb = if ($_.PSIsContainer) { [math]::Round(((Get-ChildItem $_.FullName -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum)/1MB,1) } else { [math]::Round($_.Length/1MB,1) }
-    $ageDays = [math]::Round((New-TimeSpan -Start $_.LastWriteTime -End (Get-Date)).TotalDays,0)
-    [PSCustomObject]@{ Repo=$root; Item=$_.Name; MB=$mb; AgeDays=$ageDays; Stale=($ageDays -gt $cutoffDays) }
-  }
-} | Sort-Object AgeDays -Descending
-```
-```powershell
-# Package-manager caches (correct bases: cargo/gradle live under USERPROFILE, the rest under LOCALAPPDATA)
-function Get-DirGB($p){ $o=robocopy $p NULL /L /S /NJH /NFL /NDL /BYTES /XJ /R:0 /W:0; $l=@($o|Where-Object{$_ -match '^\s*Bytes :'})[0]; if($l -and $l -match 'Bytes :\s+(\d+)'){[math]::Round([int64]$Matches[1]/1GB,2)}else{0} }
-@(
-  @{N='gradle';     P=(Join-Path $env:USERPROFILE '.gradle')},
-  @{N='cargo';      P=(Join-Path $env:USERPROFILE '.cargo')},
-  @{N='npm-cache';  P=(Join-Path $env:LOCALAPPDATA 'npm-cache')},
-  @{N='pnpm-store'; P=(Join-Path $env:LOCALAPPDATA 'pnpm')},
-  @{N='pip';        P=(Join-Path $env:LOCALAPPDATA 'pip\Cache')}
-) | ForEach-Object { if(Test-Path $_.P){ [PSCustomObject]@{ GB=(Get-DirGB $_.P); Cache=$_.N } } } | Sort-Object GB -Descending
-```
-```powershell
-# C: top level + Program Files one-level-deep - MANDATORY. The USERPROFILE-scoped steps above
-# structurally cannot see Steam/Battle.net/most desktop apps, which live under Program Files.
-function Get-DirGB($p){ $o=robocopy $p NULL /L /S /NJH /NFL /NDL /BYTES /XJ /R:0 /W:0; $l=@($o|Where-Object{$_ -match '^\s*Bytes :'})[0]; if($l -and $l -match 'Bytes :\s+(\d+)'){[math]::Round([int64]$Matches[1]/1GB,2)}else{0} }
-Get-ChildItem C:\ -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object { [PSCustomObject]@{ GB=(Get-DirGB $_.FullName); Dir=$_.Name } } | Sort-Object GB -Descending
-@('C:\Program Files','C:\Program Files (x86)') | ForEach-Object { $base=$_; Get-ChildItem $base -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object { [PSCustomObject]@{ GB=(Get-DirGB $_.FullName); Dir="$base\$($_.Name)" } } } | Sort-Object GB -Descending | Select-Object -First 15
-```
-```powershell
-# Steam/Battle.net game libraries - libraryfolders.vdf lists every library path, not just the default
-$vdf = 'C:\Program Files (x86)\Steam\steamapps\libraryfolders.vdf'
-if (Test-Path $vdf) {
-  function Get-DirGB($p){ $o=robocopy $p NULL /L /S /NJH /NFL /NDL /BYTES /XJ /R:0 /W:0; $l=@($o|Where-Object{$_ -match '^\s*Bytes :'})[0]; if($l -and $l -match 'Bytes :\s+(\d+)'){[math]::Round([int64]$Matches[1]/1GB,2)}else{0} }
-  $libs = (Get-Content $vdf | Select-String '"path"\s+"([^"]+)"').Matches | ForEach-Object { $_.Groups[1].Value -replace '\\\\','\' }
-  $libs | ForEach-Object { $common = Join-Path $_ 'steamapps\common'; if (Test-Path $common) { Get-ChildItem $common -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object { [PSCustomObject]@{ GB=(Get-DirGB $_.FullName); Game=$_.Name } } } } | Sort-Object GB -Descending
-}
-# Battle.net has no equivalent manifest - check its default install dir directly if present
-```
-```powershell
-# Windows-overhead context numbers - REPORT ONLY, never delete candidates (see NEVER-TOUCH)
-function Get-DirGB($p){ $o=robocopy $p NULL /L /S /NJH /NFL /NDL /BYTES /XJ /R:0 /W:0; $l=@($o|Where-Object{$_ -match '^\s*Bytes :'})[0]; if($l -and $l -match 'Bytes :\s+(\d+)'){[math]::Round([int64]$Matches[1]/1GB,2)}else{0} }
-[PSCustomObject]@{
-  WinSxSGB   = Get-DirGB 'C:\Windows\WinSxS'
-  HiberfilGB = if (Test-Path 'C:\hiberfil.sys') { [math]::Round((Get-Item 'C:\hiberfil.sys' -Force).Length/1GB,2) } else { 0 }
-  PagefileGB = if (Test-Path 'C:\pagefile.sys') { [math]::Round((Get-Item 'C:\pagefile.sys' -Force).Length/1GB,2) } else { 0 }
-  WindowsOld = Test-Path 'C:\Windows.old'
-}
+function Get-DirGB($p){ $o=robocopy $p NULL /L /S /NJH /NFL /NDL /BYTES /XJ /R:0 /W:0 /MT:4; $l=@($o|Where-Object{$_ -match '^\s*Bytes :'})[0]; if($l -and $l -match 'Bytes :\s+(\d+)'){[math]::Round([int64]$Matches[1]/1GB,2)}else{0} }
 ```
 
-```powershell
-# In-use probe - MANDATORY at scan time, before any group is listed as a candidate. A running
-# process holding a store open makes the group "in use": it is shown as such in the chart and the
-# listing, and never offered for deletion. 2026-10-21: Ollama (111G) was listed as a delete area
-# while ollama.exe was running, a model was loaded and 11 manifests had been written overnight;
-# only Joe's "are you sure im not using the ollama models?" caught it. Sizes of a live store also
-# drift during a session (78 to 112G there), so re-size it just before any later card.
-Get-Process ollama*, python*, pythonw*, java*, node*, cargo*, rustc*, docker*, com.docker* -ErrorAction SilentlyContinue | Select-Object Name, Id, StartTime, Path
-Get-CimInstance Win32_Process -Filter "Name='python.exe' OR Name='pythonw.exe' OR Name='java.exe' OR Name='node.exe' OR Name='ollama.exe'" | Select-Object ProcessId, Name, CommandLine
-if (Get-Command ollama -ErrorAction SilentlyContinue) { ollama ps }   # models currently loaded
-```
+### In-use probe (mandatory before any group is listed as a candidate)
 
-Match each candidate group's path (a `.venv`/`venv`, `~/.ollama`, `~/.cache/huggingface`, whisper,
-a Gradle cache) against the Path / CommandLine / working directory of those processes, using the
-check in `gate.md` ("Mtime alone is not last-use evidence"). Do not restate that check here, run it
-per candidate at scan time instead of waiting for the delete card. Also grep the repos under
-`~/` for scripts that call a local model by name (e.g. `rg -l "qwen|mistral|llama" --glob "*.{js,mjs,py,ts}"`
-scoped to the dev roots, never `~/` whole) - a store with no process right now can still be the
-backing for a scheduled script. A hit marks the group "in use" and the listing names the process
-or the file:line that holds it. The gate.md check still runs again at card time as the second look.
+A running process holding a store open makes the group "in use": it is shown as such in the chart and the
+listing, and never offered for deletion. 2026-10-21: Ollama (111G) was listed as a delete area while ollama.exe
+was running, a model was loaded and 11 manifests had been written overnight; only Joe's "are you sure im not using
+the ollama models?" caught it. Sizes of a live store also drift during a session (78 to 112G there), so re-size it
+just before any later card. The script's `FACT proc` lines are the process list. NEVER run `ollama ps` on the
+scan path: it auto-starts the Ollama server (2026-12-15).
 
-### Second-pass drill-down
-
-After the initial scan, drill into the **top-3 dirs (home or LocalAppData) exceeding 2GB**:
-
-```powershell
-function Get-DirGB($p){ $o=robocopy $p NULL /L /S /NJH /NFL /NDL /BYTES /XJ /R:0 /W:0; $l=@($o|Where-Object{$_ -match '^\s*Bytes :'})[0]; if($l -and $l -match 'Bytes :\s+(\d+)'){[math]::Round([int64]$Matches[1]/1GB,2)}else{0} }
-Get-ChildItem '<dir>' -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object { [PSCustomObject]@{ GB=(Get-DirGB $_.FullName); Dir=$_.Name } } | Sort-Object GB -Descending | Select-Object -First 10
-```
-
-Hard cap: 3 dirs max regardless of how many exceed the threshold.
+Match each candidate group's path (a `.venv`/`venv`, `~/.ollama`, `~/.cache/huggingface`, whisper, a Gradle
+cache) against the Path / CommandLine / working directory of those processes, using the check in `gate.md`
+("Mtime alone is not last-use evidence"). Do not restate that check here, run it per candidate at scan time
+instead of waiting for the delete card. Also grep the repos under `~/` for scripts that call a local model by name
+(e.g. `rg -l "qwen|mistral|llama" --glob "*.{js,mjs,py,ts}"` scoped to the dev roots, never `~/` whole, 120 s cap) -
+a store with no process right now can still be the backing for a scheduled script. A hit marks the group "in use" and
+the listing names the process or the file:line that holds it. The gate.md check still runs again at card time as the second look.
 
 ## Breakdown chart (every run, before ANY delete card, and again at the end)
 
@@ -172,8 +101,11 @@ meter, every row tagged in use / keep / next, and a "what went today" table, is 
 
 - Take used/free from `Get-PSDrive C` or `Get-Volume C` at chart time, never a figure carried over
   from an earlier scan. A stale used-figure is where that 80G "gap" came from.
-- If the unattributed remainder is over ~10% of used, run another sizing pass before showing the
-  chart, so it doesn't show a mystery bar.
+- Use the script's `ATTRIBUTED` line and name the remainder honestly (Windows, pagefile, protected dirs
+  not sized, `NOT FINISHED` paths) so it is not a mystery bar. Do not hold the chart or the first card
+  for a second sizing pass: if the remainder is over ~10% of used and a `NOT FINISHED` path or an unsized
+  big dir explains it, run `-Mode drill` on that one dir (seconds) and redraw. The attributed sum can
+  exceed used (robocopy counts hardlinks in full): say so on the chart instead of rescanning.
 - Mark every delete candidate on its row, as a chip, with its evidence in the tooltip. That way the
   delete cards that follow match rows Joe has already seen.
 - After the deletes, re-push the same slug: current free space vs the 30% target, freed today
@@ -237,7 +169,7 @@ At END of scan, append any new KNOWN-SAFE spots, NEVER-TOUCH additions, or a SCA
 
 ## KNOWN SAFE-TO-DELETE (regenerates / re-downloadable)
 
-- Gradle cache `~/.gradle\caches` (~16G here, the biggest single win) - re-downloads on next build.
+- Gradle cache `~/.gradle\caches` (~16G here) - re-downloads on next build.
 - npm cache - `npm cache clean --force` (~4G). pnpm store - `pnpm store prune`. cargo registry `~/.cargo\registry` - re-downloads. pip cache - `pip cache purge`.
 - Docker: `docker system prune -a` (images/build cache; LocalAppData\Docker was ~15G here) - re-pulls. Confirm no needed images first.
 - `$env:TEMP\*` and `$env:LOCALAPPDATA\Temp\*` - temp files, regenerate. Age-filtered so items an app still has open are skipped by design, not just by `-ErrorAction SilentlyContinue`: `Get-ChildItem $env:TEMP -Force -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-2) } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue`.
@@ -245,7 +177,7 @@ At END of scan, append any new KNOWN-SAFE spots, NEVER-TOUCH additions, or a SCA
   The age filter is not enough on its own: a Claude session can park state it still needs in a Temp dir and then not write to it for days. 2026-10-30: this sweep deleted `Temp\ovh-trial\`, which held the S3 keys for a dashboard-a OVH lock test and was read by a check scheduled for 2026-11-12. The dashboard-a session had to read the keys back from OVH. So, before the delete card, list each named top-level Temp dir the sweep would remove (skip the random-hex and `tmp*` installer ones). Grep the dev roots (`C:\Users\tecno\Desktop\Projects`, `~/.claude`), plus `list_peers scope:"all"` session names, for each name. Exclude every hit, and name it on the card. Never assume a descriptive name like `ovh-trial` is scratch.
 - Recycle Bin - `Clear-RecycleBin -Force`.
 - Browser caches under `$env:LOCALAPPDATA\<Browser>\User Data\*\Cache` - regenerate.
-- Stale-project `node_modules` - `npm i` / `pnpm i` rebuilds. Build artifacts (`build/`, `.dart_tool/`, `dist/`, `.next/`, `target/`, `venv/`, `.venv/`) - regenerate. The build-artifact sweep step above is the biggest single win found so far (150G+ on 2026-07-19) - always run it, don't skip as optional.
+- Stale-project `node_modules` - `npm i` / `pnpm i` rebuilds. Build artifacts (`build/`, `.dart_tool/`, `dist/`, `.next/`, `target/`, `venv/`, `.venv/`) - regenerate. The `artifact` and `worktree` groups of `quick-scan.ps1` cover this; build output was the biggest single win found so far (150G+ on 2026-07-19), so never drop those groups.
 - Windows Update leftovers / `Windows.old` / Delivery Optimization - via `cleanmgr` or Storage Sense, not manual delete.
 - `.for_bepy/screenshots/` subfolders and loose legacy files older than 30 days - throwaway per-chat verification shots; nothing deletes them when a chat ends, so they only clear here. Report per-repo, oldest first; never touch `.portfolio-data/` (portfolio keepers, separate scope).
 - `C:\tmp\pw-*` (Playwright browser profiles from Claude verification runs) and `C:\tmp\*-target` / `LocalAppData\Temp\*-target` (Rust scratch CARGO_TARGET_DIRs from Claude sessions) - throwaway, rebuilt on the next run; confirm no cargo/node process holds them first. For the `C:\tmp` ones, Claude deletes each approved folder with its own per-path `Remove-Item -LiteralPath <full path> -Recurse -Force` (worked 2026-11-25). A wildcard or pipeline form over `C:\tmp` is refused by the harness's system-path block (not `destructive-command-guard`), so never compose one. If a per-path delete is refused anyway, hand Joe that exact per-path command instead. `LocalAppData\Temp\*-target` is not a drive-root child, so Claude may still delete that one per the gate. The same goes for `C:\Users\tecno\cargo-scratch\*`, the parallel-lane scratch targets `refs/builder-preamble.md` sends builders to (about 25 GB each; list any left over after a run).
@@ -261,61 +193,6 @@ At END of scan, append any new KNOWN-SAFE spots, NEVER-TOUCH additions, or a SCA
 
 Cap: 5 entries max. When at cap, drop the entry with the earliest date field before appending; if dates tie, drop the topmost entry. Never reorder remaining entries.
 
-- 2026-11-04: Joe asked for "both disks", so D: was scanned (scanning only; deletes still need the gate).
-  4 read-only sonnet scouts plus 2 verifiers. C: 293.8/930.5G free (31.6%, past the 30% target), so Joe
-  said to skip C: deletes (about 8G of candidates: Temp over 2 days 4G, sirbepy_tauri_kit target 2G, 3 idle
-  node_modules 2G). Ollama (112G) and Docker (40G) were in use. D: was 100% FULL (0.35G free): D:\cargo-target
-  is about 640G real (robocopy says 841G because it counts hardlinks in full), almost all in debug\deps
-  (650G apparent) and debug\incremental (117G, all under 9 days old). Verified safe, rebuild-cost only:
-  deps *.rcgu.o older than 7 days (about 125G really freed), superseded own test-binary variants (about
-  119G, 40G overlap with the first), 74G of dead cargo-target-* / scratch dirs, loop1025-target 21.7G (a
-  finished 2026-10-25 Conductor build, no references). Claude cannot delete under D:\, so it wrote
-  `skills/disk-doctor/d-cargo-sweep.ps1` (preview default, `-Apply` for Joe; refuses while cargo runs).
-  Facts worth reusing:
-  - Root cause of D: filling: every Rust project shares one target-dir (global ~/.cargo/config.toml), and
-    claude_conductor_lib builds a new incremental dir plus 5G of pdb per hash every 1-2 days.
-  - cargo-sweep is not installed; the script replaces it for this dir.
-  - A preview of all tiers takes about 5 min on the HDD while a build runs.
-  Result: Joe ran the sweep (tiers A to E), D: went from 0.35G to 341.1G free (36.6%), confirmed by Get-Volume
-  after. loop1025-target, the three cargo-target-* siblings and pomodoro are gone, claude_conductor_lib
-  incremental dirs 34 to 11. Lessons:
-  - The "-Apply refuses while cargo runs" check is a real blocker here: 7 claude_usage_in_taskbar chats keep
-    starting `cargo test --lib` (python from bash, a /test step), so asking them to pause did not hold, and one
-    started a test 2 minutes after the notice. Joe's wait-loop one-liner is what got the sweep to start.
-  - The auto-mode classifier denies Claude killing other chats' cargo/rustc ("interferes with workloads"),
-    so Claude cannot run -Apply when a build is live; it needs an allow rule or Joe running it.
-  - A Bash/PowerShell command whose text contains `rd /s` (even inside a -match string) trips the system-path
-    Remove-Item block; keep such strings out of read-only checks.
-- 2026-11-10: C: free 231.2/930.5G (24.9%) at start, 314.0G (33.7%) after, +82.8G. 4 read-only sonnet scouts
-  (system sweep, repo inventory, deep storage + Claude app footprint, wedding_dj footprint), then 3 independent
-  reviewers on the Ollama list. Deleted (each approved on a card): 7 Ollama models ~67G (EuroLLM 22B and 9B,
-  gpt-oss:20b, mistral-small3.2:24b, ministral-3:14b and 8b, qwen3:8b), Claude desktop app (Store MSIX, removed
-  with Remove-AppxPackage, plus Roaming\Claude 10.6G; nothing else depended on it) ~10.9G, Temp older than 7 days
-  4.9G, build dirs idle 21+ days in 7 repos ~4.6G (revaire-mobile build and .dart_tool, revaire-server and
-  dead_internet and video_script_assistant node_modules, 2 venvs), wedding_dj (2 unpushed commits pushed first,
-  verified equal to origin) plus its Mixxx AppData folders. Kept: qwen3.8:27b (rodge routes.ts:14 hard-codes it as
-  the local model, and all 3 reviewers said keep), gemma4:26b-a4b, gemma4:e4b and qwen3-embedding (reviewers
-  split), qwen3.5:9b, bge-m3. Joe's old todo said keep qwen3:8b, but the live n8n workflows name only qwen3.5:9b.
-  Not done: Blender, loopMIDI + teVirtualMIDI64 (msiexec exit 1603, no elevation) and the SYSTEM-owned 170M
-  `ProgramData\Claude\Logs\cowork-service.log` need an admin shell; Joe declined Twine and DeepCool (probably his
-  cooler display). Roblox, Clipchamp and the stt-sidecar .venv were not selected. Facts worth reusing:
-  - `msiexec /x ... /qn` from this shell fails with 1603 for per-machine installs; hand Joe an elevated
-    `Start-Process powershell -Verb RunAs` one-liner instead of retrying.
-  - A removed Store app can leave `chrome-native-host.exe` running from `Packages\<app>\LocalCache`; stop that
-    process before deleting the package folder.
-  - Repos and Downloads are not where the space is: 102 project entries total 68.5G (48.9G build output, nearly
-    all in active repos); Downloads was 0.53G. Stale whole-repo deletes free well under 1G.
-  - A push from a retiring repo needs `push-gate.py mark ... --skip-skill-check "<Joe's approval>"`, and the
-    first push of a session needs `snippets/auto-commit.md` read.
-  - 2026-11-11 follow-up (Joe wants room for a 100 GB game on C:, about 379 GB free before for 30% after): D: scan
-    found D: an HDD at 157.6G free, with `D:\cargo-target` about 440G real that the auto sweep only keeps level.
-    Claude deleted cargo-scratch subchats-main + subcap and Clipchamp data (+20.7G); two reviewers then advised
-    against the proposed C:\tmp and D: delete block (cargo-target-c is a working dir, cueline builds into
-    cargo-target-cueline), and Joe kept Roblox, cc-target and the gemma4 models ("are we 100% sure about gemma?":
-    no, the reviewers split). Without those, C: ends near 23% after the game. Never put a whole folder on a card
-    unless Joe selected it: Roblox whole was offered as a card option, never approved.
-  - The Rodge chat's first Ollama verdict wrongly said to delete qwen3.8:27b; the reviewers caught the hard-coded
-    default. Run independent reviewers on a delete list that rests on one chat's reading of the code.
 - 2026-11-15 (evening): C: was at 4.2/930.5G free (12G at start) after a 128G game plus about 50G/day of Conductor
   sub builds. Joe was in a hurry, so no chart, and the two sonnet scouts were stopped part-way. Claude sized the
   likely spots itself: Docker 48.6G and Ollama 47.9G (both in use), cc-target 20.6G and cargo-target-c 15.1G
@@ -324,7 +201,7 @@ Cap: 5 entries max. When at cap, drop the entry with the earliest date field bef
   asset-vault. 22 idle ones (newest file 4.4h+, no process naming the sub folder, no reparse points) went on one
   card and were deleted: C: 4.18 to 169.81G free (+165.6G, 0 paths left). Skipped 7 (touched under 3h or named
   by a process). Facts worth reusing:
-  - Go straight to the `worktree-target` group (project memory conductor-sub-target-dirs-fill-c); it refills
+  - Go straight to the Conductor worktree `target` dirs (now the `worktree` group of `quick-scan.ps1`, which sizes whole worktree dirs; project memory conductor-sub-target-dirs-fill-c); it refills
     about 50G/day until todo pc-1757 ships. Skipping the broad scan is right when C: is under 5% free.
   - The auto-mode classifier denied a Temp `Remove-Item` pipeline (hex/tmp names, 2 days) even after the card
     was approved, but allowed a per-path `Remove-Item -LiteralPath` loop over an explicit list file.
@@ -336,7 +213,7 @@ Cap: 5 entries max. When at cap, drop the entry with the earliest date field bef
   (pinned by barnahus, mindful, zng-app builds). Pagefile is 30G and machine peak use 3.9G of 31.7G RAM, so
   capping it near 8G would free about 20G (system setting, not offered as a delete). Facts worth reusing:
   - A scout left a scratch file `C:\tmp\__sweep_unused.xml` (55 KB) that Claude cannot delete (drive-root block).
-  - After the worktree-target sweep, all other C: build output is under 21 days old; real headroom is the
+  - After the 2026-11-15 worktree `target` sweep, all other C: build output is under 21 days old; real headroom is the
     128G game and the pagefile, not caches.
 - 2026-12-15: C: 85.6G free (9.2%) at start, 148.0G after (other sessions also freed space during the hour-long scan). 1 sonnet scout, chart `c-drive-storage-map`.
   Deleted (each approved): 6 idle Conductor sub `target` dirs 18.3G (newest file 11-23), 6 repos' screenshots over 30 days
@@ -367,3 +244,12 @@ Cap: 5 entries max. When at cap, drop the entry with the earliest date field bef
   cargo-target-c 35.7G once Joe said he is done with the taskbar widget and pomodoro. Kept: cargo-scratch ceb7895b 7.5G
   (its sub worktree exists). Remaining headroom is in use or protected: Granblue Relink 128G, Docker 48.6G, Ollama 47.9G,
   Conductor sub worktrees 42G. Pomodoro has no cache left on C: (its app data is the installed app).
+- 2026-12-23 (speed rewrite, nothing deleted): a /disk-doctor run had gone 70+ minutes with no card (Joe: "its been over an hour / i cant live like htis").
+  Cause, from its transcript: 1 scout, about 30 sequential command blocks, each a whole-tree `robocopy /S` (home 600 s tool timeout then 337 s,
+  Desktop\Projects 202 s, conductor worktrees 145+108+110 s, Temp 327 s, artifact walk 405 s, screenshots 260 s) with an LLM turn between each and no caps.
+  Fix: `quick-scan.ps1` (parallel pool, per-path timeout, 420 s budget, streamed TSV, `-Mode drill|idle`), no scout on the fast path. Measured on this PC
+  with other sessions' cargo builds running: 2,169 paths in 303 s (v1: 750 skipped, 880 tiny C:\tmp dirs queued ahead of Program Files), then 188 s, 204 s
+  and 233 s after reordering (0 timeouts, 0 skipped; a 300 s run under heavier load finished only 973 paths, hence the 420 s budget); `-Mode idle` 1 to 3 s, `-Mode drill` 2 s. C: had 84.7 of 930.4G free; non-overlapping attributed 842G.
+  Biggest rows: Conductor worktrees 286G over 463 dirs (14.5G top), Docker vhdx 69.3G, Ollama 47.9G (running), Temp 21.3G, .cache 22.1G, pagefile 38G, HELLDIVERS 2 23G.
+  - robocopy `/MT:4` plus a 4-wide pool is gentle enough to run beside builds; `/MT:8` serial walks were not faster than a pool of small tasks.
+  - A .NET `EnumerateFiles` size walk was 2x slower than robocopy /L on Temp (92 s vs 48 s for 817k files): keep robocopy.
