@@ -18,3 +18,7 @@ Add `*_tests.*` to the basename patterns in the classifier the check uses (see d
 
 ## Acceptance
 `commit-pathspec.sh` on a pathspec with a `x_tests.rs` file passes the coverage-tests check without `--force`.
+
+## Notes
+
+- 2026-12-23: added *_tests.* to is_test_path and find_recent_local_test's glob list in commit-pathspec.sh, docs in SKILL.md and by-hand.md; tests in test_commit_pathspec.sh (red proven with tools/red-check.ps1).

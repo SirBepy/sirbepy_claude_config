@@ -1047,8 +1047,10 @@ is_test_path() {
   base=$SP_BASE
   # *-probe.* / *-unit.*: countoff's own convention, a repo that keeps every test
   # under verify/ as *-probe.cjs and *-unit.mjs instead of any basename pattern already covered.
+  # *_tests.*: Rust's `#[cfg(test)] #[path = "idle_tests.rs"] mod tests;` sibling file, which a
+  # pathspec can list on its own without the parent that holds the cfg(test) line.
   case "$base" in
-    test_*|*_test.*|*.test.*|*.spec.*|*-probe.*|*-unit.*) return 0 ;;
+    test_*|*_test.*|*_tests.*|*.test.*|*.spec.*|*-probe.*|*-unit.*) return 0 ;;
   esac
   # */verify/*: the path-segment half of the same countoff convention.
   case "/$1/" in
@@ -1096,7 +1098,7 @@ find_recent_local_test() {
     esac
     candidates+=("$f")
   done < <(git_c ls-files -z --others -- \
-    ':(glob)**/test_*' ':(glob)**/*_test.*' ':(glob)**/*.test.*' ':(glob)**/*.spec.*' \
+    ':(glob)**/test_*' ':(glob)**/*_test.*' ':(glob)**/*_tests.*' ':(glob)**/*.test.*' ':(glob)**/*.spec.*' \
     ':(glob)**/*-probe.*' ':(glob)**/*-unit.*' \
     ':(glob)**/test/**' ':(glob)**/tests/**' ':(glob)**/__tests__/**' ':(glob)**/spec/**' ':(glob)**/verify/**' \
     ':(exclude,glob)**/node_modules/**' ':(exclude,glob)**/.dart_tool/**' \

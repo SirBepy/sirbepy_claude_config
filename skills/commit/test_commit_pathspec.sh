@@ -2035,6 +2035,32 @@ for spelling in False 0 no off; do
   fi
 done
 
+# --- a Rust `*_tests.rs` sibling counts as a test file: the parent pulls it in with
+# `#[cfg(test)] #[path = "idle_tests.rs"] mod tests;`, so a pathspec can list the sibling and its
+# source without any `*_test.*` name and without the parent's own cfg(test) line ---
+r92=$(new_repo); tmp_dirs+=("$r92")
+mkdir -p "$r92/src"
+printf 'pub fn idle() -> bool {\n    true\n}\n' > "$r92/src/idle.rs"
+printf 'use super::*;\n\nfn idle_is_true() {\n    assert!(idle());\n}\n' > "$r92/src/idle_tests.rs"
+branch=$(git -C "$r92" rev-parse --abbrev-ref HEAD)
+sha=$(git -C "$r92" rev-parse HEAD)
+out=$("$cp" -C "$r92" --expect-branch "$branch" --expect-sha "$sha" -m "idle plus its tests sibling" -- src/idle.rs src/idle_tests.rs 2>&1); rc=$?
+check "a pathspec with a *_tests.rs sibling passes the coverage-tests check without --force (todo 1349)" \
+  0 'coverage-tests-check\] clean' 'REFUSED|OVERRIDDEN' "$out" "$rc"
+printf 'use super::*;\n\nfn idle_stays_true() {\n    assert!(idle());\n}\n' > "$r92/src/idle_tests.rs"
+sha=$(git -C "$r92" rev-parse HEAD)
+out=$("$cp" -C "$r92" --expect-branch "$branch" --expect-sha "$sha" -m "tests sibling alone" -- src/idle_tests.rs 2>&1); rc=$?
+check "a *_tests.rs sibling listed on its own is not refused as an untested source file (todo 1349)" \
+  0 'coverage-tests-check\] clean' 'REFUSED|OVERRIDDEN' "$out" "$rc"
+# The pattern must stay a basename match: a source file that merely contains "tests" is still source.
+r93=$(new_repo); tmp_dirs+=("$r93")
+printf 'pub fn attests() {}\n' > "$r93/attests.rs"
+branch=$(git -C "$r93" rev-parse --abbrev-ref HEAD)
+sha=$(git -C "$r93" rev-parse HEAD)
+out=$("$cp" -C "$r93" --expect-branch "$branch" --expect-sha "$sha" -m "plain source" -- attests.rs 2>&1); rc=$?
+check "attests.rs is still a source file that needs a test (todo 1349)" \
+  1 'coverage-tests-check\] REFUSED' '' "$out" "$rc"
+
 if [ "$fail" -eq 0 ]; then
   echo "ALL PASS"
 else
