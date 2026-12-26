@@ -43,9 +43,6 @@ ARCHIVE_HEADER = "| slug | surface | tag | lane | verdict | joe | todo | decline
 EXAMINE_CAP = 40
 IDLE_GAP_S = 600
 LATER_FIX_DAYS = 21
-# A call younger than this with no later round has had no time to show an outcome, so it is
-# judged on its reasoning at the time (Joe, 2026-11-13: keep calls of every age).
-FRESH_DAYS = 7
 CAPS = {"chats": 20, "clusters": EXAMINE_CAP, "complaints": 20, "git": 15, "logs": 30}
 # `other` holds every transcript that neither owns a decisions log nor is a logged sub (gate
 # chats, helper processes, plain CLI chats). Counting those as `main` put 499 chats in the main
@@ -222,7 +219,7 @@ def parse_decisions(text, path):
         line = line.rstrip("\r")
         m = _HEADER.match(line)
         if m:
-            cur = {"n": int(m.group(1)), "kind": m.group(2), "date": m.group(3),
+            cur = {"n": int(m.group(1)), "kind": m.group(2), "date": m.group(3), "line": lineno,
                    "label": m.group(4).strip(), "fields": {}, "lines": {}}
             entries.append(cur)
             field = None
@@ -245,7 +242,10 @@ def parse_decisions(text, path):
     for e in entries:
         f = {k: "\n".join(v).strip() for k, v in e["fields"].items()}
         out.append({
-            "n": e["n"], "kind": e["kind"], "date": e["date"], "label": e["label"],
+            "n": e["n"], "kind": e["kind"], "date": e["date"], "label": e["label"], "line": e["line"],
+            # The header holds only date, kind and label; a receipt for what an entry says quotes
+            # the first line of its question (card) or its decisions (finish).
+            "text_line": e["lines"].get("Question") or e["lines"].get("Decided") or e["line"],
             "sub": f.get("Sub") or None, "question": f.get("Question", ""),
             "answer": f.get("Answer", ""), "answer_line": e["lines"].get("Answer"),
             "decided": f.get("Decided", ""),
@@ -466,7 +466,7 @@ def _cluster_record(es, scope, today, thread):
         "later_entries": [],
         "entries": [{"source": x.get("source", "card"), "ref": x["ref"], "date": x["date"],
                      "question": x.get("question", ""), "answer": x.get("answer", ""),
-                     "superseded": bool(x.get("superseded"))} for x in es],
+                     "sub": x.get("sub"), "superseded": bool(x.get("superseded"))} for x in es],
     }
 
 
@@ -540,7 +540,8 @@ def _cluster_tokens(c):
 
 def decision_pool(decision_entries):
     """Every decisions-log entry, of any date and kind, as a later-entry candidate: a call is
-    often undone by a finish entry or a card in another sub's log."""
+    often undone by a finish entry or a card in another sub's log. An entry carries the scope of
+    the chat that owns its log (None when that chat is gone); an unscoped entry never attaches."""
     pool = []
     for e in decision_entries:
         if e["kind"] == "card":
@@ -548,7 +549,9 @@ def decision_pool(decision_entries):
         else:
             text = f"{e['label']} {e['decided']} {e['ruled_out']}"
         pool.append({"source": "decisions-log", "ref": e["ref"], "date": e["date"], "kind": e["kind"],
-                     "text": " ".join(text.split()), "scope": None})
+                     "text": " ".join(text.split()), "scope": e.get("scope"), "sub": e.get("sub"),
+                     "file": str(e["ref"]).rpartition("#")[0],
+                     "line": e.get("text_line") or e.get("line") or 1})
     return pool
 
 
@@ -557,24 +560,32 @@ def attach_later_entries(clusters, pool, cap=5):
     not part of the cluster, that share at least 3 words and half of their own words with it.
     The match is lexical, so an undo phrased in other words is missed and an unrelated item
     that reuses the product's terms can appear; the ruling reads them as evidence to weigh.
-    A doc line only matches a cluster of its own scope; log entries match any scope."""
+    Every candidate must be of the cluster's own scope: a log entry whose scope is unknown is left
+    out, since its words may belong to another repo. The finish entry of the sub that made the
+    call is skipped: it describes the job that made the call, not what happened to it. One main
+    chat's log holds many subs, so a later sub's finish in the same log still counts. A doc line
+    dated the call's own day stays in, since a same-day undo is dated that day too."""
     for p in pool:
         p.setdefault("tokens", _tokens(p["text"]))
     for c in clusters:
         if not c["examined"]:
             continue
         own = {_norm_ref(e["ref"]) for e in c["entries"]}
+        own_subs = {e["sub"] for e in c["entries"] if e.get("sub")}
         toks = _cluster_tokens(c)
         found = []
         for p in pool:
             if p["date"] < c["first_date"] or _norm_ref(p["ref"]) in own:
                 continue
-            if p.get("scope") not in (None, c["scope"]) or not _overlap(p["tokens"], toks, min_shared=3):
+            if p.get("scope") != c["scope"] or not _overlap(p["tokens"], toks, min_shared=3):
+                continue
+            if p["kind"] == "finish" and p.get("sub") and p["sub"] in own_subs:
                 continue
             found.append((len(p["tokens"] & toks), p))
         found.sort(key=lambda x: (-x[0], x[1]["date"], _ref_key(x[1]["ref"])))
-        c["later_entries"] = [{"source": p["source"], "ref": p["ref"], "date": p["date"], "kind": p["kind"],
-                               "shared_words": n, "text": p["text"][:240]} for n, p in found[:cap]]
+        c["later_entries"] = [{"source": p["source"], "ref": p["ref"], "file": p["file"], "line": p["line"],
+                               "date": p["date"], "kind": p["kind"], "shared_words": n, "text": p["text"][:240]}
+                              for n, p in found[:cap]]
 
 
 def link_outcomes(clusters, complaints, commits_by_scope):
@@ -596,6 +607,9 @@ def link_outcomes(clusters, complaints, commits_by_scope):
         for cm in commits_by_scope.get(c["scope"], ()):
             day = cm["date"].date().isoformat() if cm["date"] else ""
             if day < c["first_date"]:
+                continue
+            # The FEAT that built the call is the call itself; only a FIX or a REVERT shows it went wrong.
+            if (cm.get("class") or _commit_class(cm["subject"])) not in ("fix", "revert"):
                 continue
             subject = re.sub(r"^[A-Z]+:\s*", "", cm["subject"])
             if _overlap(_tokens(subject), toks):
@@ -1181,6 +1195,8 @@ def gate(rows, clusters, rundir, scopes, projects_dir, allow_all_keep):
         if (isinstance(r.get("decision"), str) and isinstance(r.get("alternative"), str)
                 and r["decision"].strip() and _alnum(r["decision"]) == _alnum(r["alternative"])):
             fails.append((2, slug, "alternative repeats the decision"))
+        if r.get("superseded") is not None and verdict != "KEEP":
+            fails.append((3, slug, "superseded is only for a KEEP row"))
         if "verdict" in r and verdict not in ("KEEP", "CHANGE-CANDIDATE"):
             fails.append((3, slug, f"verdict {verdict!r}"))
         if "basis" in r and r["basis"] not in BASES:
@@ -1188,18 +1204,26 @@ def gate(rows, clusters, rundir, scopes, projects_dir, allow_all_keep):
         if (r.get("basis") == "outcome" and isinstance(r.get("receipt"), dict)
                 and "none_searched" in r["receipt"]):
             fails.append((4, slug, "receipt: an outcome basis needs the outcome's file:line, not none_searched"))
-        for key in ("receipt", "alt_receipt"):
-            # An optional alt_receipt sent as JSON null means "none", same as check-receipts.
-            if key not in r or (key == "alt_receipt" and r[key] is None):
+        for key in ("receipt", "alt_receipt", "superseded"):
+            # An optional alt_receipt or superseded sent as JSON null means "none", same as check-receipts.
+            if key not in r or (key != "receipt" and r[key] is None):
                 continue
             rec = r[key]
             err = _receipt_shape(rec, allow_none=(key == "receipt" and verdict == "KEEP"))
+            if not err and key == "superseded" and "none_searched" in rec:
+                err = "the undoing entry needs its file:line"
             if err:
                 fails.append((4, slug, f"{key}: {err}"))
                 continue
             if "none_searched" in rec:
                 continue
             err = _receipt_content(rec)
+            if not err and key == "superseded":
+                # The waiver it buys holds only for an entry the dump itself attached to this call.
+                c = by_id.get(r["cluster"]) if isinstance(r.get("cluster"), str) else None
+                later = {(_norm_ref(str(x.get("file"))), x.get("line")) for x in (c or {}).get("later_entries") or []}
+                if (_norm_ref(str(rec["file"])), rec["line"]) not in later:
+                    err = "not one of this cluster's later_entries (file and line)"
             if err:
                 fails.append((5, slug, f"{key}: {err}"))
             elif key == "receipt" and verdict == "CHANGE-CANDIDATE" and not _change_file_ok(
@@ -1213,8 +1237,10 @@ def gate(rows, clusters, rundir, scopes, projects_dir, allow_all_keep):
                 continue
             core = _reason_core(wf, r)
             reasons.append((slug, core, _tokens(core)))
-            # A reason why the alternative loses names something from that alternative.
-            if isinstance(r.get("alternative"), str) and not _shares_word(core, r["alternative"]):
+            # A reason why the alternative loses names something from that alternative; a superseded
+            # call lost because a later entry undid it, which names nothing of the alternative.
+            if (r.get("superseded") is None and isinstance(r.get("alternative"), str)
+                    and not _shares_word(core, r["alternative"])):
                 fails.append((6, slug, "why_fails shares no word with its own alternative"))
     flagged = set()
     for i, (slug_a, core_a, tok_a) in enumerate(reasons):
@@ -1229,12 +1255,16 @@ def gate(rows, clusters, rundir, scopes, projects_dir, allow_all_keep):
 
     keep = sum(1 for r in rows if r.get("verdict") == "KEEP")
     change = sum(1 for r in rows if r.get("verdict") == "CHANGE-CANDIDATE")
-    need = max(1, math.ceil(0.1 * len(rows)))
+    # A superseded call is settled by a later entry, so it can never be a CHANGE-CANDIDATE and is
+    # not part of what the 10% floor measures.
+    sup = sum(1 for r in rows if r.get("verdict") == "KEEP" and r.get("superseded") is not None)
+    live = len(rows) - sup
+    need = max(1, math.ceil(0.1 * live)) if live else 0
     if change < need and not allow_all_keep:
         fails.append((7, "-", f"{change} CHANGE-CANDIDATE rows, need at least {need} (or --allow-all-keep)"))
 
     lines = [f"FAIL rule {rule} {slug}: {msg}" for rule, slug, msg in fails]
-    last = f"KEEP={keep} CHANGE={change}"
+    last = f"KEEP={keep} CHANGE={change} SUPERSEDED={sup}"
     if allow_all_keep:
         last += f" (all-keep allowed: {allow_all_keep})"
     lines.append(last)
@@ -1255,6 +1285,9 @@ _DATE = re.compile(r"\b(20\d{2}-\d{2}-\d{2})\b")
 SKIP_DIRS = frozenset(("node_modules", ".git", "target", "dist", "build", ".venv", "venv",
                        "worktrees", "__pycache__", ".next"))
 LOG_DEPTH = 3
+# One depth for finding a log folder and for listing its files, so a folder that qualifies is
+# never listed empty (`<app>/logs/sub/x.log` is two levels down).
+LOG_FOLDER_DEPTH = 2
 _MARK_NAME = re.compile(r"\(([A-Z][a-z]+)(?:, \d{4}-\d{2}-\d{2})?\)")
 _MARK_CLAUDE = re.compile(r"Claude's call")
 # The code has no people list, so a mark counts only when the name is on this explicit list (the
@@ -1328,7 +1361,7 @@ def _log_rows(scope, logs):
 def extra_log_rows(scope, folders, skip=()):
     """The --logs folders Joe named, with their own cap so repo build logs never crowd them out."""
     skip = {_norm(_real(r["path"])) for r in skip if r.get("kind") == "log"}
-    logs = [p for d in folders for p in _log_files(d, 1) if _norm(_real(p)) not in skip]
+    logs = [p for d in folders for p in _log_files(d, LOG_FOLDER_DEPTH) if _norm(_real(p)) not in skip]
     return _log_rows(scope, logs)
 
 
@@ -1355,7 +1388,7 @@ def app_log_folders(scope, roots=None):
         except OSError:
             continue
         for d in kids:
-            if d.is_dir() and app in re.sub(r"[^a-z0-9]", "", d.name.lower()) and _log_files(d, 2):
+            if d.is_dir() and app in re.sub(r"[^a-z0-9]", "", d.name.lower()) and _log_files(d, LOG_FOLDER_DEPTH):
                 found.append(str(d))
     return found
 
@@ -1403,7 +1436,7 @@ def dated_doc_lines(scope, today=None):
             day = max(own) if own else heading_day
             if day and len(s) >= 20:
                 out.append({"source": "decision-doc", "ref": f"{p}:{n}", "date": day, "kind": "doc-update",
-                            "text": s[:300], "scope": scope})
+                            "text": s[:300], "scope": scope, "file": str(p), "line": n})
     return out
 
 
@@ -1697,7 +1730,7 @@ def cmd_dump(args):
     # Listed once, under the first scope, whether or not that scope's folder exists.
     if extra_logs and scopes:
         listed = {_norm(_real(r["path"])) for r in sources if r.get("kind") == "log"}
-        found = len({_norm(_real(p)) for d in extra_logs for p in _log_files(d, 1)} - listed)
+        found = len({_norm(_real(p)) for d in extra_logs for p in _log_files(d, LOG_FOLDER_DEPTH)} - listed)
         sources += extra_log_rows(scopes[0], extra_logs, sources)
         if found > CAPS["logs"]:
             warnings.append(f"--logs: {found} log files found, only the newest {CAPS['logs']} are listed")
@@ -1705,6 +1738,8 @@ def cmd_dump(args):
         print(f"WARNING: {w}", file=sys.stderr)
 
     link_outcomes(clusters, complaints, commits_by_scope)
+    for e in all_entries:
+        e["scope"] = scope_of(e["owner"]) if e["owner"] in top else None
     pool = decision_pool(all_entries)
     for sc in scopes:
         pool += dated_doc_lines(sc, now.date())
@@ -1789,7 +1824,7 @@ def _summary(out, args, scopes, now, start, files, archive_dir, unresolved_chats
           "Joe's card answers first; a sub's cards form one thread. Basis `outcome` only when a later round "
           "re-asks the same subject, the log marks the call closed, or a complaint or commit links to it "
           f"(`basis_why`, `outcome_links`); else `reasoning`, judged on the reasoning at the time "
-          f"(calls under {FRESH_DAYS} days old have had little time to show an outcome). `later_entries` "
+          "(no evidence of an outcome yet, at any age). `later_entries` "
           "lists later log or doc entries on the same subject.", "",
           "| receipt | rank | scope | source | thread | rounds | age days | basis | first entry: question -> answer |",
           "|---|---|---|---|---|---|---|---|---|"]

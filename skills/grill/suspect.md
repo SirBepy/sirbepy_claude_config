@@ -51,7 +51,7 @@ No receipt, no row.
 **L2 row** (`l2_rows.jsonl`, one per examined cluster, written by the main chat):
 
 ```
-{slug, cluster, scope, surface, decision, alternative, alt_receipt?, receipt, verdict, basis, why_fails?}
+{slug, cluster, scope, surface, decision, alternative, alt_receipt?, receipt, verdict, basis, why_fails?, superseded?}
 ```
 
 - `cluster`: the cluster `id`, copied exactly from `clusters.jsonl`.
@@ -67,6 +67,13 @@ No receipt, no row.
 - `why_fails`: required on KEEP, 20+ chars, one line on why the alternative loses. The gate
   fails it when it shares no word with the row's own `alternative`, or when two rows' reasons
   match once ids, paths and numbers are taken out (a template filled in per row).
+- `superseded`: optional, on a `KEEP` row only: the `{file, line, quote}` receipt of the later
+  entry (from the cluster's `later_entries`, which carry `file` and `line`) that undid or
+  re-scoped the call. The gate checks it like any receipt, refuses a `file` and `line` that is
+  not one of that cluster's `later_entries`, waives the word-overlap rule on
+  `why_fails` for that row (the 20 chars still apply), and leaves the row out of the 10% CHANGE
+  floor. Superseded rows never get the top-10 argue-for-change pass; they are archived as `kept`
+  with this receipt.
 
 **Candidate** (`candidates.jsonl`):
 

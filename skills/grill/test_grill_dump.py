@@ -720,13 +720,18 @@ class GateWorld:
     def write_clusters(self, n, examined=True):
         self.ids = [f"{self.dec}#D{i + 1}" for i in range(n)]
         recs = [{"id": cid, "scope": str(self.scope), "rank": i + 1, "examined": examined,
-                 "entries": [{"ref": cid}]} for i, cid in enumerate(self.ids)]
+                 "entries": [{"ref": cid}], "later_entries": [{"file": str(self.dec), "line": 4}]}
+                for i, cid in enumerate(self.ids)]
         recs.append({"id": f"{self.dec}#D99", "scope": str(self.scope), "rank": n + 1, "examined": False,
                      "entries": [{"ref": f"{self.dec}#D99"}]})
         write_lines(self.run / "clusters.jsonl", [json.dumps(r) for r in recs])
 
     def ev(self):
         return {"file": str(self.evidence), "line": 1, "quote": "median wait of a question sub"}
+
+    def later_ev(self):
+        """The later entry every cluster written by write_clusters carries."""
+        return {"file": str(self.dec), "line": 4, "quote": "keep the sidebar wide"}
 
     def row(self, i, verdict="KEEP", **kw):
         r = {"slug": f"slug-{i}", "cluster": self.ids[i], "scope": str(self.scope), "surface": "sidebar",
@@ -759,18 +764,18 @@ def test_gate_green_and_passing_variants():
     with tmpdir() as root:
         g = GateWorld(root)
         code, out = g.gate(g.valid())
-        assert code == 0 and "KEEP=2 CHANGE=1" in out.splitlines(), out
+        assert code == 0 and "KEEP=2 CHANGE=1 SUPERSEDED=0" in out.splitlines(), out
         # CHANGE receipt in its cluster's decisions log, and in a transcript.
         for rec in ({"file": str(g.dec), "line": 4, "quote": "Question: keep the sidebar"},
                     {"file": str(g.transcript), "line": 1, "quote": "keep the sidebar narrow"}):
             rows = g.valid()
             rows[2]["receipt"] = rec
             code, out = g.gate(rows)
-            assert code == 0 and "KEEP=2 CHANGE=1" in out.splitlines(), out
+            assert code == 0 and "KEEP=2 CHANGE=1 SUPERSEDED=0" in out.splitlines(), out
         rows = g.valid()
         rows[1]["alt_receipt"] = None                                       # optional, sent as null
         code, out = g.gate(rows)
-        assert code == 0 and "KEEP=2 CHANGE=1" in out.splitlines(), out
+        assert code == 0 and "KEEP=2 CHANGE=1 SUPERSEDED=0" in out.splitlines(), out
 
 
 def red(g, rows, rule, *extra):
@@ -927,7 +932,7 @@ def test_gate_rule7_rubber_stamp():
         assert math.ceil(0.1 * 20) == 2
         red(g, rows, 7)
         code, out = g.gate(rows, "--allow-all-keep", "every decision held up under the outcome data")
-        assert code == 0 and any(line.startswith("KEEP=19 CHANGE=1") for line in out.splitlines()), out
+        assert code == 0 and any(line.startswith("KEEP=19 CHANGE=1 SUPERSEDED=0") for line in out.splitlines()), out
         assert "every decision held up under the outcome data" in out
 
 
@@ -1253,9 +1258,9 @@ def bare_dump(root, scope, *extra, projects=None):
     return out
 
 
-def log_card(ref, date_, q, a, label="x"):
+def log_card(ref, date_, q, a, label="x", scope=None):
     return {"kind": "card", "date": date_, "ref": ref, "question": q, "answer": a, "label": label,
-            "decided": "", "ruled_out": ""}
+            "decided": "", "ruled_out": "", "scope": scope}
 
 
 def test_later_entries_from_other_logs_and_docs():
@@ -1267,12 +1272,15 @@ def test_later_entries_from_other_logs_and_docs():
         es = [dict(entry("L1#D1", "2026-10-20", "Should the chat get an undo toast button?",
                          "Yes add the undo toast button", scope=str(scope)), sub="S1", label="undo")]
         cs = grill_dump.cluster(es, today=TODAY)
+        sc = str(scope)
         pool = grill_dump.decision_pool([
-            log_card("L2#D5", "2026-10-20", "Remove the undo toast button?", "Yes remove the undo toast button"),
-            log_card("L2#D6", "2026-10-21", "Which colour for the tray icon?", "Green"),
-            log_card("L2#D1", "2026-10-01", "Should the undo toast button exist?", "Yes"),     # earlier: not later
+            log_card("L2#D5", "2026-10-20", "Remove the undo toast button?", "Yes remove the undo toast button",
+                     scope=sc),
+            log_card("L2#D6", "2026-10-21", "Which colour for the tray icon?", "Green", scope=sc),
+            log_card("L2#D1", "2026-10-01", "Should the undo toast button exist?", "Yes", scope=sc),  # earlier: not later
             {"kind": "finish", "date": "2026-10-22", "ref": "L3#D2", "question": "", "answer": "",
-             "label": "undo-sub", "decided": "Dropped the undo toast button after the redesign", "ruled_out": ""},
+             "label": "undo-sub", "decided": "Dropped the undo toast button after the redesign", "ruled_out": "",
+             "scope": sc},
         ])
         pool += grill_dump.dated_doc_lines(str(scope), TODAY)
         grill_dump.attach_later_entries(cs, pool)
@@ -1289,7 +1297,10 @@ def test_later_entries_from_other_logs_and_docs():
         w = build_world(root / "w")
         out = root / "run"
         dump_world(w, out)
-        assert all("later_entries" in c and "basis_why" in c for c in read_jsonl(out / "clusters.jsonl"))
+        got = read_jsonl(out / "clusters.jsonl")
+        assert got and all(c["later_entries"] == [] for c in got if not c["examined"])
+        assert {c["basis_why"] for c in got} <= {None, "reask", "closed", "complaint", "commit"}
+        assert any(c["basis_why"] for c in got)
 
 
 def test_goal_source_is_newest_dated_doc():
@@ -1459,6 +1470,7 @@ def test_sources_cover_design_docs_and_app_log_folders():
                     os.environ[k] = v
         logs = [Path(r["path"]).name for r in read_jsonl(out / "sources.jsonl") if r["kind"] == "log"]
         assert logs == ["app.log"]
+        assert [r["via"] for r in read_jsonl(out / "sources.jsonl") if r["kind"] == "log"] == ["app-name"]
         logs2 = [Path(r["path"]).name for r in read_jsonl(out2 / "sources.jsonl") if r["kind"] == "log"]
         assert logs2 == ["daemon.log"]                                     # --logs still wins, no auto search
 
@@ -1513,6 +1525,172 @@ def test_other_chats_split_by_how_they_started():
         assert starts == ["gate", "plain", "scheduled"]
         summary = (out / "summary.md").read_text(encoding="utf-8")
         assert f"| {scope} | gate | 1 |" in summary and f"| {scope} | scheduled | 1 |" in summary
+
+# ---------------------------------------------------------------- 14. round 2 reviewer fixes
+
+def test_implementing_commit_is_not_an_outcome():
+    es = [dict(entry("L#D1", "2026-10-01", "Where should the undo toast sit?", "Bottom of the chat"),
+               sub="S", label="undo")]
+
+    def commits(*items):
+        return {"S": [{"sha": ch * 40, "date": datetime(2026, 10, day, tzinfo=timezone.utc), "subject": subj}
+                      for ch, day, subj in items]}
+
+    c = grill_dump.cluster(es, today=TODAY)[0]
+    grill_dump.link_outcomes([c], [], commits(("a", 1, "FEAT: undo toast sits at the bottom of the chat")))
+    assert (c["basis_hint"], c["basis_why"], c["outcome_links"]) == ("reasoning", None, [])   # it built the call
+    c = grill_dump.cluster(es, today=TODAY)[0]
+    grill_dump.link_outcomes([c], [], commits(("a", 1, "FEAT: undo toast sits at the bottom of the chat"),
+                                              ("b", 4, "FIX: undo toast moved off the bottom of the chat")))
+    assert (c["basis_hint"], c["basis_why"]) == ("outcome", "commit")
+    assert [x["ref"] for x in c["outcome_links"]] == ["bbbbbbb"]
+    c = grill_dump.cluster(es, today=TODAY)[0]
+    grill_dump.link_outcomes([c], [], commits(("c", 5, "REVERT: undo toast at the bottom of the chat")))
+    assert c["basis_why"] == "commit"
+
+
+def test_log_later_entries_carry_file_and_line():
+    with tmpdir() as root:
+        log = root / "L2.decisions.md"
+        text = ("# log\n\n## D1 - card - 2026-10-20 - a\nQuestion: Should the undo toast button exist?\n"
+                "Answer: yes\n\n## D2 - card - 2026-10-25 - b\nQuestion: Remove the undo toast button?\n"
+                "Answer: remove the undo toast button\n")
+        log.write_text(text, encoding="utf-8")
+        parsed = grill_dump.parse_decisions(text, str(log))
+        assert [e["line"] for e in parsed] == [3, 7]
+        scope = root / "app"
+        put(scope, "docs/context/notes.md", "# Notes\n\n## 2026-11-07 re-scope\n- the undo toast button is out\n")
+        for e in parsed:
+            e["scope"] = str(scope)
+        es = [dict(entry("L1#D1", "2026-10-20", "Should the chat get an undo toast button?", "Yes add it",
+                         scope=str(scope)), sub="S1", label="undo")]
+        cs = grill_dump.cluster(es, today=TODAY)
+        pool = grill_dump.decision_pool(parsed) + grill_dump.dated_doc_lines(str(scope), TODAY)
+        grill_dump.attach_later_entries(cs, pool)
+        later = {x["ref"]: x for x in cs[0]["later_entries"]}
+        d2 = later[f"{log}#D2"]
+        assert d2["file"] == str(log) and isinstance(d2["line"], int)
+        # The line holds the entry's own words, so a receipt can quote them (the header has none).
+        assert "Remove the undo toast button" in text.split("\n")[d2["line"] - 1]
+        doc = next(x for x in cs[0]["later_entries"] if x["source"] == "decision-doc")
+        assert doc["file"].endswith("notes.md") and doc["line"] == 4
+
+
+def test_later_entries_stay_inside_the_clusters_scope():
+    es = [dict(entry("L1#D1", "2026-10-20", "Should the chat get an undo toast button?", "Yes add the undo toast button",
+                     scope="A"), sub="S1", label="undo")]
+    pool = grill_dump.decision_pool([
+        log_card("L2#D5", "2026-10-22", "Remove the undo toast button?", "Yes remove the undo toast button", scope="B"),
+        log_card("L2#D6", "2026-10-22", "Drop the undo toast button?", "Yes drop the undo toast button", scope=None),
+        log_card("L2#D7", "2026-10-22", "Rename the undo toast button?", "Yes rename the undo toast button", scope="A"),
+    ])
+    cs = grill_dump.cluster(es, today=TODAY)
+    grill_dump.attach_later_entries(cs, pool)
+    assert [x["ref"] for x in cs[0]["later_entries"]] == ["L2#D7"]
+
+
+def test_the_calls_own_job_is_not_a_later_entry():
+    with tmpdir() as root:
+        scope = root / "app"
+        put(scope, "docs/context/notes.md",
+            "# Notes\n\n## 2026-10-20 decisions\n- the undo toast button goes in, decided today\n\n"
+            "## 2026-11-07 re-scope\n- the undo toast button is out of scope for now\n")
+        es = [dict(entry("L1.decisions.md#D1", "2026-10-20", "Should the chat get an undo toast button?",
+                         "Yes add the undo toast button", scope=str(scope)), sub="S1", label="undo")]
+        cs = grill_dump.cluster(es, today=TODAY)
+        sc = str(scope)
+        finish = {"kind": "finish", "date": "2026-10-22", "label": "undo-sub", "question": "", "answer": "",
+                  "decided": "Added the undo toast button to the chat", "ruled_out": "", "scope": sc}
+        pool = grill_dump.decision_pool([
+            dict(finish, ref="L1.decisions.md#D3", sub="S1"),   # the sub that made the call: its own job
+            dict(finish, ref="L1.decisions.md#D4", sub="S2",    # a later sub in the same main chat's log
+                 decided="Removed the undo toast button from the chat again"),
+        ])
+        pool += grill_dump.dated_doc_lines(sc, TODAY)
+        grill_dump.attach_later_entries(cs, pool)
+        refs = [x["ref"] for x in cs[0]["later_entries"]]
+        assert "L1.decisions.md#D3" not in refs and "L1.decisions.md#D4" in refs
+        docs = [x for x in cs[0]["later_entries"] if x["source"] == "decision-doc"]
+        # A same-day doc line stays: an undo made the day of the call is dated that day too.
+        assert sorted(x["date"] for x in docs) == ["2026-10-20", "2026-11-07"]
+
+
+def test_gate_superseded_row():
+    with tmpdir() as root:
+        g = GateWorld(root)
+        g.write_clusters(11)
+        rows = [g.row(i, receipt={"none_searched": f"searched everything for case {i}"}, basis="reasoning")
+                for i in range(9)]
+        rows.append(g.row(9, verdict="CHANGE-CANDIDATE"))
+        rows.append(g.row(10, superseded=g.later_ev(), why_fails="a later log entry already undid this call outright"))
+        code, out = g.gate(rows)
+        assert code == 0 and "KEEP=10 CHANGE=1 SUPERSEDED=1" in out.splitlines(), out
+        # Every call superseded leaves no base for the floor, so no CHANGE row is owed.
+        all_sup = [g.row(i, superseded=g.later_ev(), why_fails=reason(i)) for i in range(11)]
+        code, out = g.gate(all_sup)
+        assert code == 0 and "KEEP=11 CHANGE=0 SUPERSEDED=11" in out.splitlines(), out
+        # Without the field the same row is an ordinary KEEP: its reason names nothing of the alternative
+        # and the CHANGE floor counts it.
+        plain = [dict(r) for r in rows]
+        del plain[10]["superseded"]
+        code, out = g.gate(plain)
+        assert code == 1 and rules_hit(out) == {6, 7}, out
+        # Superseded rows leave the floor's base: 10 others and no CHANGE still fails.
+        no_change = [dict(r) for r in rows]
+        no_change[9] = g.row(9, receipt={"none_searched": "searched everything for case 9"}, basis="reasoning")
+        red(g, no_change, 7)
+        # The reason is still required.
+        short = [dict(r) for r in rows]
+        short[10]["why_fails"] = "undone"
+        red(g, short, 6)
+
+
+def test_gate_superseded_receipt_is_checked():
+    with tmpdir() as root:
+        g = GateWorld(root)
+        g.write_clusters(11)
+        base = [g.row(i, receipt={"none_searched": f"searched everything for case {i}"}, basis="reasoning")
+                for i in range(9)]
+        base.append(g.row(9, verdict="CHANGE-CANDIDATE"))
+        good = g.row(10, superseded=g.later_ev(), why_fails="a later log entry already undid this call outright")
+        assert g.gate(base + [good])[0] == 0
+        # g.ev() is a real line, but not a later entry the dump attached to this call.
+        for bad, rule in ((dict(g.later_ev(), quote="a line nobody wrote"), 5), (dict(g.later_ev(), line=0), 4),
+                          ({"none_searched": "searched everything"}, 4), (g.ev(), 5)):
+            red(g, base + [dict(good, superseded=bad)], rule)
+        red(g, base[:9] + [g.row(9, verdict="CHANGE-CANDIDATE", superseded=g.later_ev()), good], 3)
+
+
+def test_log_files_use_one_depth_for_finding_and_listing():
+    with tmpdir() as root:
+        scope = root / "rodge"
+        scope.mkdir()
+        local = root / "local"
+        put(local, "ai.rodge.desktop/logs/sub/x.log", "boot\n")
+        folders = grill_dump.app_log_folders(str(scope), [str(local)])
+        assert folders == [str(local / "ai.rodge.desktop")]
+        assert [Path(r["path"]).name for r in grill_dump.extra_log_rows(str(scope), folders)] == ["x.log"]
+        saved = {k: os.environ.get(k) for k in ("LOCALAPPDATA", "APPDATA")}
+        os.environ["LOCALAPPDATA"], os.environ["APPDATA"] = str(local), str(root / "roam")
+        try:
+            out = bare_dump(root, scope)
+        finally:
+            for k, v in saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+        rows = [r for r in read_jsonl(out / "sources.jsonl") if r["kind"] == "log"]
+        assert [(Path(r["path"]).name, r["via"]) for r in rows] == [("x.log", "app-name")]
+
+
+def test_summary_states_no_age_rule():
+    with tmpdir() as root:
+        scope = root / "app"
+        scope.mkdir()
+        out = bare_dump(root, scope)
+        text = (out / "summary.md").read_text(encoding="utf-8")
+        assert "days old" not in text and "evidence of an outcome" in text
 
 
 # ---------------------------------------------------------------- runner

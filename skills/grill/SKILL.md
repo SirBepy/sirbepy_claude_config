@@ -137,8 +137,11 @@ No receipt, no row.
      Prompt in `suspect.md`.
   5. **Ruling:** first read every examined cluster's `later_entries` (up to 5 later decisions-log
      cards and finishes or decision-doc updates on the same subject): a call already undone or
-     re-scoped there is ruled superseded (not argued as live, never a CHANGE-CANDIDATE) and the
-     entry is its receipt. The match is lexical (`shared_words`) and can miss a paraphrased undo or
+     re-scoped there is ruled superseded (not argued as live, never a CHANGE-CANDIDATE): its row
+     is a `KEEP` carrying `superseded`, the `{file, line, quote}` of that later entry (every
+     later entry has `file` and `line`, the first line of its own words; copy both unchanged, since
+     the gate refuses a `superseded` that is not one of the cluster's `later_entries`).
+     The match is lexical (`shared_words`) and can miss a paraphrased undo or
      include an unrelated line, so read each entry's `text` before relying on it (6 of 10 round 1
      change candidates were already undone elsewhere). Then read the other outcome evidence (L1,
      L4, L5, a thread's later rounds in its
@@ -146,9 +149,11 @@ No receipt, no row.
      row per examined cluster, `KEEP` or `CHANGE-CANDIDATE`, with its `basis` (`outcome` when the
      receipt is something that happened after the call, else `reasoning`). Never edit the devil's
      `alternative` or `alt_receipt`. A KEEP carries a `why_fails` of its own that names what in
-     the alternative loses; a template filled in per row fails the gate.
+     the alternative loses; a template filled in per row fails the gate. A superseded row still
+     needs a `why_fails` (20+ chars) but it need not name the alternative, and the 10% CHANGE
+     floor is counted over the non-superseded rows only.
   6. **Gate:** `python -I C:\Users\tecno\.claude\skills\grill\grill_dump.py gate <rundir>\l2_rows.jsonl --clusters <rundir>\clusters.jsonl --scope <path>[,..]`
-     must exit 0 before refuters start. Print its `KEEP=n CHANGE=m` line. `--allow-all-keep
+     must exit 0 before refuters start. Print its `KEEP=n CHANGE=m SUPERSEDED=k` line (`k` rows are counted in `n`). `--allow-all-keep
      "<reason>"` waives the 10% CHANGE floor only with a real reason, repeated in chat and archive.
   7. Report the per-scope examined and unexamined counts from the summary; the archive records them.
 - [ ] **L3, measurements by scouts.** At most 6 Sonnet scouts per run, each returning at most 3
@@ -195,7 +200,8 @@ The dev settled this: hunt wide, refute every candidate.
    failed), then cost times evidence strength. 8 refuters x 12 items = 96 slots: candidates fill them
    first in rank order, then only the top 10 L2 KEEP rows in cluster `rank` order get an "argue for
    change" pass (the dev, 2026-12-26: round 1 reopened 0 of 70). The other KEEP rows are archived
-   as `unrefuted`, as is whatever else does not fit. Nothing is dropped silently.
+   as `unrefuted`, as is whatever else does not fit. A superseded KEEP row never takes a top-10
+   slot and is archived as `kept` with its `superseded` receipt. Nothing is dropped silently.
 2. **Receipt check:** `python -I C:\Users\tecno\.claude\skills\grill\grill_dump.py check-receipts <rundir>\candidates.jsonl`
    exits 1 on any bad receipt. Fix or remove each `BAD` row before refuters run.
 3. **Refuters** (prompt in `suspect.md`). Write their replies to `<rundir>\refute.jsonl`.
@@ -275,7 +281,7 @@ Every survivor goes in, picked or not. Below the table:
 
 - each row's receipt with the quoted line copied in full, the refuter reason, and your tiebreak note;
 - the cost line, per-lane counts of candidates, survivors and picks, the per-scope not-examined
-  cluster counts, each row's `basis`, and the gate's `KEEP=n CHANGE=m` line (plus any
+  cluster counts, each row's `basis`, and the gate's `KEEP=n CHANGE=m SUPERSEDED=k` line (plus any
   `--allow-all-keep` reason).
 
 ## Agents and cost
