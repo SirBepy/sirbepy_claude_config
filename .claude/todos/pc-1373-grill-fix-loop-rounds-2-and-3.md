@@ -40,6 +40,18 @@ Two more rounds at most. Each round: a fix pass on `skills/grill/`, then a FRESH
 - Round 1 cost was about 3.6M main input-equiv plus 1.13M Sonnet for two scopes. Expect similar per judge round.
 - One open question from Joe's pilot: writer-slot waits could not be measured because daemon.log has no slot events. That is a Conductor logging gap, not a /grill bug.
 - 2026-12-23: Joe decided to run one round; it asks him the two judgment findings first.
+- 2026-12-26: round 2 ran and scored **5/10** (judge 5, panel 5, 4, 5; round 1 was 6/10). Joe answered findings 3 and 4 (top 10 kept calls only; no change until ticks), and the other 13 were fixed in `grill_dump.py`, `SKILL.md` and `suspect.md` (tests 47/47). The judge replayed round 1's window plus a fresh 30 days on both repos, read-only. Its notes are in `C:\tmp\grill\runs-r2\NOTES.md`.
+  - Fixes that hold: complaints in card answers, scout sources (the design doc, rodge app logs), who-decided marks, the secondhand label, `other` split by start, open todos in the dump. The 40 of 40 taskbar card-answer slots hold too, and the log scouts again found real issues (1952 stt-sidecar errors, 653 refused tunnel streams, 24027 rodge `gate.held` events, all recounted).
+  - Fixes that fall short: `later_entries` ranks by raw shared words, so long unrelated cards top it and round 1's D86 undo is still missed. `basis_hint` marks 31 of 40 fresh taskbar calls `outcome`, and all 8 sampled complaint links are unrelated. The logistics filter caught about 2 of the roughly 9 operational asks in slots 26-40. The goal pick chose a feature spec for rodge, and the code scout read docs instead of code.
+  - Devils, ruling, gate and refuters were not re-run, so no survivor count. Round 3 would:
+    - rank `later_entries` by length-normalised overlap, tested on D86 and the long-card case;
+    - link a complaint only when it shares the call's subject, and stop counting a build commit as an outcome;
+    - honour `--now` in later_entries and goal;
+    - tune the logistics kinds on replay slots 26-40;
+    - prefer plan and next-steps docs for the goal;
+    - make the code scout report from code;
+    - document the two-path `--scope` after a repo rename (taskbar is now `claude_conductor`).
+  - Left open: Acceptance (8/10, or round 3 run) is unmet, and only Joe can approve round 3.
 
 ## Decided
 
