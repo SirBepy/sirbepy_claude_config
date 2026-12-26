@@ -7,7 +7,7 @@ argument-hint: "[--plan-only] [todo ids]"
 
 # /finish-todos
 
-> Every todo in the backlog gets done, or gets named as waiting on Joe. The run opens with a
+> Every todo in the backlog gets done, or gets named as waiting on the dev. The run opens with a
 > backlog cleanup, one read-only scout and ONE card, then worktree subs each close a few todos in
 > file-disjoint lanes, master is tested after every merge, and an independent per-commit review
 > closes the run.
@@ -15,7 +15,7 @@ argument-hint: "[--plan-only] [todo ids]"
 **Trigger:** `/finish-todos` only. Never auto-invoke.
 
 **Needs Subchats mode ON** for this chat (its system prompt says so). If `spawn_chat` is not in
-that mode, stop and tell Joe; there is no in-chat fallback. Phases 1 and 2 spawn their one sub with
+that mode, stop and tell the dev; there is no in-chat fallback. Phases 1 and 2 spawn their one sub with
 `spawn_chat`; the lanes of Phases 4-6 run as ONE `run_plan` (daemon-held, so a compaction or an ended
 turn never drops the thread). Load `run_plan` with `ToolSearch` if it is deferred.
 
@@ -33,7 +33,7 @@ turn never drops the thread). Load `run_plan` with `ToolSearch` if it is deferre
 
 The run's state is `.for_bepy/finish-<YYYY-MM-DD>/` in the repo (gitignored scratch):
 `triage.md`, `queue.md`, `review-findings.md` (and `plan-only.md` for `--plan-only`, same shape as `triage.md`). Shapes are in `skills/finish-todos/templates.md`.
-A run is resumed by Joe re-invoking `/finish-todos` after a `/respawn` (the skill cannot be
+A run is resumed by the dev re-invoking `/finish-todos` after a `/respawn` (the skill cannot be
 model-invoked, so a respawned chat waits for him). Parse flags first: `--plan-only` never resumes,
 it plans. Otherwise `queue.md` is first written in Phase 3, after the card, with a header line
 `phase: queued`; the newest `.for_bepy/finish-*/` folder (a run can cross midnight) whose `queue.md`
@@ -87,8 +87,8 @@ ONE read-only sub (`writes: false`, Sonnet, high), `report_back: true`, over the
 open todo, with an explicit tool-call and wall-clock budget and the order to report partial work
 rather than overrun (scouts have died silently mid-run with no result). It returns:
 
-- **Totals:** all open, AUTO, blocked on Joe. Exclusions that wait on Joe (a Hard Stop, a UI or
-  visual judgment call, a live-verify todo that needs him) count as blocked on Joe: listed with their
+- **Totals:** all open, AUTO, blocked on the dev. Exclusions that wait on the dev (a Hard Stop, a UI or
+  visual judgment call, a live-verify todo that needs him) count as blocked on the dev: listed with their
   reason, no question.
 - **Per todo:** AUTO or DEV (`refs/todo-run-contract.md` triage, lean AUTO), the file set, the test files that
   read those files, and a one-paragraph spec pack. Also any settled-decision lines it found in the
@@ -100,9 +100,9 @@ rather than overrun (scouts have died silently mid-run with no result). It retur
   `## Open questions` block too. Apply the contract's recommendation gate: a question with a
   defensible default is a decision (record it for `## Decided`), not a question; only taste with no
   default, a hard stop (credentials, destructive, physical action) or a large hard-to-reverse blast
-  radius is blocked on Joe.
+  radius is blocked on the dev.
 - **Deferred:** every todo with a `<!-- loop-skip: dev deferred <date> -->` comment over a
-  `## Deferred questions` block is treated as blocked on Joe, its deferred question as the exact
+  `## Deferred questions` block is treated as blocked on the dev, its deferred question as the exact
   question. It stays on the skip list unless the card answers it (not "skip this todo").
 
 The scout's checks, which the orchestrator re-verifies:
@@ -134,7 +134,7 @@ count:
 - **Todos targeting the global `~/.claude` tree, when this run is in a project repo** (global rules
   forbid global work from a project session). Not applicable when the repo IS `~/.claude`.
 - **`live-verify` todos that truly need it.** Name the concrete blocker: real hardware, a real
-  backend process or streamed turn, an OS-level capture, or Joe's own taste or installed build. A
+  backend process or streamed turn, an OS-level capture, or the dev's own taste or installed build. A
   title match alone is not a reason; if the project can render the view without its real backend,
   queue it AUTO with a capture step, and check the spec directory first for an answer that already
   exists.
@@ -145,7 +145,7 @@ count:
   Report the file and the lane's ids.
 - **Anything already claimed in `.claims/`.** Re-read the claims directory at every wake-up and drop
   a newly claimed todo from lanes not yet started.
-- **The skip list:** every todo matching `loop-skip`, plus Joe's named exclusions.
+- **The skip list:** every todo matching `loop-skip`, plus the dev's named exclusions.
 
 ### Lanes
 
@@ -158,8 +158,8 @@ reconciliation: the union of ids across lanes, excluded todos and blocked todos,
 open set. Cut each lane into subs of 3-5 todos, sized to fit about half a sub's context window.
 
 **`--plan-only` stops here.** Under it Phase 0 is skipped (nothing is committed, tested or written
-to `queue.md`) and the scout just reads the current tree. Print the totals (all open, AUTO, blocked on Joe), the lane groups with
-ids, titles and file sets, and the blocked-on-Joe list with each exact question. Spawn nothing else
+to `queue.md`) and the scout just reads the current tree. Print the totals (all open, AUTO, blocked on the dev), the lane groups with
+ids, titles and file sets, and the blocked-on-the-dev list with each exact question. Spawn nothing else
 (no cleanup writer, no card, no sub), and write nothing but `plan-only.md` in the run folder (never `triage.md` or `queue.md`, which a live run's subs read).
 
 ## Phase 3 - The one card
@@ -177,10 +177,10 @@ ONE `ask_user_question` call, with these parts:
    "merge into <id>" with the reason, or "keep" (recommended). Plus one per "Left dirty" file that
    a lane owns: "leave it, exclude the lane" (recommended) or "commit it via /commit" (only then does
    the lane run). No standing autopilot option: a dev-origin todo is never archived, and a dirty file
-   never committed, without Joe's answer, so an unanswered item stays as it is. Omit when there is
+   never committed, without the dev's answer, so an unanswered item stays as it is. Omit when there is
    nothing to ask.
 
-No answer after about 30 minutes means Joe left: all groups, autopilot for every question in
+No answer after about 30 minutes means the dev left: all groups, autopilot for every question in
 part 3, and part 4 left at "keep".
 
 Write back per todo: answered or autopiloted becomes a dated bullet under `## Notes` and the
@@ -189,7 +189,7 @@ in no scouted group); skipped renames the
 heading to `## Deferred questions` with the `loop-skip` comment; a todo resolved this round keeps
 neither heading. Answering or autopiloting a todo's deferred question also deletes its `<!-- loop-skip: dev deferred
 <date> -->` comment, so it no longer matches the skip list. Approved dev-origin archives or merges are done by the orchestrator per
-`skills/cleanup-todos/SKILL.md` (a Notes line, the move to `done/`). The skip list is every todo matching `loop-skip`, plus Joe's named exclusions: it
+`skills/cleanup-todos/SKILL.md` (a Notes line, the move to `done/`). The skip list is every todo matching `loop-skip`, plus the dev's named exclusions: it
 never reaches a lane. Commit the write-back (Phase 0 step 1: worktree subs branch from HEAD), then
 delete any stale `review-findings.md` from an earlier run that day, write `queue.md` (copying `START_SHA` and `EXPECTED_BRANCH` from `triage.md`) with `phase: queued` and every ticked lane's chain and EVERY sub's FULL brief up front. Phase 4 turns that file into the run plan, so the briefs
 are written once, here, and registered verbatim.
@@ -201,7 +201,7 @@ are written once, here, and registered verbatim.
    (its default repo root is its own worktree, where a claim is invisible to peers and dies with the
    worktree, and a claim a sub wrote could not be released by the orchestrator). A todo a peer
    already claimed is dropped from its lane, never stolen.
-2. Create the whole queue as ONE `run_plan create` (`title`: the run, `goal`: Joe's invocation words
+2. Create the whole queue as ONE `run_plan create` (`title`: the run, `goal`: the dev's invocation words
    quoted). Per sub in `queue.md`: a sub step `<lane>-<n>` whose `spawn` is its stored brief verbatim
    (`writes: true`, `files` = the lane's owned paths, `report_back: true`, Sonnet at high; brief shape
    in `templates.md`), `todo_ids`, and `after` = the check step of the lane's previous sub (none for
@@ -230,7 +230,7 @@ are written once, here, and registered verbatim.
      `~/.claude/tools/safe-remove-worktree.ps1 -WorktreePath <path> -RepoRoot <repo root>`.
    - Release the sub's todo ids (`claim-todo.ps1 -Release -Id <id>`, same session, so the release is
      accepted), whether the todo was archived or parked.
-   - Append one log line to `queue.md` (shas, archived ids, what is left for Joe).
+   - Append one log line to `queue.md` (shas, archived ids, what is left for the dev).
    - Close the check step with `run_plan done`: that starts the lane's follower.
    - Update `write_plan` with the lane's result. The send-message stop guard exempts a turn that
      updated `write_plan`, so no per-wake bubble is needed (same cadence as `/autopilot`).
@@ -273,13 +273,13 @@ two of them false auto-approves in live guards.
 Starts on the run's end wake-up. Set `phase: report` first.
 
 Push only if the invocation asked for it, and then only through `/gate-chat`: `spawn_chat` with
-`gate: true` and a prompt quoting Joe's push request word for word. Otherwise leave the commits
+`gate: true` and a prompt quoting the dev's push request word for word. Otherwise leave the commits
 unpushed and say so.
 
-Final report, one bubble: todos closed with count, **todos still blocked on Joe (a count, then each
+Final report, one bubble: todos closed with count, **todos still blocked on the dev (a count, then each
 id and its question)**, lanes and subs used, groups left unticked, what is parked and why, every
 exclusion with its reason, every decision auto-made, review findings fixed and filed, the `/test`
-result, and what only Joe can do. Append the line `RUN COMPLETE <date>` to `queue.md`'s Log, then the save step in `~/.claude/refs/save-step.md`.
+result, and what only the dev can do. Append the line `RUN COMPLETE <date>` to `queue.md`'s Log, then the save step in `~/.claude/refs/save-step.md`.
 
 ## Notes
 
@@ -287,6 +287,6 @@ result, and what only Joe can do. Append the line `RUN COMPLETE <date>` to `queu
   call. If no run is open and `queue.md` has no `RUN COMPLETE` line, `create` a new plan from
   `queue.md`'s briefs for the lanes `status` did not finish.
 - The orchestrator never edits files itself except `queue.md`, `triage.md`, `plan-only.md`, `review-findings.md`,
-  Phase 3's todo write-back and the dev-origin archives Joe approved.
+  Phase 3's todo write-back and the dev-origin archives the dev approved.
 - Never commits directly; `/commit` owns that, in the orchestrator and in every sub.
 - Backlog source of truth: `.claude/todos/` per `refs/ai-todos-format.md`, of the session's repo.

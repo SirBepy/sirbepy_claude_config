@@ -8,7 +8,7 @@ argument-hint: "[v|bump|push|onlyv|onlybump|fold <sha>]"
 
 > Commit changes into clean, well-organized commits.
 
-> Removed: `/commit pushbump` and `/commit pushnbump`. A version bump is `/release`. If invoked with either, stop and tell Joe to use `/release`; never fall back to a plain push.
+> Removed: `/commit pushbump` and `/commit pushnbump`. A version bump is `/release`. If invoked with either, stop and tell the dev to use `/release`; never fall back to a plain push.
 
 Sidecars, read on demand (each is a pointer from the step that needs it): `by-hand.md` (step 8 without the script, full reasoning), `baseline.md` (step 6 failures), `test-gate.md` (steps 6a-6b), `push.md` (every push), `fold.md` (`/commit fold`), `edge-cases.md` (merges, partial staging, backdating, branch protection, submodules, hook hazard), `build-watch.md`, `secret-scan.md`, `comment-tense.md`.
 
@@ -77,7 +77,7 @@ The marker is keyed to this session and never consumed: one write per session.
 
    **Rules around the call.** (a) Never pipe the script (`| tail`, `| head`, `| grep`) and never chain `git push` after it (`&&`): either can swallow its non-zero exit and ship a refused commit. Run it unpiped (or `set -o pipefail`) and confirm success from its exit code or the `[commit] committed` line. (b) No AI attribution trailer: it refuses any `Co-Authored-By` or "Generated with" line in `-m`, even when the harness's attribution reminder asks for one; leave it out of the first attempt. (c) PowerShell word-splits a `-m` value holding a literal `"`: escape every `"` as `\"`, and git unescapes it. (d) Untracked files: do not pre-`git add` them; the script stages a new file itself after its checks, and staging it first forfeits the exemption its untracked classification carries. (e) Never `git reset` or unstage entries you did not stage; the one exception is `/commit fold <sha>`'s own surfaced `reset --soft` on a dev-named sha. (f) Immediately after a successful commit run `git rev-parse HEAD` as its own call and append it to this run's OWN-COMMIT list and the session's cumulative list; report the `--short` form, never a sha read from the commit output (filters truncate it) or from memory. (g) After a multi-commit sweep, `git merge-base --is-ancestor <last-sha> <expected-branch>` confirms nothing landed off-branch. (h) Mass deletion or move of tracked files: pass the containing tree (`-- <tree-path>`), never a bare repo-wide pathspec. Sanity-check `git status` after and split off any unrelated edits.
 
-   **Client-repo commit window:** `hooks/commit-window-guard.py` denies every commit and push in a client repo from 23:00 to 10:59 local unless Joe approved it this session. Follow its message; never route around it or shift a timestamp.
+   **Client-repo commit window:** `hooks/commit-window-guard.py` denies every commit and push in a client repo from 23:00 to 10:59 local unless the dev approved it this session. Follow its message; never route around it or shift a timestamp.
 
    **Shared-checkout hook hazard:** if the repo has a pre-commit hook (`git config core.hooksPath`) and is a shared `.git` checkout (`git rev-parse --git-common-dir` differs from `--git-dir`, or `.git/index.lock` exists), commit by hand per `by-hand.md` with `--no-verify` added (`commit-pathspec.sh` takes no such flag) and run the project's formatter/linter by hand first (a hook that stages, stashes or hides files is a working-tree risk pathspec commits do not cover). Full reasoning and recovery: `edge-cases.md`.
 

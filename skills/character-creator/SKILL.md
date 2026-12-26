@@ -106,7 +106,7 @@ For each char-slug in the build list:
 
 Read `sprite-sources.md`. Find ONE source that covers the whole game's roster (sprite sheet, portrait grid, screenshot, or per-char Wikipedia images). Download it/them once.
 
-**Bulk-zip strategy applies here too.** If the game is dumped on archive.org or available as a modding asset pack, downloading once and pulling per-character textures + portrait files out is faster than per-char web hunts. Same trust rule as sounds: archive.org / ModDB / NexusMods / official = safe. Unknown hosts = flag for Joe before downloading.
+**Bulk-zip strategy applies here too.** If the game is dumped on archive.org or available as a modding asset pack, downloading once and pulling per-character textures + portrait files out is faster than per-char web hunts. Same trust rule as sounds: archive.org / ModDB / NexusMods / official = safe. Unknown hosts = flag for the dev before downloading.
 
 Then per character: crop / resize to 64x64 with Python Pillow (ImageMagick is NOT installed on this machine), then **flatten onto an opaque background** (see sprite-sources.md "ALWAYS flatten transparency" — never ship an alpha icon; cutouts like HotS hexagons must become opaque rectangles). Save as `<char-dir>/icon.png`.
 
@@ -120,7 +120,7 @@ Never synthesize art with an image model. The user explicitly chose sourced over
 
 Read `sound-sources.md`. The cheap moves:
 1. Search archive.org for a voice/SFX rip of the game (e.g. item like `armymen-rts-voicepack`). Download once.
-2. **Bulk-zip strategy preferred.** A single big zip (full game build, modding asset pack, voice rip archive) is almost always faster than chasing per-character clips. Suggest it whenever one exists. Joe explicitly favors this path. Caveat: only from trustworthy hosts. archive.org / official mirrors / GOG / Steam Workshop / well-known modding sites (ModDB, NexusMods) are safe. Random forum attachments and unknown filehosts are NOT - flag the source before downloading and let Joe decide.
+2. **Bulk-zip strategy preferred.** A single big zip (full game build, modding asset pack, voice rip archive) is almost always faster than chasing per-character clips. Suggest it whenever one exists. The dev explicitly favors this path. Caveat: only from trustworthy hosts. archive.org / official mirrors / GOG / Steam Workshop / well-known modding sites (ModDB, NexusMods) are safe. Random forum attachments and unknown filehosts are NOT - flag the source before downloading and let the dev decide.
 3. Search soundfxcenter.com for the game's per-character pages.
 4. Per-char fallback: Wikipedia / wiki transcripts to know what each character's iconic lines are, then look those exact phrases up on archive.org.
 

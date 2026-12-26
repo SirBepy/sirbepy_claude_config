@@ -44,7 +44,7 @@ the whole market. Exit code 1 means the answer is not complete yet.
    **Discovery of new local shops:** every run, search nabava.net and Heise for the product, plus a web search for the model plus
    "cijena". Any Croatian shop that appears and is not in the roster gets `probe_shop.py`, then a product-page read, then a new row
    in the `shops.md` roster. Comparison sites are for finding shops only.
-5. **Amazon.de and Amazon.it (Playwright, allowed by Joe 2026-11-30):** follow the "Amazon" section in `shops.md`: isolated browser,
+5. **Amazon.de and Amazon.it (Playwright, allowed by the dev 2026-11-30):** follow the "Amazon" section in `shops.md`: isolated browser,
    honest user agent, no login, no ordering, low rate, stop on the first captcha and log it as unread. Amazon-sold offers only.
    eBay and classifieds: by hand or skip.
 6. **Check the claim:** "Black Friday price" and "lowest price" are verified against the shop's own price-history line or
@@ -80,7 +80,7 @@ the whole market. Exit code 1 means the answer is not complete yet.
 | `test_shop_search.py` | Offline tests: `python scripts/test_shop_search.py` (run after any script change) |
 
 Set `SHOP_SEARCH_CONTACT` to a contact address to add it to the User-Agent; unset, the UA stays honest without one.
-The company VAT ID is never written into this skill: when a shop needs it, ask Joe at that step.
+The company VAT ID is never written into this skill: when a shop needs it, ask the dev at that step.
 
 ## MANDATORY final step: update this skill (after every use)
 

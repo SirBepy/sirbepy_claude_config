@@ -69,7 +69,7 @@ Exit conditions:
 In an attended Conductor run (`write_plan` exists and no caller owns the checklist - see Output),
 declare the whole checklist before round 1, one row per possible round up to the caps: `Explore
 round 1` ... `Explore round <explore-max>`, then `Polish round 1` ... `Polish round <polish-max>`,
-all `pending`. Joe wants to see the remaining budget ahead, not rows appearing one at a time.
+all `pending`. The dev wants to see the remaining budget ahead, not rows appearing one at a time.
 
 - Mark the current round `active` before dispatching its sub.
 - After the main audit, mark it `done` with a one-line `detail`:
@@ -104,7 +104,7 @@ hypothesis text swapped in.
 ## Cost
 
 Each round ≈ 25-50k tokens; typical 4-6 rounds ≈ 150-250k, worst case 9 rounds ≈ 450k. No
-up-front estimate or confirmation - Joe dropped it 2026-09-29. Start round 1 directly. Sum each
+up-front estimate or confirmation - the dev dropped it 2026-09-29. Start round 1 directly. Sum each
 sub's reported token usage as the run goes; it lands in the report card's Run stats.
 
 ## Output (final report)
@@ -112,7 +112,7 @@ sub's reported token usage as the run goes; it lands in the report card's Run st
 Three shapes, picked by where the run is:
 
 - **Attended Conductor run** (`show_preview` exists, no caller skill owns the turn): the report card
-  below. This is the default whenever Joe invoked `/iterate-it` himself in Conductor.
+  below. This is the default whenever the dev invoked `/iterate-it` himself in Conductor.
 - **Unattended** (see below) or **nested inside another skill with its own checklist**: the text
   report in `templates.md`, and no `write_plan` calls - each call replaces the whole checklist, so
   iterate-it would wipe the caller's.
@@ -122,7 +122,7 @@ Three shapes, picked by where the run is:
 
 **Rendered by a script, not hand-written HTML.** `skills/iterate-it/scripts/render_report.cjs`
 always produces the same layout from a run JSON file. Its header comment holds the exact JSON shape.
-What is open and what is collapsed is fixed in the script, per Joe (2026-09-29): open are the score,
+What is open and what is collapsed is fixed in the script, per the dev (2026-09-29): open are the score,
 the one-line answer, `Ended: <phase> round <n>` with its reason, the final solution bullets, and the
 MAIN DISSENT banner when main audit and sub differ by ≥2. Collapsed are the score chart, round by
 round, biggest remaining risk, rejected ideas, and run stats. Promoting a collapsed item to open

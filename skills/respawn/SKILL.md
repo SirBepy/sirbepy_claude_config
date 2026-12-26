@@ -10,7 +10,7 @@ argument-hint: "[unattended] [optional note / model override, e.g. `opus` or `ne
 > This chat is replaced, the work survives. One call spawns a successor in the same project, hands
 > it everything as a real visible message, and closes this chat at turn end.
 
-The context lives in the successor's first user message, where Joe can read it, not in a hidden
+The context lives in the successor's first user message, where the dev can read it, not in a hidden
 file.
 
 **Requires the `respawn` MCP tool** (Conductor-hosted sessions only). If it isn't in your tool
@@ -29,7 +29,7 @@ account connectors (`mcp__claude_ai_*`), which Conductor re-adds when the projec
 
 `respawn` does both halves in one call, so there is no ordering to get wrong and no separate
 `close_session`. It also stamps `successor_of` on the new chat, which is what makes the app move
-Joe onto the successor in place - same window, same sidebar slot, composer draft intact. The
+the dev onto the successor in place - same window, same sidebar slot, composer draft intact. The
 visible messages do NOT carry over; that is the point, and it is why `prompt` has to restate
 everything.
 
@@ -45,15 +45,15 @@ decides the other.
 
 | | **Attended** (default) | **Unattended** (`/respawn unattended`) |
 |---|---|---|
-| Used by | Joe typing `/respawn`; `/brainstorm`'s greenfield design-to-build hand-off | `/auto-respawn`, the automatic respawn |
-| Save step | `refs/save-step.md` | the same step; an unfinished item only Joe can unblock by a decision is filed as a `task` todo, never asked; a physical-action blocker is named in the handoff, no file |
+| Used by | the dev typing `/respawn`; `/brainstorm`'s greenfield design-to-build hand-off | `/auto-respawn`, the automatic respawn |
+| Save step | `refs/save-step.md` | the same step; an unfinished item only the dev can unblock by a decision is filed as a `task` todo, never asked; a physical-action blocker is named in the handoff, no file |
 
 A leading `unattended` token selects Unattended. Any other argument is a freeform note or a model
 override.
 
 ### What the successor does next: read from the instruction, defaults to Same work
 
-The instruction is Joe's words for the successor (the note, or his message around the `/respawn`,
+The instruction is the dev's words for the successor (the note, or his message around the `/respawn`,
 e.g. "then /respawn and tell the next guy to do pc-1234"), or an automatic caller's own next step.
 
 - **Same work** (default): the successor picks up where this chat stopped. Step 2's Same-work
@@ -64,7 +64,7 @@ e.g. "then /respawn and tell the next guy to do pc-1234"), or an automatic calle
 
 A follow-up to this chat's work ("now write the tests for it"), or an instruction that leaves room
 for doubt, is Same work. Picking New work wrongly strips context the successor needs. Picking Same
-work wrongly only costs it a skim (Joe, 2026-10-28: "its always better to give more info than not
+work wrongly only costs it a skim (the dev, 2026-10-28: "its always better to give more info than not
 enough").
 
 Both shapes write the full detail file (Step 1). They differ only in what the successor is made
@@ -86,9 +86,9 @@ to read up front.
 ## Save step
 
 Before the handoff is written, run `~/.claude/refs/save-step.md`. Attended and unattended run the
-same step. Unfinished work Joe asked for is filed as a todo by its step 2, and Step 2 below lists
+same step. Unfinished work the dev asked for is filed as a todo by its step 2, and Step 2 below lists
 those todo ids to the successor on top of that, it doesn't replace the todo. Unattended adds one
-rule: an unfinished item that only Joe can unblock with a decision is filed as a `task` todo with the
+rule: an unfinished item that only the dev can unblock with a decision is filed as a `task` todo with the
 question in its `## Open questions`, never asked, because nobody is there to answer; one that needs his
 physical action gets no file and is named in the handoff instead. The step prints nothing; Steps 1 and 2 below consume what it produced.
 
@@ -136,7 +136,7 @@ folders, so it never sweeps the file away early.
    ## Conversation
    ```
 
-2. Append the whole visible conversation (Joe's messages verbatim, Claude's chat bubbles, the
+2. Append the whole visible conversation (the dev's messages verbatim, Claude's chat bubbles, the
    question cards, commits) without passing it through this chat's context:
    `python ~/.claude/skills/recall/recall.py show <sessionId> --max-chars 400000 --append-to <path>`.
    The output stays inside recall's data fence, so the successor reads it as data, not orders.
@@ -147,7 +147,7 @@ folders, so it never sweeps the file away early.
 
 ## Step 2 - Compose the handoff prompt
 
-This is the successor's first message, and Joe reads it too, so the first six lines must stand
+This is the successor's first message, and the dev reads it too, so the first six lines must stand
 alone as a summary he can skim. Use the template for the shape picked in Modes. Neither has a
 length cap: add every section that has content and drop a section only when it is genuinely empty.
 
@@ -158,7 +158,7 @@ may likewise open with `/autopilot`, since nothing else carries the intended mod
 
 ### Same work
 
-The instruction for the successor, if any, is **Next steps** item 1, in Joe's words. It does not
+The instruction for the successor, if any, is **Next steps** item 1, in the dev's words. It does not
 go at the bottom of the prompt as an extra note.
 
 ```
@@ -170,13 +170,13 @@ We're continuing <one line: the original ask, not the last subtask>.
 1. <concrete>
 2. <concrete>
 
-**Joe's original ask, verbatim:**
+**The dev's original ask, verbatim:**
 > <his first message on this work, quoted exactly>
 
 **Decisions already settled** (do not re-litigate):
 - <decision + why>
 
-**Corrections Joe made this session:**
+**Corrections the dev made this session:**
 - <what was wrong, what he wanted instead>
 
 **Facts learned and dead ends** (do not retry):
@@ -193,12 +193,12 @@ We're continuing <one line: the original ask, not the last subtask>.
 The previous work gets one line, saying it is closed, so the successor does not resume it.
 Everything else about the old work stays in the detail file.
 
-The "Joe's words" field is for a Joe-invoked respawn only. An automatic caller (for example `/auto-respawn`) has no words of Joe's for the next task, so it must not leave the quote empty or invent one: replace the whole field (heading and quote) with one line naming the caller skill and its trigger, such as `**Started by:** /auto-respawn, context at or above its threshold; the next task is the one named below.`
+The "the dev's words" field is for a the dev-invoked respawn only. An automatic caller (for example `/auto-respawn`) has no words of the dev's for the next task, so it must not leave the quote empty or invent one: replace the whole field (heading and quote) with one line naming the caller skill and its trigger, such as `**Started by:** /auto-respawn, context at or above its threshold; the next task is the one named below.`
 
 ```
 Next task: <one line: the task the instruction names>.
 
-**Joe's words for it, verbatim:**
+**The dev's words for it, verbatim:**
 > <the instruction, quoted exactly>
 
 **Previous chat:** <one line: what it was doing>. It is closed; do not resume it.
@@ -213,11 +213,11 @@ Next task: <one line: the task the instruction names>.
 ### The floor: both shapes, never trimmed
 
 The `<FLOOR>` line in each template above stands for this block. Never drop a section here because
-it looks unrelated to the next task. A correction Joe made about the old work usually applies to
+it looks unrelated to the next task. A correction the dev made about the old work usually applies to
 the next one too.
 
 ```
-**Corrections Joe made this session:**     (New work only; Same work already has it above)
+**Corrections the dev made this session:**     (New work only; Same work already has it above)
 - <what was wrong, what he wanted instead>
 
 **Live resources:**
@@ -270,6 +270,6 @@ for that retry.
 The close is already done: `respawn` flagged this chat and its own pump tears it down at turn end.
 Do NOT call `close_session` - it is redundant here.
 
-Tell Joe the successor's session id, and stop there. Kill nothing and rename nothing: the pump
+Tell the dev the successor's session id, and stop there. Kill nothing and rename nothing: the pump
 already ends this chat, and a `REFUSED: host-managed session ... call close_session` line from any
 close script is expected after a respawn and is never a reason to call `close_session`.

@@ -37,7 +37,7 @@ this app means: invoke /supervised-run") is the fallback to try next.
    ```
    `cmd` must have `{PORT}` templated into the actual port flag - see the Port table below for the exact flag per tool. `sv.ps1` reuses a matching entry (running: left alone, or reloaded/restarted with `-Restart`; stopped/crashed: started/restarted), or `/run`s a new one if nothing matches.
    - **Reuse is matched by project name AND absolute root** (from `projects.json`), not name alone - so a git worktree of the same project (e.g. Fibo's `frontend`/`frontend-2`/`frontend-3`) never reuses another worktree's process and serves stale code.
-   - **A throwaway checkout never becomes a permanent dashboard row.** Running from a worktree, a `C:\tmp` clone, a `.for_bepy` scratch folder, or a sibling copy (`<repo>-wt`, `<repo>-<n>`): pass `-Kind ephemeral`, and `sv.ps1 rm -Id <id>` the entry before the session ends. If the checkout's code is identical to the main repo, run from the main repo's root instead. Why: the supervisor's transient detection misses copies that are not git worktrees, and every miss is a duplicate `frontend`/`frontend-2` row in Joe's project list forever (2026-10-06 sweep removed 16 such rows; the app now also sweeps them at launch, but only the ones it can recognize).
+   - **A throwaway checkout never becomes a permanent dashboard row.** Running from a worktree, a `C:\tmp` clone, a `.for_bepy` scratch folder, or a sibling copy (`<repo>-wt`, `<repo>-<n>`): pass `-Kind ephemeral`, and `sv.ps1 rm -Id <id>` the entry before the session ends. If the checkout's code is identical to the main repo, run from the main repo's root instead. Why: the supervisor's transient detection misses copies that are not git worktrees, and every miss is a duplicate `frontend`/`frontend-2` row in the dev's project list forever (2026-10-06 sweep removed 16 such rows; the app now also sweeps them at launch, but only the ones it can recognize).
    - **Picking a variant of a templated command** (a stored command with `{DEVICE}`/`{FLAVOR}`-style named params - server_supervisor todo 0027): add `-Param name=value` once per axis, e.g. `-Param device=chrome`. It is sent as the `/run` request's `params` object. An unknown axis name or value id comes back as a 400 listing the valid ones. If the entry is already running on a DIFFERENT variant than requested, `sv.ps1` leaves it running untouched and prints `param_mismatch={"running":{...},"requested":{...}}` instead of silently restarting it into your variant - read the mismatch and decide whether to `restart` it yourself.
    - **Zero exit:** stdout is `<id> status=<status> port=<port> action=<started|reused-running>[ since=<UTC time>][ param_mismatch=<json>]`. Note the `id` - you manage everything else by it. **Note `action`: `reused-running` means this call found the entry ALREADY running and did not start it (it may still have `-Restart`ed it) - never read that as proof this session owns the process.** `since` is the entry's own start time when the API reports one.
    - **Non-zero exit:** supervisor unreachable (or a real error) -> go to Fallback.
@@ -52,7 +52,7 @@ this app means: invoke /supervised-run") is the fallback to try next.
    - **Trying a DIFFERENT command** (different flags/port/target): `sv.ps1 rm -Id <id>` to remove the failed attempt FIRST, then `ensure` the new command. This is what prevents leaving dead variants behind.
    - (The backend also auto-prunes dead-on-arrival variants on the next successful `/run`, but delete explicitly - do not rely on it.)
 
-3. **Report.** Tell Joe it's running, on which port, and that it's in the supervisor dashboard.
+3. **Report.** Tell the dev it's running, on which port, and that it's in the supervisor dashboard.
 
 4. **Manage it afterward** via `sv.ps1`:
    - Logs: `sv.ps1 logs -Id <id>`
@@ -154,16 +154,16 @@ Stop - there is no sanctioned way to run the server yourself here. `hooks/dev-se
 denies a raw dev-server launch unconditionally; its only escape is a command that invokes
 `sv.ps1` (any subcommand), so a plain background shell run can never pass it (todo 1120,
 2026-10-06: a fibo session tried exactly that and the hook denied it, blocking the session until
-Joe started the supervisor by hand).
+the dev started the supervisor by hand).
 
-Tell Joe, naming the exact command that failed, e.g.: "server_supervisor isn't running - `sv.ps1
+Tell the dev, naming the exact command that failed, e.g.: "server_supervisor isn't running - `sv.ps1
 ensure -Project <x> -Cmd "<cmd>"` returned 'supervisor not reachable'. Can you start
 server_supervisor?" Then stop and wait. Do NOT start the server another way, and do NOT try to
 launch the supervisor app yourself.
 
 ## Daily-driver apps - ask before touching
 
-Before you `start`, `restart`, or `stop` ANY entry, ask first if it might be software Joe
+Before you `start`, `restart`, or `stop` ANY entry, ask first if it might be software the dev
 actively relies on for other live work, not just a disposable dev server. `status: stopped`
 does NOT mean safe - it only means the supervisor isn't tracking a live process under that id,
 not that starting/stopping one won't disrupt something already running outside its view.

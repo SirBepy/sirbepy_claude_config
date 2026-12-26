@@ -11,7 +11,7 @@ argument-hint: "[uncommitted|unpushed|<path>|<hash>] (default: uncommitted)"
 ## The analysis runs in a fresh subagent, always
 
 **The session that wrote the code never reviews it.** That is the whole reason this skill exists
-separately from the work, in Joe's words: AI is very bad at reviewing its own code. Running the
+separately from the work, in the dev's words: AI is very bad at reviewing its own code. Running the
 review later did not give that property, it only delayed the same reviewer. A subagent gives it
 for free, because it has no memory of the authoring decisions and no investment in the approach.
 

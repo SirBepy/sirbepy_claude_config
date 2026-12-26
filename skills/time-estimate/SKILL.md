@@ -21,14 +21,14 @@ description: Use before giving any duration estimate for a task, sub or todo. Gr
 
    It reads the 500 most recently modified `~/.claude*/projects/*/*.jsonl` transcripts (`--limit N`,
    0 = all, which takes minutes on a busy machine), so it covers all repos on this machine. `--subs` limits to sub-chat jobs (a brief plus one task, the closest match to a
-   delegated job). `active` drops idle gaps over 10 minutes (Joe away); `wall` is first to last
+   delegated job). `active` drops idle gaps over 10 minutes (the dev away); `wall` is first to last
    event.
 3. **Widen when n is small.** Under about 8 matches, drop a keyword or drop `--subs` and say the
    sample is thin. With no match at all, the estimate is a guess: label it `UNVERIFIED guess`.
 4. **Answer as a range with its basis**, never a bare number: `about 10-20 min active (p25-p75 of
    n=48 comparable subs); p90 is 18 min`. Quote the median as the likely case and p90 as the
    plan-for-it ceiling.
-5. **Say which clock.** Active time is Claude working; wall time includes Joe-away gaps and queue
+5. **Say which clock.** Active time is Claude working; wall time includes the dev-away gaps and queue
    waits. A deadline or "when will it be done" question needs wall, a cost question needs active.
 
 ## Adjust for what the history cannot see
@@ -41,7 +41,7 @@ Never pad silently.
 
 When a job you estimated finishes, compare the real active minutes (same script, `--match` on its
 brief) with what you said. A repeated miss in one direction (always 2x over) is worth one line in
-the reply to Joe, so he can discount the next estimate.
+the reply to the dev, so he can discount the next estimate.
 
 ## Limits
 

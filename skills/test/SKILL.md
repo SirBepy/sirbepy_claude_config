@@ -8,7 +8,7 @@ argument-hint: "[free-form scope - a file, a package, or 'full']"
 
 > One verb. Point it at a repo, it works out the stack and runs the fast checks.
 
-**`/test` typed by Joe means the fast-checks floor.** This skill is what `CLAUDE.md`'s testing
+**`/test` typed by the dev means the fast-checks floor.** This skill is what `CLAUDE.md`'s testing
 floor points to when it says "run every fast check the project has" - typing `/test` runs it
 explicitly, stack inferred, with a real report instead of an ad-hoc command per project. Browser-
 driven end-to-end runs live in `/e2e` now, a separate command that delegates rather than living

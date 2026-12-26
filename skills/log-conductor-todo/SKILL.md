@@ -12,11 +12,11 @@ argument-hint: "[what to file - empty = the Conductor issue just discussed]"
 > land in that app's backlog instead of the current repo's.
 
 "Report this as a bug to claude-conductor" means this skill, never a `write_draft`: the Drafts
-panel is for messages to other people, not for Joe's own repos.
+panel is for messages to other people, not for the dev's own repos.
 
 Target repo, always: `C:\Users\tecno\Desktop\Projects\claude_conductor` (origin
 `https://github.com/SirBepy/sir.git`; the app was renamed twice, earlier folder
-`claude_usage_in_taskbar`, earlier origin `SirBepy/claude_conductor`; Joe confirmed the new path
+`claude_usage_in_taskbar`, earlier origin `SirBepy/claude_conductor`; the dev confirmed the new path
 2026-12-17). If that path is missing or its `origin` no longer points at `SirBepy/sir`, say so and stop - never fall back to the current
 repo.
 

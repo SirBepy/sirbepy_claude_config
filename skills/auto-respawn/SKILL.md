@@ -18,7 +18,7 @@ ran this skill never see the note.
 
 Use it only for long-running listener or hub chats (e.g. mc_plugins_tag's Player Claude) that
 re-read a huge context on every wake. Never for an ordinary working chat: a respawn drops the
-conversation, and Joe manages those chats' length himself.
+conversation, and the dev manages those chats' length himself.
 
 ## When the note arrives
 

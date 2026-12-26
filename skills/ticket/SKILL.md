@@ -97,14 +97,14 @@ field is editable, who owns a piece, what a design leaves open. For each one, in
    `refs/builder-preamble.md`), pointed at the linked tickets, the design, and the code of every
    sibling repo (FE, BE, the design's Figma via the project's standing key). The answer goes into
    the description as a statement of fact or as a requirement with its source.
-2. **Genuinely unanswerable** (the subagent names what it checked and found nothing): it is Joe's
-   call or a person's call, never the ticket's. Ask Joe on the question card; if the answer lies with
-   a teammate, draft the message to that person for him (Drafts panel) and wait. Joe's answer, or
+2. **Genuinely unanswerable** (the subagent names what it checked and found nothing): it is the dev's
+   call or a person's call, never the ticket's. Ask the dev on the question card; if the answer lies with
+   a teammate, draft the message to that person for him (Drafts panel) and wait. The dev's answer, or
    the teammate's, goes into the ticket as a decision.
 3. **Still unresolved and not blocking**: leave the item out of the ticket. Do not file a ticket
    that tells the dev to go and find out.
 
-If the unknown blocks the whole ticket, do not file it yet: report that to Joe and stop.
+If the unknown blocks the whole ticket, do not file it yet: report that to the dev and stop.
 
 ### 4. Front-load the questions
 
@@ -181,11 +181,11 @@ create, comment or review with a body, between 23:00 and 10:59 local. Dev, 2026-
 wanna create a ticket at 3am". State-only moves and reads stay open. The denial names the window
 and the override.
 
-- **Joe is around:** ask through the question card. Only on a yes, run in its OWN tool call
-  `python C:/Users/tecno/.claude/hooks/commit-window-guard.py allow "<repo root>" --scope outbound --reason "<Joe's answer, quoted>"`
+- **The dev is around:** ask through the question card. Only on a yes, run in its OWN tool call
+  `python C:/Users/tecno/.claude/hooks/commit-window-guard.py allow "<repo root>" --scope outbound --reason "<the dev's answer, quoted>"`
   and retry. This approval is separate from the commit window's: a yes to a commit does not post
   a ticket.
-- **Joe is not around (overnight, unattended):** defer, never post:
+- **The dev is not around (overnight, unattended):** defer, never post:
   1. Run everything up to the POST now: ground check, then `refs/outbound-verify.md` on the exact
      text. Verification is not bound to the window.
   2. Write the request body to a file under `C:\tmp\<topic>\`.

@@ -7,11 +7,11 @@ argument-hint: "[states]"
 
 # /shortcut-done-audit
 
-> Find tickets assigned to Joe that say "not done" on the board but might already be done in the code — or the opposite, look done but aren't.
+> Find tickets assigned to the dev that say "not done" on the board but might already be done in the code - or the opposite, look done but aren't.
 
 ## Why this skill exists
 
-- Joe ships code straight to `develop` in zng-app/zng-admin without always dragging the Shortcut card forward. Board state lags reality.
+- The dev ships code straight to `develop` in zng-app/zng-admin without always dragging the Shortcut card forward. Board state lags reality.
 - The reverse also happens: a ticket has commits with the right ID prefix but they're unrelated work, or the real fix is stranded on an unmerged branch.
 - Sibling tickets (e.g. two FE tickets on the same feature) can supersede each other's scope mid-flight — the older ticket's own acceptance criteria stop matching the app even though work "happened."
 - This needs three independent lenses per ticket (returned? commented? scope match?) which is naturally a per-ticket subagent fan-out, not a single mechanical pass.
@@ -24,7 +24,7 @@ argument-hint: "[states]"
 
 - `states` (optional) — comma-separated Shortcut state names to scan. Default: `Backlog,To Do,In Progress`.
 - **ID mode:** if the arg is purely numeric, or a space/comma-separated list of numerics (e.g. `/shortcut-done-audit 54987` or `54987,54990`), treat it as explicit ticket ID(s) instead of state names. Jump straight to step 2b, skip the state-scan search (step 2) and the dispatch-volume gate (step 4).
-- If Joe passes an unknown state name, ask via AskUserQuestion listing the actual state names from `ENG - Core Workflow` (workflow id `500018252`) rather than guessing.
+- If the dev passes an unknown state name, ask via AskUserQuestion listing the actual state names from `ENG - Core Workflow` (workflow id `500018252`) rather than guessing.
 - **Free-text mode:** an arg that is neither a known state name nor purely numeric is free text, never silently treat it as "no arg" and fall back to the default `Backlog,To Do,In Progress` scan.
   - If the argument, or the same message (before or after the invocation, also when the argument is empty), mentions a version, release or deploy (regex `v?\d+\.\d+\.\d+\+\d+`, or words like "release", "version", "deploy", "shipped", "deployment"), never default silently. Ask via AskUserQuestion whether to scan `Ready for deploy` (closing those out for a release is `/zirtue-release-backfill`'s job), the default states, or both.
   - Otherwise ask via AskUserQuestion which states to scan, listing the `ENG - Core Workflow` state names.
@@ -32,7 +32,7 @@ argument-hint: "[states]"
 ## Required tools
 
 - `Bash` - git log/show/branch in the four repos; Shortcut REST calls through the broker.
-- `Agent` (`general-purpose`, model `sonnet`) — one per candidate ticket with commits. Run in parallel (single message, multiple Agent calls), not via the Workflow tool unless Joe explicitly asks for multi-agent orchestration.
+- `Agent` (`general-purpose`, model `sonnet`) - one per candidate ticket with commits. Run in parallel (single message, multiple Agent calls), not via the Workflow tool unless the dev explicitly asks for multi-agent orchestration.
 
 **Shortcut API access:** the broker (`api_read` / `api_write`, service `shortcut`, or `cc_api`), per `~/.claude/refs/shortcut-api.md` "Calling the API". Never read a token file. Subagents that make these calls need the same route; if `api_read` cannot be loaded in a subagent, the orchestrator fetches the data and passes it in.
 
@@ -40,7 +40,7 @@ argument-hint: "[states]"
 
 Dev UUID, mention name, git author, and workflow-state IDs: see `~/.claude/refs/shortcut-api.md`.
 
-- Repos (sibling paths): `C:/Users/tecno/Desktop/Projects/zng-app`, `zng-admin`, `zng-api`, `zng-biller`. Fetch (never pull/checkout) before reading. zng-api is read-only for scope in this skill (Joe rarely authors there, but still check, a ticket could span BE too).
+- Repos (sibling paths): `C:/Users/tecno/Desktop/Projects/zng-app`, `zng-admin`, `zng-api`, `zng-biller`. Fetch (never pull/checkout) before reading. zng-api is read-only for scope in this skill (the dev rarely authors there, but still check, a ticket could span BE too).
 
 ## Flow
 
@@ -53,9 +53,9 @@ git -C C:/Users/tecno/Desktop/Projects/zng-api fetch --quiet
 git -C C:/Users/tecno/Desktop/Projects/zng-biller fetch --quiet
 ```
 
-Stop and tell Joe if any fetch fails — don't reason against stale state.
+Stop and tell the dev if any fetch fails - don't reason against stale state.
 
-### 2. Pull every ticket Joe owns, paginate, filter to target states
+### 2. Pull every ticket the dev owns, paginate, filter to target states
 
 Use the `Searching stories` recipe in `~/.claude/refs/shortcut-api.md`: `query=owner:josipmui`, `page_size=25`, `-o C:/tmp/sc_page_1.json`. Follow `.next` per the ref until exhausted, don't trust `page_size` alone to mean "one page." Filter the combined result client-side to the target `workflow_state_id`s (the ref covers why: the search API rejects `workflow_state_ids` as a query/body key).
 
@@ -68,7 +68,7 @@ cc_api shortcut /api/v3/stories/<id>
 ```
 
 Continue straight to step 3, scoped to just these ticket(s). Skip the dispatch-volume gate (step 4)
-outright: the ticket count is already bounded by what Joe typed.
+outright: the ticket count is already bounded by what the dev typed.
 
 ### 3. Match candidates to commits (primary + secondary signal)
 
@@ -102,7 +102,7 @@ the ticket is handled.
 Count how many tickets have signal from step 3 and need investigation. This is the actual cost driver, cap it here, not after the fact:
 
 - **≤ 8 tickets:** dispatch one subagent per ticket (1:1), as below.
-- **> 8 tickets:** stop and ask Joe via AskUserQuestion before firing anything: options along the lines of "investigate all (batched ~3 tickets/subagent to bound total agent count)", "investigate only the N most-recently-moved / highest-priority", or "cancel this run." Never silently fire 15+ parallel sonnet agents.
+- **> 8 tickets:** stop and ask the dev via AskUserQuestion before firing anything: options along the lines of "investigate all (batched ~3 tickets/subagent to bound total agent count)", "investigate only the N most-recently-moved / highest-priority", or "cancel this run." Never silently fire 15+ parallel sonnet agents.
 
 ### 5. Dispatch investigation subagent(s)
 
@@ -126,11 +126,11 @@ ls C:/Users/tecno/Desktop/Projects/zng-app/e2e/*${id}*.js 2>/dev/null
 
 Those scripts are gitignored, so `git ls-files` and `git grep` never see them: a plain `ls` is the only way to find one. Report the hit alongside the verdict; step 7 decides what happens to it.
 
-### 7. Apply actions (only after Joe confirms, per ticket)
+### 7. Apply actions (only after the dev confirms, per ticket)
 
-Once Joe responds with what he wants done (may be informal, e.g. "move X and Y to Testing, close Z as won't-do with comment '...'"), apply directly — no need for a formal multi-gate AskUserQuestion flow like the release-backfill skill, since findings are already ticket-scoped and Joe is confirming inline. Do ask a quick AskUserQuestion only when the target state is genuinely ambiguous (e.g. "close it" could mean `Complete` or `Won't do` — those have different semantic meaning and Joe should pick, don't default silently).
+Once the dev responds with what he wants done (may be informal, e.g. "move X and Y to Testing, close Z as won't-do with comment '...'"), apply directly - no need for a formal multi-gate AskUserQuestion flow like the release-backfill skill, since findings are already ticket-scoped and the dev is confirming inline. Do ask a quick AskUserQuestion only when the target state is genuinely ambiguous (e.g. "close it" could mean `Complete` or `Won't do` - those have different semantic meaning and the dev should pick, don't default silently).
 
-State-only change (no custom_fields touched — never include `custom_fields` in the PUT body unless Joe wants a field updated too, since including that key REPLACES the entire array):
+State-only change (no custom_fields touched - never include `custom_fields` in the PUT body unless the dev wants a field updated too, since including that key REPLACES the entire array):
 
 ```bash
 cc_api shortcut /api/v3/stories/<id> -X PUT -d '{"workflow_state_id":<target_id>}'
@@ -142,14 +142,14 @@ Comment:
 cc_api shortcut /api/v3/stories/<id>/comments -X POST -d '{"text":"<comment text>"}'
 ```
 
-Only post a comment when Joe gives the exact text or explicitly says to post one — never draft-and-post in the same step (per [[feedback_dont_post_drafts]]).
+Only post a comment when the dev gives the exact text or explicitly says to post one - never draft-and-post in the same step (per [[feedback_dont_post_drafts]]).
 
 ### 7b. Delete the ticket's one-off e2e script, once the ticket can no longer come back
 
-Applies only to a ticket Joe has just confirmed into `Complete` or `Won't do` in step 7, and only to a script step 6 reported on disk. A ticket moved to `Testing`, or left where it was, keeps its script: the whole point of keeping these around is that a live ticket can bounce back.
+Applies only to a ticket the dev has just confirmed into `Complete` or `Won't do` in step 7, and only to a script step 6 reported on disk. A ticket moved to `Testing`, or left where it was, keeps its script: the whole point of keeping these around is that a live ticket can bounce back.
 
 Before the delete prompt, grep the target repo's `.claude/todos/` (excluding `done/`) for the
-script's basename. List any hits in the same per-ticket ask, so Joe sees "deleting this also orphans
+script's basename. List any hits in the same per-ticket ask, so the dev sees "deleting this also orphans
 todos 37, 151" before answering rather than after. Distinguish a hit where the filename sits in the
 todo's acceptance criteria (deletion makes it unverifiable as written, flag this louder) from a
 passing mention elsewhere in the todo.
@@ -159,7 +159,7 @@ Ask per ticket before deleting, the same bar as any other mutation here, then de
 Two things to say in that ask, because they decide whether the deletion is reversible:
 
 - A script tracked in git before `3e47963` is recoverable forever with `git show 3e47963~1:e2e/<file>`. Check with `git log --oneline -1 -- e2e/<file>`: output means recoverable.
-- A script created after the ignore patterns landed has **no git history at all** and is gone for good. Say so explicitly in the ask rather than letting Joe find out after.
+- A script created after the ignore patterns landed has **no git history at all** and is gone for good. Say so explicitly in the ask rather than letting the dev find out after.
 
 On confirm, delete the script, then append a dated note to each orphaned todo found above, naming
 the deleted file and the exact recovery command (`git show <commit>~1:<path>`, or "unrecoverable, no
@@ -179,8 +179,8 @@ renderer, and vote tally again.
 
 ## What this skill never does
 
-- Never mutates a ticket (state or comment) without Joe's explicit per-ticket go-ahead.
-- Never posts a comment Joe didn't give exact text for or explicitly ask to post.
+- Never mutates a ticket (state or comment) without the dev's explicit per-ticket go-ahead.
+- Never posts a comment the dev didn't give exact text for or explicitly ask to post.
 - Never includes `custom_fields` in a PUT unless intentionally updating a field (would wipe the rest of the array).
 - Never treats a commit-message ID prefix as proof of scope match without reading the actual diff.
-- Never edits code or commits in any repo. Investigation is read-only; step 7b's deletion of a closed ticket's gitignored one-off script is the single exception, and it still needs Joe's per-ticket go-ahead.
+- Never edits code or commits in any repo. Investigation is read-only; step 7b's deletion of a closed ticket's gitignored one-off script is the single exception, and it still needs the dev's per-ticket go-ahead.

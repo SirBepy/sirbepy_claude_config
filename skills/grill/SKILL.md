@@ -22,7 +22,7 @@ designing around them, cost per chat kind up front, commit outcomes as a standin
 pass on every candidate, and an ending in a card plus todos.
 
 **The main input is the dev's own card answers.** The dump ranks them before anything else; a digest
-line counts only when it is marked `Joe:`. On 2026-11-12 the first build examined 0 of the dev's 175
+line counts only when it is marked `the dev:`. On 2026-11-12 the first build examined 0 of the dev's 175
 card answers in claude_usage_in_taskbar because Claude's after-job notes took all 40 slots.
 
 Sibling files:
@@ -108,7 +108,7 @@ No receipt, no row.
   question-sub cost came from exactly this split.
 - [ ] **L2, decisions as suspects (the core lane).**
   1. `clusters.jsonl` holds the dev's calls in the window, ranked. Card answers come first; a digest
-     line is in only when marked `Joe:` (the rest are Claude's own calls and are only counted). A
+     line is in only when marked `the dev:` (the rest are Claude's own calls and are only counted). A
      sub's card answers form one **thread** (a sub is one job on one surface): its `size` is the
      number of rounds and `revisits` the rounds after the first, the cost of the first call.
      Main-chat cards group by word overlap. Logistics cards (`noise`: a "May Claude edit that
@@ -150,7 +150,7 @@ No receipt, no row.
     the goal and the `## Sources for scouts` rows (decision docs with their who-decided marks,
     plans, app logs, the code root) and picks its own measurements there. One free scout per
     source kind that exists: logs, then decision docs and plans, then code.
-  - A call found in a decision doc carries `decided_by` from the doc's own mark (`Joe`, `Dane`,
+  - A call found in a decision doc carries `decided_by` from the doc's own mark (`the dev`, `Dane`,
     `Claude's call`, or `unmarked`). A `Claude's call` row is EXECUTION, never PRODUCT; a call
     another person made is PRODUCT with their name on the card.
 - [ ] **Open lane.** Anything else worth measuring or checking, from any source, mid-run. Rows

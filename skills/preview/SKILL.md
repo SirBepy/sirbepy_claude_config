@@ -10,7 +10,7 @@ argument-hint: "<file.html | file.md... | image.png... | dir | --manifest pairs.
 
 ## When to use
 
-Manual trigger only, `/preview <file-or-html>`. For a STATIC HTML mockup (no build step, no framework) that the dev just wants to look at, for one or more markdown files (a plan, a spec, a directory of both) that the dev wants to read as a rendered page instead of opening in an editor, or for one or more images (e.g. `.for_bepy/screenshots/` captures) that need to reach Joe in a session with no `SendUserFile` tool. Not a replacement for `/supervised-run` when the preview needs a real dev server (Vite, Flutter web, etc.) - this is for the plain-HTML case `/mockup`'s standalone-file branch and ad-hoc scratch HTML already produce.
+Manual trigger only, `/preview <file-or-html>`. For a STATIC HTML mockup (no build step, no framework) that the dev just wants to look at, for one or more markdown files (a plan, a spec, a directory of both) that the dev wants to read as a rendered page instead of opening in an editor, or for one or more images (e.g. `.for_bepy/screenshots/` captures) that need to reach the dev in a session with no `SendUserFile` tool. Not a replacement for `/supervised-run` when the preview needs a real dev server (Vite, Flutter web, etc.) - this is for the plain-HTML case `/mockup`'s standalone-file branch and ad-hoc scratch HTML already produce.
 
 ## Input
 
@@ -40,14 +40,14 @@ Every preview is a real HTML page, and Conductor's panel puts a **template** aro
 
 ## Dark by default (hand-written pages)
 
-Every preview is dark unless Joe asks for light or the page mocks a light product. The panel's template does not force it and your own CSS wins, so a full hand-written page carries the recipe itself (the generators here, `render_markdown.py`, `build_gallery.py`, `report/build_report.py` and `test-report`'s template, are already dark):
+Every preview is dark unless the dev asks for light or the page mocks a light product. The panel's template does not force it and your own CSS wins, so a full hand-written page carries the recipe itself (the generators here, `render_markdown.py`, `build_gallery.py`, `report/build_report.py` and `test-report`'s template, are already dark):
 
 - `<meta name="color-scheme" content="dark">` and `:root{color-scheme:dark}`
 - page `#14161a`, text `#e4e6eb`, headings `#fff`, muted `#9aa0aa`, dividers `#2e333b`, links `#7db3ff`, code bg `#242830`
 - status boxes (bg on border): green `#16301f`/`#2f6b44`, red `#3a1b1d`/`#7a3a3d`, amber `#3a2e14`/`#7a6230`
 - chips (bg/text): blue `#1f3a66`/`#cfe0ff`, pink `#5a2644`/`#ffd6ea`
 
-## Keeping Joe's place (`ccPreview.state`)
+## Keeping the dev's place (`ccPreview.state`)
 
 A page with a position worth keeping (slide, tab) saves it so the panel, the pop-out window and the phone reopen where he was. The daemon stores one JSON value per preview (under 64KB), keeps it when the same slug is re-pushed, and shared-mockup controls persist on their own. Call `save` on every change, `onRestore` once at load, and never `save` from inside the restore. The inline chat card has no `ccPreview`, so guard it:
 
@@ -75,7 +75,7 @@ When the input is one or more `.md` paths, or a directory of them, render first,
 
 ## Image branch
 
-When the input is one or more image paths, or a directory of them, build a gallery HTML page first, then fall through to the same HTML steps below - this is the path for "show Joe this screenshot" when the session has no `SendUserFile` tool.
+When the input is one or more image paths, or a directory of them, build a gallery HTML page first, then fall through to the same HTML steps below - this is the path for "show the dev this screenshot" when the session has no `SendUserFile` tool.
 
 1. Run the builder to produce one self-contained HTML file, same pattern as the markdown branch's `render_markdown.py`:
    ```powershell
@@ -114,7 +114,7 @@ When the input is one or more image paths, or a directory of them, build a galle
 
 ## Before/after branch (manifest)
 
-Use this when Joe must judge several changes by looking (keep/drop a UI sweep, compare old and new screens). A flat gallery of filenames makes him read words instead of comparing pictures. Write a manifest JSON (via the Write tool), then build:
+Use this when the dev must judge several changes by looking (keep/drop a UI sweep, compare old and new screens). A flat gallery of filenames makes him read words instead of comparing pictures. Write a manifest JSON (via the Write tool), then build:
 
 ```powershell
 python "C:\Users\tecno\.claude\skills\preview\build_gallery.py" --manifest <manifest.json> [--slug <name>] [--title "<text>"] [--budget-mb 1.5] [--check] [--post]
@@ -122,22 +122,22 @@ python "C:\Users\tecno\.claude\skills\preview\build_gallery.py" --manifest <mani
 
 Manifest: a JSON list, or `{"title": "...", "items": [...]}`. Each item is `{"id": "fix-3", "title": "Tab bar wraps", "note": "one line on what changed", "shots": [["Before", "shots/3-before.png"], ["After", "shots/3-after.png"]]}`. Shots are `[caption, path]` pairs shown left to right in the order given, so a variant is a third pair; relative paths resolve against the manifest's directory. The script validates before building and exits 1 naming the item and shot at fault (missing file, duplicate id, malformed shot).
 
-- Each item becomes a numbered section (badge `1..N` in manifest order). Number the question card's option labels the same way, so "keep 3, drop 5" maps to the badges Joe sees.
+- Each item becomes a numbered section (badge `1..N` in manifest order). Number the question card's option labels the same way, so "keep 3, drop 5" maps to the badges the dev sees.
 - PNG/JPEG shots are re-encoded to WebP through `ffmpeg` (PNG screenshots shrink several-fold; 28 phone-width shots came to ~610 KB), keeping the original when WebP is not smaller or `ffmpeg` is missing. GIF and WebP are never re-encoded. The same lightbox as the flat gallery is reused, stepping through every shot in order.
 - The budget drops whole items, never half a pair: from the first item that would overflow, it and every later item are dropped, listed in `dropped: [...]`. Report them to the dev and put them in a second manifest (`--slug <slug>-2`).
-- With `--post` the gallery goes to the preview panel only; the script prints `HTTP <status>: <body>` and no render URL. The panel alone is not enough when Joe answers from the chat and may never open it (2026-10-13, he answered a keep/drop card with "id need to see a before and after view" because the gallery sat unseen in the panel).
-- **When the gallery precedes a question, put the page in the chat card itself.** Send a `show_preview` card whose own `html` is the gallery page (read the written `.html`; `<meta name="preview-template" content="bare">` in its head keeps the card from padding), immediately before the question. Never make the card an `<iframe>` of `/hooks/preview-render/<id>`: the app refuses it (HTTP 422), and a stub that points at a daemon-held page replays blank from the transcript after a restart (Joe saw a plain white and a black card, 2026-10-25 and 2026-10-28). If the page is over the card size limit, rely on the panel push and name the panel entry to open, or use `file:///` screenshots in the question's option previews.
+- With `--post` the gallery goes to the preview panel only; the script prints `HTTP <status>: <body>` and no render URL. The panel alone is not enough when the dev answers from the chat and may never open it (2026-10-13, he answered a keep/drop card with "id need to see a before and after view" because the gallery sat unseen in the panel).
+- **When the gallery precedes a question, put the page in the chat card itself.** Send a `show_preview` card whose own `html` is the gallery page (read the written `.html`; `<meta name="preview-template" content="bare">` in its head keeps the card from padding), immediately before the question. Never make the card an `<iframe>` of `/hooks/preview-render/<id>`: the app refuses it (HTTP 422), and a stub that points at a daemon-held page replays blank from the transcript after a restart (the dev saw a plain white and a black card, 2026-10-25 and 2026-10-28). If the page is over the card size limit, rely on the panel push and name the panel entry to open, or use `file:///` screenshots in the question's option previews.
 - `--check` still uses the render endpoint to load the page headless before posting; that URL never reaches a card.
 
 ## Steps
 
 1. Read the HTML (from the file, or use the inline text given - for markdown input this is the file the markdown branch just produced).
-2. POST it to Conductor's hook endpoint, including `session_id` from the `$CLAUDE_CODE_SESSION_ID` env var (always set inside a Conductor-hosted terminal session). This is required, not optional - the panel scopes previews to the chat that pushed them (Joe, 2026-07-20: previews must only show up in the chat that pushed them, not globally). Omitting `session_id` means the push will never be visible in any chat's panel.
+2. POST it to Conductor's hook endpoint, including `session_id` from the `$CLAUDE_CODE_SESSION_ID` env var (always set inside a Conductor-hosted terminal session). This is required, not optional - the panel scopes previews to the chat that pushed them (the dev, 2026-07-20: previews must only show up in the chat that pushed them, not globally). Omitting `session_id` means the push will never be visible in any chat's panel.
 
    `POST http://127.0.0.1:27182/hooks/preview`
    Body: `{ "title": string, "slug"?: string, "html": string, "source": "terminal", "session_id": string }`
 
-   **Primary: `push_html.py`** (stdlib Python). It reads `CLAUDE_CODE_SESSION_ID` itself and exits 2 without posting when it is unset or empty, so the `session_id` omission cannot happen (hand-written POSTs left it out in a seven-push mockup board, 2026-11-05, and Joe kept seeing the previous board). It prints the returned id and exits non-zero on any non-200:
+   **Primary: `push_html.py`** (stdlib Python). It reads `CLAUDE_CODE_SESSION_ID` itself and exits 2 without posting when it is unset or empty, so the `session_id` omission cannot happen (hand-written POSTs left it out in a seven-push mockup board, 2026-11-05, and the dev kept seeing the previous board). It prints the returned id and exits non-zero on any non-200:
    ```powershell
    python "C:\Users\tecno\.claude\skills\preview\push_html.py" C:\path\to\mockup.html --slug mockup-ring-preview --title "Ring preview" [--source terminal|chat]
    ```

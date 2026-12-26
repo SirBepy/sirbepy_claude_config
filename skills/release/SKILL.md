@@ -32,7 +32,7 @@ An attended `/release` from a chat that has used 30% or more of its context, or 
 
 ## 1d. Repo reports
 
-Runs after 1b, before the Gate chat hand-off, so Joe reads it in this chat. When the repo has `.claude/release-reports.txt`, run each non-blank line that does not start with `#` as a shell command from the repo root (PowerShell on Windows) and show its output to Joe under the command as a heading. The file is the repo's own list of "look at this before it ships" reports, for example a log of failures the app recorded but never showed. No file: skip silently.
+Runs after 1b, before the Gate chat hand-off, so the dev reads it in this chat. When the repo has `.claude/release-reports.txt`, run each non-blank line that does not start with `#` as a shell command from the repo root (PowerShell on Windows) and show its output to the dev under the command as a heading. The file is the repo's own list of "look at this before it ships" reports, for example a log of failures the app recorded but never showed. No file: skip silently.
 
 - Advisory only: a non-zero exit or an alarming table never stops the release. Say what stood out in one sentence; when something looks like a real defect, offer to file a todo for it through the `ask_user_question` card.
 - Unattended: run the commands, put the output in the run's report, never ask.
@@ -46,7 +46,7 @@ Runs after the gate is green, before 4b, so a build the repo's own check rejects
 `python C:/Users/tecno/.claude/skills/release/release.py pre-bump <repo>` runs each non-blank line of the repo's `.claude/pre-bump.txt` that does not start with `#` as a shell command from the repo root, in order, and prints `{"ran": [...]}`. No file: it runs nothing, skip silently. Output of the commands goes to stderr; allow the call an explicit `timeout` of 600000ms or run it in the background, since a smoke check can build an image (the script itself allows each command 30 minutes).
 
 - Exit 0: continue to 4b.
-- Exit 1: a command failed or timed out. Stop without bumping or pushing, show the `error` line and the command's output, and fix or ask. Attended: ask through `ask_user_question` whether to release anyway, naming the failing command; yes means continue to 4b and put "pre-bump check failed, approved by Joe" in the `mark --reason`. Unattended: stop and report, never override.
+- Exit 1: a command failed or timed out. Stop without bumping or pushing, show the `error` line and the command's output, and fix or ask. Attended: ask through `ask_user_question` whether to release anyway, naming the failing command; yes means continue to 4b and put "pre-bump check failed, approved by the dev" in the `mark --reason`. Unattended: stop and report, never override.
 - The file is the repo declaring "this must pass before a version ships", so a failure blocks, unlike 1d's advisory reports. The repo owns the commands; this skill names none. It runs only when 4b does (`release: patch`).
 
 ## 4b. Version bump

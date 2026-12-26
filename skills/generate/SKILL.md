@@ -60,7 +60,7 @@ number. Gemini and Pollinations expose no comparable usage endpoint, so only Clo
 (`gemini-2.5-flash-image`, `gemini-3.1-flash-image`, `gemini-3-pro-image`, all `imagen-4.0-*`)
 returns 429 `generate_content_free_tier_requests, limit: 0`. Text is free, images are not. Do not
 re-test this hoping for a different answer - it needs billing enabled on the Cloud project, which is
-a `[BILLING]` question for Joe first. The widely-repeated "500 images/day free" figure did not hold.
+a `[BILLING]` question for the dev first. The widely-repeated "500 images/day free" figure did not hold.
 
 ```
 POST https://generativelanguage.googleapis.com/v1beta/models/<model>:generateContent
@@ -79,7 +79,7 @@ is no seed parameter, so `--n` batches vary via a per-seed nonce appended to the
 The catalog is `["sana"]` and has stayed that way: a small model whose output is soft abstract mush,
 usable for rough silhouette references and nothing finished. Unknown `model=` values are **silently
 substituted**, not rejected, so trust the `x-model-used` response header over what you asked for. The
-account key Joe minted returns `x-auth-status: unauthenticated` and does not unlock FLUX - assume
+account key the dev minted returns `x-auth-status: unauthenticated` and does not unlock FLUX - assume
 that stays true unless their APIDOCS says otherwise. Anonymous rate limit ~1 request/15s.
 
 **Not wired: Hugging Face Inference Providers.** The free tier is $0.10/month of credit, a handful of
@@ -89,7 +89,7 @@ images. Not worth the token plumbing; revisit only if that number changes.
 
 Only genuinely free tiers run by default. The script refuses paid-tier Gemini models
 (`gemini-3-pro-image` / nano banana Pro is **0 RPM, 0 RPD** on free; `imagen`, `ultra`) unless
-`--allow-paid` is passed. Never pass it without asking Joe a `[BILLING]` question first. Same for
+`--allow-paid` is passed. Never pass it without asking the dev a `[BILLING]` question first. Same for
 OpenAI GPT Image - metered from the first call, so it is not in the cascade at all.
 
 ## Prompt framework

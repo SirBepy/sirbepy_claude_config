@@ -7,9 +7,9 @@ argument-hint: "<topic or what to report on> [--slug <name>]"
 
 # /report
 
-> One report layout, every time, so what Joe reads is exactly what he can share.
+> One report layout, every time, so what the dev reads is exactly what he can share.
 
-Joe (2026-10-20): "sometimes youll make me a /report ... and whatever that looks like is what we
+The dev (2026-10-20): "sometimes youll make me a /report ... and whatever that looks like is what we
 should share with others". Conductor's "Publish to claude.ai" button uploads the previewed page
 as-is, so this skill pins the page: the same header, summary box, stat tiles, numbered sections
 and footer on every report, and nothing in it that fetches or runs.
@@ -17,7 +17,7 @@ and footer on every report, and nothing in it that fetches or runs.
 ## When to use
 
 Only on `/report <topic>`. Not for a mockup (`/mockup`), a screenshot gallery or a markdown doc
-(`/preview`), or a chat answer: a report is findings Joe wants to keep or send on.
+(`/preview`), or a chat answer: a report is findings the dev wants to keep or send on.
 
 ## Steps
 
@@ -56,7 +56,7 @@ Only on `/report <topic>`. Not for a mockup (`/mockup`), a screenshot gallery or
    Where `show_preview` is unavailable (no Conductor tool), `build_report.py <spec> --post` pushes
    through `skills/preview/push_html.py` instead; with Conductor not running, say so and give the
    file path.
-5. **Tell Joe where it is:** `show_preview` lands the report as a card in the chat that he can
+5. **Tell the dev where it is:** `show_preview` lands the report as a card in the chat that he can
    promote to the preview panel; per todo 1209 Conductor's Publish to claude.ai button shares the
    previewed HTML as-is (UNVERIFIED here: the button was not exercised). One line; do not paste the
    report body into chat.
@@ -72,7 +72,7 @@ Only on `/report <topic>`. Not for a mockup (`/mockup`), a screenshot gallery or
   (Phosphor included): a published copy may be offline or sandboxed, and anything that loads would
   look different for the teammate. Tone words and colour carry the signal instead. Charts are out;
   put the figures in a table or stat tiles.
-- **Summary first, decisions last.** Put what Joe must decide under `open_questions`, not buried in
+- **Summary first, decisions last.** Put what the dev must decide under `open_questions`, not buried in
   a section.
 - Keep one report per topic; a new topic gets a new slug.
 

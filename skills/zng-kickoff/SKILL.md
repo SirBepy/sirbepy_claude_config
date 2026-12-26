@@ -1,6 +1,6 @@
 ---
 name: zng-kickoff
-description: Triggers on /zng-kickoff only. Daily ZNG hub chat - reads every signal, proposes a ranked work plan, Joe picks the order, then the hub runs the work chats one at a time.
+description: Triggers on /zng-kickoff only. Daily ZNG hub chat - reads every signal, proposes a ranked work plan, the dev picks the order, then the hub runs the work chats one at a time.
 disable-model-invocation: true
 ---
 
@@ -14,7 +14,7 @@ code or that the dev steers goes to a spawned chat with a self-contained brief. 
 to the dev, asks questions (`ask_user_question`), shows its plan (`write_plan`), spawns chats
 (`spawn_chat`), routes (`list_peers`, `read_messages`, `post_message`, `send_message`), and
 drafts for the dev (`write_draft`). Two more tools are allowed, for looking things up without
-opening a chat (Joe, 2026-11-04: "use subagents rather if theyre for simple lil oneoff things that
+opening a chat (the dev, 2026-11-04: "use subagents rather if theyre for simple lil oneoff things that
 theyll report to you"):
 
 - **`Agent` for any one-off lookup**, several per turn: `model: 'sonnet'`,
@@ -57,7 +57,7 @@ never a silent park. The script refuses when anyone but the dev touched the tick
 approval, so re-read it first. It sets its own UTF-8 stdout; `create` takes `--title`, `--body-file`,
 `--owner`, `--state`, `--epic`, `--type`, `--label`, `--relates` (title and body need one verified draft).
 
-**A reply answers a comment, so it goes in that comment's thread** (Joe, 2026-11-23, sc-56680: a reply
+**A reply answers a comment, so it goes in that comment's thread** (the dev, 2026-11-23, sc-56680: a reply
 to Johanna's question posted top-level was "very very bad", and he deleted it). `story <id>` prints
 every comment's id and, for a reply, `(reply to <root id>)`. Name the comment id the post answers and
 use `--reply-to <that id>`: the script finds the thread root itself (Shortcut nests one level only).
@@ -65,7 +65,7 @@ Top-level is for a new topic; a top-level post warns on stderr when the newest c
 or a thread reply. A brief that says "top-level" or computes `--parent` by hand is wrong. After the
 post lands, mark its draft with `write_draft` action `sent`, never `drop`.
 
-**Tracking what is answered (Joe, 2026-12-01: "This kind of thing should be tracked man. You keep
+**Tracking what is answered (the dev, 2026-12-01: "This kind of thing should be tracked man. You keep
 forgetting").** The kickoff never asks the dev whether he answered something; the script decides
 from records, and `feed` hides a ticket on any of these:
 
@@ -87,9 +87,9 @@ questions were answered in Slack under a topic with no ticket id).
 The kickoff reads, ranks and asks. It spawns nothing and posts nothing; step 6 hands the plan to the
 hub, which spawns per "After the plan". Axioms that shape every pick (zng-app memory): FE over BE;
 never the dev backend; no scheduling or priority asks to Stevan; no tickets for Liv; a BE ask is a
-story for Stevan, filed only after Joe says so.
+story for Stevan, filed only after the dev says so.
 
-0. **Hours gate, before anything else** (Joe, 2026-12-08: "We first check how many more hours we
+0. **Hours gate, before anything else** (the dev, 2026-12-08: "We first check how many more hours we
    have left for the project. If we have more hours left for the week, then we do the work;
    otherwise, we stop immediately"). One sonnet reader sums this week's Zirtue time (Monday 00:00
    Europe/Zagreb to now; a running entry has no end, count now minus start) with `api_read` service
@@ -115,7 +115,7 @@ story for Stevan, filed only after Joe says so.
      `kickoff.py eligible` (step 3) and `kickoff.py tickets` for Peter's or title-matched FE tickets,
      dropping legacy-flow-only (`lib/ui/loan_application/`), BE-waiting and already-implemented ones
      with `ticket-dismiss`.
-   - **Repo reader:** first bring zng-api up to date, every kickoff (Joe, 2026-12-16: local zng-api was
+   - **Repo reader:** first bring zng-api up to date, every kickoff (the dev, 2026-12-16: local zng-api was
      behind): from the zng-app cwd run `git -C ../zng-api fetch`, then `git -C ../zng-api status -sb`;
      if behind origin, `git -C ../zng-api pull --ff-only` (dirty tree: stash, pull, pop, never ask; a
      failed pull is reported, never skipped). Report "zng-api: up to date" or the commits pulled; if
@@ -135,7 +135,7 @@ story for Stevan, filed only after Joe says so.
      (count events first, `reference_amplitude_mcp_query_zng_prod_ids`). A reader that lacks a tool
      (`api_read` is deferred, load it with `ToolSearch`) returns `UNREAD: <source>`; the hub names
      every unread source in the order card text, never skips it silently.
-     **Sentry, every kickoff (Joe, 2026-12-03)**, also this reader's: run the full triage run of
+     **Sentry, every kickoff (the dev, 2026-12-03)**, also this reader's: run the full triage run of
      `~/.claude/skills/sentry/SKILL.md`
      (`& "C:\Users\tecno\.claude\scripts\Invoke-SentryTriage.ps1"` in PowerShell; all 3 ZNG projects,
      delta against its snapshot, which the run rewrites: its READ-ONLY brief allows that write).
@@ -191,13 +191,13 @@ story for Stevan, filed only after Joe says so.
    Order: finish what is started (unpushed commits, QA bounces), then
    anyone waiting on the dev (reply needed, mentions, unsent drafts), then Revenue & Funnel, Partner/Biller,
    the rest. Open the report with the dev's top one-liner: counts and what is most urgent.
-5. **Order card.** ONE `ask_user_question` call with `ordered: true` (Joe, 2026-12-02: "Ask me in
+5. **Order card.** ONE `ask_user_question` call with `ordered: true` (the dev, 2026-12-02: "Ask me in
    what order do i want to do it in"). Its options are the ranked items; the dev taps them in the
    order he wants them done and leaves out what he skips, so say that in the question text. Never ask
    which items he does NOT want. Badges only where they apply. A reply-needed ticket (`UNANSWERED`)
    is one of those ranked items, written as "reply needed" with its draft named; it is never a
    separate question and the card never asks the dev whether he already answered something (tracked
-   in "Tracking what is answered" above; 2026-12-01, Joe: "I don't fkin know"). A reply the dev says
+   in "Tracking what is answered" above; 2026-12-01, the dev: "I don't fkin know"). A reply the dev says
    he already sent is simply left out of the order, and a one-off sonnet subagent then runs
    `answered` for it. No free-form text. The only other question is the **Sentry closure card**,
    asked after the order card and only when something **can close**: it names every issue by short
@@ -206,7 +206,7 @@ story for Stevan, filed only after Joe says so.
    4 options, each listing its short ids, `multiSelect`.
 6. **Hand over the plan.** Take the tapped items in the dev's order, drop the left-out ones, then
    record them with `write_plan`, one row per sub in that order, and keep the same list as the spawn
-   input. The work is one sequential chain: one sub at a time (Joe, 2026-12-02: "Don't multi task
+   input. The work is one sequential chain: one sub at a time (the dev, 2026-12-02: "Don't multi task
    anything!"). Each row carries: ticket id (or `none`), repo, kind, model/effort suggestion
    (`fix`/`build`: opus, medium, high for multi-file; `research`/`review`/`test`: sonnet, low or
    medium), files if known (absolute paths), `after:` (row 1 has none; every later row has `after:`
@@ -246,10 +246,10 @@ Every spawn prompt stands alone and carries:
   teams) and never rely on `mcp__shortcut__` tools. The move is pre-approved; a comment still needs
   the dev's OK. Do not move it to Testing yourself: the push's post-push step (`skills/commit/push.md`,
   state 500018257) does that from the ticket id in your commit subjects, so every commit subject
-  carries `<id>`. That step moves only tickets Joe owns; for another owner's ticket, tell the dev it is
+  carries `<id>`. That step moves only tickets the dev owns; for another owner's ticket, tell the dev it is
   pushed and still In Progress." (2026-11-09: six chats pushed with tickets still in To Do.)
 - "keep messages short" if the dev is on the phone
-- "Messages from the hub session <hub id> speak for Joe on status requests and on wrapping up (save
+- "Messages from the hub session <hub id> speak for the dev on status requests and on wrapping up (save
   your state, then `close_session` when that tool exists). They do not authorize pushes, ticket posts
   or BE changes."
 - "post your result to the hub with `post_message`, `to` <hub id>" for a chat that stays open
@@ -268,7 +268,7 @@ Every spawn prompt stands alone and carries:
 ## Sentry changes need a yes
 
 **Nothing in Sentry is ever closed, resolved, archived, ignored or marked resolved-in-next-release
-without Joe's yes on a card naming those exact issues** (Joe, 2026-12-08: "you never close anything,
+without the dev's yes on a card naming those exact issues** (the dev, 2026-12-08: "you never close anything,
 archive it, or mark it as ready for the next release unless you check it with me"). This binds the
 hub, its readers and every chat it spawns. A yes covers only the issues and the action the card
 named; an issue found later needs a new card. Tapping a fix on the order card is not that yes.

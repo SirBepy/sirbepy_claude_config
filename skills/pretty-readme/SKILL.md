@@ -106,7 +106,7 @@ dev's live windows (their data, their tabs). Two routes that worked; pick by wha
   with mocked fetches.
 
 **Check the window width first.** Ask the dev, or read the app's default window size, before picking
-a viewport. Joe uses the home dashboard as a narrow window, and a wide shot of it read as wrong.
+a viewport. The dev uses the home dashboard as a narrow window, and a wide shot of it read as wrong.
 
 Hand the shooting to one `model: 'sonnet'` subagent with an exact spec, not a vague brief. It writes
 PNGs, so it is a builder, not a read-only scout: use the builder preamble from

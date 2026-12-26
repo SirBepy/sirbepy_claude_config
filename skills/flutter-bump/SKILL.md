@@ -9,7 +9,7 @@ disable-model-invocation: true
 > Bump the Flutter stable SDK pin across zng-app, zng-admin, and zng-biller,
 > one repo at a time. **Never run builds for two repos concurrently** — the
 > machine overheats. Commit + push per repo is part of the skill (approved by
-> Joe 2026-07-28, matching how every prior bump was committed) — but ONLY the
+> The dev 2026-07-28, matching how every prior bump was committed) - but ONLY the
 > bump files, only after that repo's verify floor passed, and always via the
 > `/commit` skill's rules (pathspec commits, never stage-then-commit).
 
@@ -111,7 +111,7 @@ Whatever was chosen, record it: 2e step 4 follows it, and the final report names
 3. **Leave `.vscode/settings.json`'s `dart.flutterSdkPath` exactly as `fvm
    use` wrote it**: the relative `.fvm/versions/<version>`. Never rewrite it
    to an absolute, machine-specific path (a prior version of this skill did;
-   Joe rejected that 2026-08-13 as unscalable: hardcoding
+   the dev rejected that 2026-08-13 as unscalable: hardcoding
    `C:/Users/tecno/...` breaks for every other dev and any CI). This
    knowingly re-accepts the multi-root-workspace risk described in
    `references/fvm-landmines.md`: see Section 3 below for the current
@@ -270,7 +270,7 @@ inside the multi-root workspace ever looks stale or wrong, that's the likely
 cause: reload the window first; if that doesn't help, it may need a one-off
 manual `dart.flutterSdkPath` set in the workspace file (or opening the repo
 standalone instead of through the workspace), but that's a manual call for
-Joe, not something this skill does automatically.
+the dev, not something this skill does automatically.
 
 ## fvm reliability notes
 

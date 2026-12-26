@@ -65,7 +65,7 @@ Read the named file. Abort with clear error listing missing required fields.
 
 ### 1a. Already-ran check (only when the invocation contains `--precheck`)
 
-Joe, 2026-10-30: "if I've already run Clockify for the day, don't bother running it again... even
+The dev, 2026-10-30: "if I've already run Clockify for the day, don't bother running it again... even
 if it's not full... I can still keep that chat open until all the other hours are finalized." The
 rule is run history, on purpose: it does not try to prove the day is fully covered (a design that
 did, scored 6/10 in /iterate-it, was rejected as heavier than the ask).
@@ -96,7 +96,7 @@ Nothing HubStaff-related runs at the top of a run, the screenshot preflight incl
 step (preflight, comparison, weekly screenshot) sits behind step 10a's week-is-full gate and runs
 after the Clockify writes.
 
-Joe, 2026-09-25: "pls update the skill so that hubstaff only fires when we fill up all the hours of
+The dev, 2026-09-25: "pls update the skill so that hubstaff only fires when we fill up all the hours of
 the week". Reconstructing a week takes several runs, and HubStaff only has to mirror Clockify once
 Clockify is final, so a preflight on every intermediate run is noise. The old ordering put the
 preflight first precisely so an auth failure surfaced before the long part of the run; that tradeoff
@@ -201,7 +201,7 @@ Classify each in-project entry into the four states step 9a renders. `meeting` w
 - `meeting` - description case-insensitively contains any `meeting_keywords` entry (default list in
   the config template). Record WHICH keyword matched; step 9a surfaces it so a false positive is
   visible rather than silent. Meetings are ordinary hours on the project and count toward
-  `weekly_target_hours` like any other (Joe, 2026-08-27: count all the hours of a project).
+  `weekly_target_hours` like any other (the dev, 2026-08-27: count all the hours of a project).
 - `edit` - existing entry with an empty description that this run would fill.
 - `new` - a block this run would create (step 6a's gaps, Reconstruction's rebuilt days).
 - `old` - existing entry with a description, untouched.
@@ -396,7 +396,7 @@ For each target:
 
 ### 7a. Dual-bound sanity check (mandatory before presenting)
 
-Joe, 2026-09-30: "from now on, when we do /clockify-reconciliator ask 2 more subagents to check if
+The dev, 2026-09-30: "from now on, when we do /clockify-reconciliator ask 2 more subagents to check if
 it makes sense, one aiming for more time one aiming for less." Triggered by a real miss: a run
 anchored a 2-hour block on a trivial version-bump commit ("Bump Flutter to 3.47.5") just because it
 happened to be the day's first commit - the block's real backing was the arbitrary "~2h before first
@@ -473,7 +473,7 @@ it. Use AskUserQuestion:
 
 ### 9a. Visual output (proposal here, refreshed again in step 13)
 
-**Rendered by a script, not hand-rolled markup, on purpose.** Joe (2026-09-28): "whenever I use
+**Rendered by a script, not hand-rolled markup, on purpose.** The dev (2026-09-28): "whenever I use
 that skill, I'll always see the same website, just with different figures." Prose describing a
 layout invites a fresh session to reinterpret it slightly differently every run; a fixed template
 does not. `skills/clockify-reconciliator/scripts/render_week.cjs` is that template - it takes the
@@ -516,7 +516,7 @@ Build this every run - the only path that skips it is a failed push after both t
 have been tried. Judging it optional for any other reason (a short window, a simple week, a sense
 that the tables suffice) is a scope decision the dev makes, not the run (todo 961).
 
-**In-chat visuals replace the preview when `send_message` accepts `visuals`.** Joe (2026-11-06): he
+**In-chat visuals replace the preview when `send_message` accepts `visuals`.** The dev (2026-11-06): he
 wants this skill to draw in the message, not in a preview card. Check the `send_message` tool schema:
 if it lists a `visuals` parameter (Conductor builds from 2026-11-06 on), skip `render_week.cjs` and
 `show_preview` entirely and send the week as ONE `send_message` (`kind: "report"` at step 13, `plan`
@@ -560,7 +560,7 @@ per-run reinterpretation:**
   (or a neutral ring with no target language when the gate below fails or no target is configured),
   the project + week label, and a chip row breaking the total into `old`/`edit`/`new`/`meeting`
   hours - this doubles as the legend, so there is no separate legend to keep in sync.
-- **Hour-by-hour timeline below it**: days as columns, time running downward - Joe rejected a
+- **Hour-by-hour timeline below it**: days as columns, time running downward - the dev rejected a
   horizontal one-bar-per-day shape on sight (2026-08-27), don't reintroduce it. A column is wide
   enough to carry each block's time range and description inline, which is what removes the need
   for a separate breakdown table to know what a block is. Column headers carry the day, date, and

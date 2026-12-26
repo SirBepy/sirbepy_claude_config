@@ -90,12 +90,12 @@ produces phantom defects (see the logical-width step below).
 - [ ] Diff mode: capture gotchas (semantics/scroll, CTA flash, wheel-scroll) checked before trusting
       a screenshot that showed a surprising delta
 
-## Showing a captured frame to Joe
+## Showing a captured frame to the dev
 
 Screenshots this skill (or its delegates) write to `.for_bepy/screenshots/<id>/` during a run are
-not automatically shown to Joe. The Stop hook `hooks/ui-screenshot-reminder.py` only compares file
+not automatically shown to the dev. The Stop hook `hooks/ui-screenshot-reminder.py` only compares file
 times: it stays quiet once any `.png` under the repo's `.for_bepy/screenshots/` is newer than the turn's
-newest UI edit, so PNGs an automated run wrote satisfy it without Joe seeing one (todo 1027).
+newest UI edit, so PNGs an automated run wrote satisfy it without the dev seeing one (todo 1027).
 CLAUDE.md's UI section is what requires a frame to reach him. If a run here is meant to double as the
 visual proof for a CSS/layout change, follow it with a SendUserFile or `/preview` image call naming the
 frame.

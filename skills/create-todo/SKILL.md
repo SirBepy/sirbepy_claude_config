@@ -26,10 +26,10 @@ surrounding conversation names a specific other repo, or the content being draft
 sense against files outside the current repo, that other repo is the target. If genuinely
 ambiguous between two candidates, ask once via AskUserQuestion naming both.
 
-A bug or feature report to a repo Joe owns ("report this as a bug to claude-conductor") is a
+A bug or feature report to a repo the dev owns ("report this as a bug to claude-conductor") is a
 cross-repo todo in that repo's backlog, never a `write_draft`: the Conductor rule that a message
 for someone else goes in the Drafts panel is for messages to other people (Slack, tickets), not
-for Joe's own repos. For Claude Conductor use `/log-conductor-todo`, which pins the target below.
+for the dev's own repos. For Claude Conductor use `/log-conductor-todo`, which pins the target below.
 
 Same-repo target: continue with Step 1 below. Cross-repo target: Step 1 and Step 2 still apply
 (mode and Type are unaffected by where the file lands), then file under "Cross-repo filing"

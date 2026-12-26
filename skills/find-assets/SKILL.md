@@ -8,22 +8,22 @@ argument-hint: "<what is needed, e.g. cute pixel office characters with sit/typi
 
 > Search for existing free assets. Never make them.
 
-Joe (2026-10-28): "i dont want you making the assets at all... it costs too many tokens and it can
+The dev (2026-10-28): "i dont want you making the assets at all... it costs too many tokens and it can
 sometimes not be worth it... theres tons of free great assets out there, i wanna make you good at
 searching for assets". A standing preference in every project, not only the one that raised it.
 
 ## The rule
 
 **Claude does not create art or sound assets** (sprites, tiles, characters, backgrounds, SFX, music,
-logos) by hand, SVG, CSS pixel art, canvas code or an image model, unless Joe explicitly asks for
-that asset in the current session. Joe typing `/generate` or asking for an image-model asset by
+logos) by hand, SVG, CSS pixel art, canvas code or an image model, unless the dev explicitly asks for
+that asset in the current session. The dev typing `/generate` or asking for an image-model asset by
 name is that explicit ask; Claude reaching for `/generate` on its own to fill a gap is not. A
 missing asset is a search task, then a placeholder (a flat
 colour block or the engine's default) while the search runs. Asking for "a character" in a
 brainstorm is not asking Claude to draw one.
 
 Two things this does not cover: UI icons (use Kenney's CC0 icons, per `refs/kenney-ui.md`, which
-is a pack to use, not drawn art; a glyph it lacks follows that file's gap rule) and a free deterministic pipeline Joe names (an LPC generator export, a
+is a pack to use, not drawn art; a glyph it lacks follows that file's gap rule) and a free deterministic pipeline the dev names (an LPC generator export, a
 palette swap script): running those is fine, hand-drawing is not.
 
 ## Steps
@@ -52,7 +52,7 @@ palette swap script): running those is fine, hand-drawing is not.
 4. **Triage licenses** with the table below against the shipping target. Drop what the target forbids.
 5. **Report ranked candidates** as a table: rank, name + link, license (verbatim quote), allowed for
    the target (yes / yes with credit / no), size, animations covered, gaps, verdict. Then one
-   recommendation. Do not download, unpack or commit anything until Joe picks, except to look at a
+   recommendation. Do not download, unpack or commit anything until the dev picks, except to look at a
    preview image.
 6. **Update `sources.md`** when the search found a good source not already listed: one row, with the
    date, the license seen on the page, and what it is good for. A source that burned a search
@@ -60,7 +60,7 @@ palette swap script): running those is fine, hand-drawing is not.
    skips it. Only a session working in `~/.claude` edits the file (in place, line by line). From
    any other project, do not edit it: file the proposed row as a todo in
    `C:\Users\tecno\.claude\.claude\todos\` and mention it in the report.
-7. **When Joe picks one,** record its credit in the project (a `CREDITS.md` or the engine's
+7. **When the dev picks one,** record its credit in the project (a `CREDITS.md` or the engine's
    equivalent) with name, creator, URL, license and the date seen. CC-BY and CC-BY-SA need that
    credit; CC0 does not, but the row is still worth keeping.
 
@@ -73,7 +73,7 @@ pack with mixed per-file licenses (LPC, OpenGameArt) is checked per file actuall
 |---|---|---|---|---|
 | CC0 / public domain | yes | yes | yes | No credit needed |
 | CC-BY | yes, with credit | yes, with credit | yes | Credit creator, link license |
-| CC-BY-SA | yes, with credit | avoid: share-alike on adapted art, effect on the game is unsettled | yes | Ask Joe before shipping it |
+| CC-BY-SA | yes, with credit | avoid: share-alike on adapted art, effect on the game is unsettled | yes | Ask the dev before shipping it |
 | GPL (on art) | yes, with the license text | avoid: copyleft may reach the game | yes | Rare; treat like CC-BY-SA but stricter |
 | CC-BY-NC | only while the repo stays non-commercial and nothing downstream is licensed for commercial reuse | no | yes | Fails any commercial or ad-supported release |
 | "No redistribution" (paid itch.io packs, e.g. LimeZu) | **no**: a public repo redistributes it | no | yes | Keep out of git entirely (gitignore it) |

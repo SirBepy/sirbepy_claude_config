@@ -11,7 +11,7 @@ Turns raw screenshots into a cohesive deck per project: title slide, one idea pe
 
 - `build-deck.mjs` renders a JSON spec to `<out>/NN-<slug>.png` (and keeps `<out>/_html/NN.html`).
 - `check-sizes.py <deck-folder> [limit_kb]` lists sizes, quantizes any PNG over the limit (default 1900 KB, portfolio limit is 2 MB).
-- `deck-preview.py <slides-root> <out-dir> [--decks a,b]` writes one single-column page per deck (`portfolio-slides-<deck>.html`, every slide full width, WebP inlined under the 2 MB preview cap) plus an index `portfolio-slides.html`. Push each with `preview/push_html.py <file> --slug portfolio-slides-<deck>`. Never show a thumbnail grid: Joe cannot enlarge a thumbnail in the panel.
+- `deck-preview.py <slides-root> <out-dir> [--decks a,b]` writes one single-column page per deck (`portfolio-slides-<deck>.html`, every slide full width, WebP inlined under the 2 MB preview cap) plus an index `portfolio-slides.html`. Push each with `preview/push_html.py <file> --slug portfolio-slides-<deck>`. Never show a thumbnail grid: the dev cannot enlarge a thumbnail in the panel.
 - `all-slides.py <slides-root> <out.html> --decks slug=Name,...` writes one page with every slide of every deck, click to enlarge.
 - `templates/make_specs.py <shots-dir> <out-dir>` is the starting spec (invented project; title, desktop, combo, phones, stack and stats slides). Copy it per job and fill in real facts.
 - `test_build_deck.py` builds the template and checks the layout rules; it skips without Playwright.
@@ -24,7 +24,7 @@ Portfolio entries (Proxify, Upwork, Toptal) and gig galleries (Fiverr) use the s
 ## Recipe
 
 1. Gather raw shots per project first (real UI beats marketing mockups; never reuse one image across projects). Read each project's rules from the user (e.g. no admin screens, no code mode).
-2. Write one spec per project (start from `templates/make_specs.py`, fields below). Keep one cohesive theme per project: same palette, fonts, frames on every slide. Take the colours from the product itself (its app theme or icon), softened so loud brand colours do not sit on near-black; a product known for one colour (a blue fintech) shows it strongly. One colour scheme per deck: no per-slide colours (Joe: "nah, lets just do blue"). If the app has themes, capture its screenshots in the theme the slides use.
+2. Write one spec per project (start from `templates/make_specs.py`, fields below). Keep one cohesive theme per project: same palette, fonts, frames on every slide. Take the colours from the product itself (its app theme or icon), softened so loud brand colours do not sit on near-black; a product known for one colour (a blue fintech) shows it strongly. One colour scheme per deck: no per-slide colours (the dev: "nah, lets just do blue"). If the app has themes, capture its screenshots in the theme the slides use.
 3. Build: `node build-deck.mjs spec.json`. Needs `playwright` resolvable: set `PLAYWRIGHT_DIR` to a folder with `node_modules/playwright` (otherwise the default install under job-hunt `.for_bepy/portfolio-candidates/_tools` is tried). Chromium is found under `%LOCALAPPDATA%/ms-playwright/chromium-*`.
 4. Look at the result: build a montage (PIL) of each deck and read it back, fix crops and captions, rebuild. Do this at least once per deck.
 5. `python check-sizes.py <deck>` must exit 0.
@@ -61,11 +61,11 @@ Slide types:
 
 ## Rules
 
-- No Usage/limits slide: Joe said it looks ugly (2026-12-02). Do not use transparent marketing mockups that already crop phones at the bottom; if a mockup is wanted pick one with whole phones and crop away its footer text.
+- No Usage/limits slide: the dev said it looks ugly (2026-12-02). Do not use transparent marketing mockups that already crop phones at the bottom; if a mockup is wanted pick one with whole phones and crop away its footer text.
 - Side-text layouts (`phone`, `art`, `window`) centre the text and media as one group with a fixed 90 px gap, so the picture never floats far from its text.
-- Every deck ends with a Stack slide and a My part slide (facts from the CV and the project repo only). Group the Stack slide by part (web, mobile, backend, delivery) so one framework never reads as the whole product, mark parts another team built, and give every tool a short "used for" line a non-developer understands. `columns` is the default style (Joe: the cards are not necessary); `rows` and `flow` exist for comparing alternatives. No landing-page slides: the old `full` type is gone.
-- The title slide shows the project's real icon (from its repo or site) beside the name (Joe picked this position on 2026-12-03) and says what kind of project it is ("iGaming", "Party game platform"), never what the owner did on it; that goes on My part. No chips: word platforms and selling points into the tagline.
-- The title slide ALWAYS shows desktop and phone together when the product has both views (Joe, 2026-12-03); phones only for a mobile-only app.
+- Every deck ends with a Stack slide and a My part slide (facts from the CV and the project repo only). Group the Stack slide by part (web, mobile, backend, delivery) so one framework never reads as the whole product, mark parts another team built, and give every tool a short "used for" line a non-developer understands. `columns` is the default style (the dev: the cards are not necessary); `rows` and `flow` exist for comparing alternatives. No landing-page slides: the old `full` type is gone.
+- The title slide shows the project's real icon (from its repo or site) beside the name (the dev picked this position on 2026-12-03) and says what kind of project it is ("iGaming", "Party game platform"), never what the owner did on it; that goes on My part. No chips: word platforms and selling points into the tagline.
+- The title slide ALWAYS shows desktop and phone together when the product has both views (the dev, 2026-12-03); phones only for a mobile-only app.
 - Leave out features that exist only for testing or as templates (a template or test game does not count as a game).
 - Never print a zero as a selling point ("0 installs"): say what it gives ("Nothing to install, plays in any browser").
 - Avoid insider labels a stranger cannot parse ("Phone remote"): say what the user can do.
