@@ -18,5 +18,8 @@ Found by the push-gate code-check over origin/master..HEAD (2026-12-23). Both ar
 1. Pick: route the scripts through `cc_api.py`, or state in CLAUDE.md that skill scripts (not Claude) may read the token file, and share one client between rb_lib and kickoff.py.
 2. Pick: amend the checklist to allow dated incident attributions, or rewrite the new lines to "the dev".
 
+## Notes
+- 2026-12-26 (pc-1375 G2 batch 2, per Joe's card answer "Route the scripts through cc_api.py"): `rb_lib.py` and `add_release_values.py` now call Shortcut through `skills/_shared/cc_broker.py` and no longer read `.env`, and `skills/zirtue-release-backfill/SKILL.md:87` says so. Still open for item 1: `skills/zng-kickoff/scripts/kickoff_core.py` `env()` (tracked in pc-1375 as batch 3), and the shared-client half (kickoff keeps its own client).
+
 ## Acceptance
 CLAUDE.md, the two SKILL.md files and the skill-creator checklist no longer contradict the scripts; `python ci/run_all.py` still passes.
