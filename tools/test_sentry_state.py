@@ -133,7 +133,7 @@ class KickoffWriter(unittest.TestCase):
         kickoff_core.STATE_DIR = self.tmp.name
 
     def tearDown(self):
-        kickoff.STATE_DIR = self.orig
+        kickoff_core.STATE_DIR = self.orig
         self.tmp.cleanup()
 
     def run_cmd(self, issues):
