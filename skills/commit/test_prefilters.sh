@@ -445,6 +445,23 @@ else
   fail=1
 fi
 
+# --- todo 869: a bash under 4 must BLOCK (exit 2), never exit 0 through the `&&` chain ---
+# BASH_VERSINFO is readonly, so the only honest run is under a real old bash (macOS /bin/bash 3.2).
+old_bash=""
+for cand in /bin/bash /usr/bin/bash; do
+  if [ -x "$cand" ] && [ "$("$cand" -c 'echo "${BASH_VERSINFO[0]}"')" -lt 4 ]; then old_bash=$cand; break; fi
+done
+if [ -n "$old_bash" ]; then
+  ver_repo=$(new_repo); tmp_dirs+=("$ver_repo")
+  printf 'x\n' > "$ver_repo/a.txt"
+  out=$(cd "$ver_repo" && "$old_bash" "$gate" a.txt 2>&1); rc=$?
+  check "prefilter-gate.sh under bash 3.x exits 2 with a version message, not 0" 2 'needs bash 4' '' "$out" "$rc"
+  out=$(cd "$ver_repo" && "$old_bash" "$overlap_check" a.txt 2>&1); rc=$?
+  check "overlap-check.sh under bash 3.x exits 2 (never 1, its hit signal) with a version message" 2 'needs bash 4' '' "$out" "$rc"
+else
+  echo "SKIP: no bash older than 4 on this machine, the 869 version guard was not exercised"
+fi
+
 if [ "$fail" -eq 0 ]; then
   echo "ALL PASS"
 else

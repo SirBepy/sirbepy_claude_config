@@ -13,6 +13,14 @@
 # Exit 0 = clean, 1 = a prefilter flagged something, 2 = could not run (bad path, no repo found).
 set -uo pipefail
 
+# Fail closed: this script needs bash 4+ (declare -A, mapfile, readarray). Under macOS's stock 3.2
+# those die mid-run and the last command's status (0) used to leave the script, so the chained
+# `&& git commit` ran with every scan skipped (todo 869). Exit 2 = could not run.
+if [ "${BASH_VERSINFO[0]:-0}" -lt 4 ]; then
+  printf 'ERROR: prefilter-gate.sh needs bash 4 or newer, found %s; the commit gate cannot run, so the commit is blocked. On the Mac use PATH="$HOME/.local/bin:$PATH" (bash 5).\n' "${BASH_VERSION:-unknown}"
+  exit 2
+fi
+
 # Suppresses only the "LF will be replaced by CRLF" / "CRLF will be replaced by LF" class of
 # warning: every wrapped script below (comment-tense.sh, em-dash.sh, secret-scan.sh)
 # diffs a tracked file via plain `git diff`, which re-triggers core.safecrlf's

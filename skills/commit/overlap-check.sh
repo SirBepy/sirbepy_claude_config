@@ -10,6 +10,13 @@
 # Exit 1 hit against a non-own sha: "<file>:<a>-<end> <short-sha> <subject>". Exit 2: could not run.
 set -uo pipefail
 
+# Fail closed on bash under 4 (mapfile/declare -A die there). Exit 2, never 1: 1 is this script's
+# "real overlap hit" signal, so a crash must not be readable as one (todo 869).
+if [ "${BASH_VERSINFO[0]:-0}" -lt 4 ]; then
+  printf 'ERROR: overlap-check.sh needs bash 4 or newer, found %s; the overlap check cannot run. On the Mac use PATH="$HOME/.local/bin:$PATH" (bash 5).\n' "${BASH_VERSION:-unknown}"
+  exit 2
+fi
+
 script_dir=$(cd "$(dirname "$0")" && pwd)
 # shellcheck disable=SC1091
 . "$script_dir/_prefilter-lib.sh" || { printf 'ERROR: missing prefilter lib: %s/_prefilter-lib.sh\n' "$script_dir"; exit 1; }
