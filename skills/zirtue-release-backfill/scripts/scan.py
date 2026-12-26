@@ -367,7 +367,7 @@ def main(argv: Optional[List[str]] = None) -> None:
                 # A failed fetch means stale tags; stop instead of reasoning against old state.
                 run_git(path, ["fetch", "--tags", "--quiet"])
 
-    client = rb.Shortcut(rb.load_token())
+    client = rb.Shortcut()
     result = scan(client, repos, args.repos_root, Path(args.cache_dir), state_filter=state_filter)
     json.dump(result, sys.stdout, indent=2)
     sys.stdout.write("\n")

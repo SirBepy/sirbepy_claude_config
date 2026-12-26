@@ -14,38 +14,29 @@ Labels must match ^(FE|Admin|API|Biller) \\d+\\.\\d+\\.\\d+(\\+\\d+)?$ so a typo
 land in the shared workspace. Labels already present are skipped.
 """
 
+from __future__ import annotations
+
 import json
 import re
 import sys
-import urllib.request
 from pathlib import Path
 
-API = "https://api.app.shortcut.com/api/v3"
-RELEASE_FIELD_ID = "68f8e559-4a18-4a6e-be1c-fa2f5aaa4fdb"
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "_shared"))
+import cc_broker  # noqa: E402
+
+FIELD_PATH = "/api/v3/custom-fields/68f8e559-4a18-4a6e-be1c-fa2f5aaa4fdb"
 LABEL_RE = re.compile(r"^(FE|Admin|API|Biller) \d+\.\d+\.\d+(\+\d+)?$")
-ENV_FILE = Path.home() / ".claude" / ".env"
 
 
-def load_token() -> str:
-    for line in ENV_FILE.read_text(encoding="utf-8-sig").splitlines():
-        key, _, value = line.partition("=")
-        if key.strip() == "SHORTCUT_API_TOKEN":
-            return value.strip().strip('"').strip("'")
-    sys.exit("SHORTCUT_API_TOKEN not found in ~/.claude/.env")
-
-
-def request(method: str, token: str, body: dict | None = None) -> dict:
-    req = urllib.request.Request(
-        f"{API}/custom-fields/{RELEASE_FIELD_ID}",
-        method=method,
-        data=json.dumps(body).encode("utf-8") if body is not None else None,
-        headers={"Shortcut-Token": token, "Content-Type": "application/json"},
-    )
+def request(method: str, body: dict | None = None) -> dict:
+    # Through the Conductor broker, so the token never reaches this script.
     try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            return json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        sys.exit(f"{method} failed: HTTP {e.code}: {e.read().decode('utf-8', 'replace')}")
+        status, text = cc_broker.request("shortcut", method, FIELD_PATH, body)
+    except cc_broker.BrokerError as e:
+        sys.exit(f"{method} failed: {e}")
+    if status >= 400:
+        sys.exit(f"{method} failed: HTTP {status}: {text}")
+    return json.loads(text)
 
 
 def main() -> None:
@@ -58,8 +49,7 @@ def main() -> None:
     if bad:
         sys.exit(f"refusing labels that don't match {LABEL_RE.pattern}: {bad}")
 
-    token = load_token()
-    field = request("GET", token)
+    field = request("GET")
     existing = field["values"]
     existing_labels = {v["value"] for v in existing}
     to_add = [label for label in dict.fromkeys(labels) if label not in existing_labels]
@@ -87,9 +77,9 @@ def main() -> None:
         print("dry run, pass --apply to write")
         return
 
-    request("PUT", token, {"values": values})
+    request("PUT", {"values": values})
 
-    after = request("GET", token)["values"]
+    after = request("GET")["values"]
     after_ids = {v["id"] for v in after}
     after_labels = {v["value"] for v in after}
     lost = old_ids - after_ids

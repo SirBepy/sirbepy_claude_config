@@ -75,7 +75,7 @@ class TestRepoLines(unittest.TestCase):
             fr.split_repo_arg("C:/just/a/path")
 
 
-def fake_api(method, path, token, body=None, timeout=30):
+def fake_api(method, path, body=None):
     if path == "/api/v3/workflows":
         return [{"name": "ENG", "states": [{"id": 500, "name": "To Do"}, {"id": 501, "name": "Complete"}]}]
     if path == "/api/v3/stories/1":
@@ -91,7 +91,7 @@ def urllib_error(path):
 class TestStoryLines(unittest.TestCase):
     def test_state_is_named_and_a_404_is_reported(self):
         with mock.patch.object(st, "api_call", fake_api):
-            lines, ok = fr.story_lines(["sc-1", "2"], "t")
+            lines, ok = fr.story_lines(["sc-1", "2"])
         self.assertFalse(ok)
         self.assertEqual(lines[0], "- sc-1: Complete, blocked=False, updated 2026-11-05T14:30:12Z")
         self.assertEqual(lines[1], "- sc-2: HTTP 404")
@@ -107,7 +107,7 @@ class TestReportAndCli(unittest.TestCase):
             clone = Path(tmp) / "c"
             subprocess.run(["git", "clone", "-q", str(repo), str(clone)], check=True, capture_output=True)
             with mock.patch.object(st, "api_call", fake_api):
-                report, ok = fr.build_report([f"{clone}@develop"], ["1"], [], token="t")
+                report, ok = fr.build_report([f"{clone}@develop"], ["1"], [])
         self.assertTrue(ok)
         self.assertRegex(report.splitlines()[0], r"^Freshness \(fetched \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\):$")
         self.assertIn(sha, report)

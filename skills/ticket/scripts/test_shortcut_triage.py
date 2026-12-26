@@ -60,37 +60,30 @@ STORY = {
 
 
 class TestApiCallIsReadOnly(unittest.TestCase):
-    def test_get_allowed_shape(self):
-        # Doesn't hit the network: urlopen itself is mocked.
-        fake_response = mock.MagicMock()
-        fake_response.read.return_value = b'{"ok": true}'
-        fake_response.__enter__.return_value = fake_response
-        with mock.patch("urllib.request.urlopen", return_value=fake_response):
-            result = st.api_call("GET", "/api/v3/x", "tok")
-        self.assertEqual(result, {"ok": True})
+    def test_get_goes_through_the_broker(self):
+        # Doesn't hit the network: the broker call itself is mocked.
+        seen = []
+
+        def broker(service, method, path, body=None):
+            seen.append((service, method, path))
+            return 200, '{"ok": true}'
+
+        with mock.patch.object(st.cc_broker, "request", broker):
+            self.assertEqual(st.api_call("GET", "/api/v3/x"), {"ok": True})
+            # A full URL (a search `next` link) is cut back to the broker's relative path.
+            st.api_call("GET", "https://api.app.shortcut.com/api/v3/search/stories?next=a")
+        self.assertEqual(seen, [("shortcut", "GET", "/api/v3/x"), ("shortcut", "GET", "/api/v3/search/stories?next=a")])
+
+    def test_upstream_error_is_an_http_error(self):
+        with mock.patch.object(st.cc_broker, "request", lambda *a, **k: (404, "upstream answered 404")):
+            with self.assertRaises(st.urllib.error.HTTPError) as ctx:
+                st.api_call("GET", "/api/v3/stories/1")
+        self.assertEqual(ctx.exception.code, 404)
 
     def test_write_verbs_rejected(self):
         for method in ("POST", "PUT", "DELETE", "PATCH"):
             with self.assertRaises(ValueError):
-                st.api_call(method, "/api/v3/stories/1", "tok", body={"x": 1})
-
-
-class TestReadToken(unittest.TestCase):
-    def test_strips_bom_crlf_and_quotes(self):
-        raw = "﻿SOME_OTHER=1\r\nSHORTCUT_API_TOKEN=\"abc123\"\r\n"
-        with tempfile.TemporaryDirectory() as d:
-            path = os.path.join(d, ".env")
-            with open(path, "w", encoding="utf-8") as f:
-                f.write(raw)
-            self.assertEqual(st.read_token(path), "abc123")
-
-    def test_missing_token_raises(self):
-        with tempfile.TemporaryDirectory() as d:
-            path = os.path.join(d, ".env")
-            with open(path, "w", encoding="utf-8") as f:
-                f.write("OTHER=1\n")
-            with self.assertRaises(RuntimeError):
-                st.read_token(path)
+                st.api_call(method, "/api/v3/stories/1", body={"x": 1})
 
 
 class TestSearch(unittest.TestCase):
@@ -100,7 +93,7 @@ class TestSearch(unittest.TestCase):
             {"data": [{"id": 2, "name": "b"}], "next": None},
         ]
         with mock.patch.object(st, "api_call", side_effect=pages):
-            result = st._search_one("owner:x", "tok", 250, None)
+            result = st._search_one("owner:x", 250, None)
         self.assertEqual([s["id"] for s in result], [1, 2])
 
     def test_split_types_dedupes_by_id(self):
@@ -112,12 +105,12 @@ class TestSearch(unittest.TestCase):
         }
         calls = {"owner:x type:feature": 0, "owner:x type:bug": 0}
 
-        def fake_search_one(query, token, page_size, detail):
+        def fake_search_one(query, page_size, detail):
             calls[query] += 1
             return [d for page in responses[query] for d in page["data"]]
 
         with mock.patch.object(st, "_search_one", side_effect=fake_search_one):
-            result = st.search_stories("owner:x", "tok", split_types=["feature", "bug"])
+            result = st.search_stories("owner:x", split_types=["feature", "bug"])
         self.assertEqual(sorted(s["id"] for s in result), [1, 2])
 
     def test_shape_candidate_trims_fields(self):
@@ -385,7 +378,7 @@ def fake_api(stories):
     """Stub for shortcut_triage.api_call: serves the lookups and `stories`, 404 for the rest."""
     calls = []
 
-    def api(method, path, token, body=None, timeout=30):
+    def api(method, path, body=None):
         calls.append((method, path))
         if path == "/api/v3/workflows":
             return STATES_WORKFLOWS
@@ -404,7 +397,7 @@ class TestStates(unittest.TestCase):
     def run_states(self, argv, stories):
         api = fake_api(stories)
         out = io.StringIO()
-        with mock.patch.object(st, "api_call", api), mock.patch.object(st, "read_token", return_value="t"), \
+        with mock.patch.object(st, "api_call", api), \
                 contextlib.redirect_stdout(out):
             rc = st.main(["states", *argv])
         return rc, out.getvalue(), api

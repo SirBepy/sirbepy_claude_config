@@ -66,17 +66,17 @@ def repo_lines(path: str, branch: str, finds: list) -> tuple:
     return lines, True
 
 
-def story_lines(ids: list, token: str) -> tuple:
+def story_lines(ids: list) -> tuple:
     states = {
         s["id"]: s["name"]
-        for wf in st.api_call("GET", "/api/v3/workflows", token)
+        for wf in st.api_call("GET", "/api/v3/workflows")
         for s in wf["states"]
     }
     lines, ok = [], True
     for raw in ids:
         sid = st.parse_story_id(raw)
         try:
-            story = st.api_call("GET", f"/api/v3/stories/{sid}", token)
+            story = st.api_call("GET", f"/api/v3/stories/{sid}")
         except urllib.error.HTTPError as e:
             lines.append(f"- sc-{sid}: HTTP {e.code}")
             ok = False
@@ -86,7 +86,7 @@ def story_lines(ids: list, token: str) -> tuple:
     return lines, ok
 
 
-def build_report(repos: list, stories: list, finds: list, token: str | None = None) -> tuple:
+def build_report(repos: list, stories: list, finds: list) -> tuple:
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     out, ok = [f"Freshness (fetched {stamp}):"], True
     for value in repos:
@@ -94,7 +94,7 @@ def build_report(repos: list, stories: list, finds: list, token: str | None = No
         out += lines
         ok = ok and good
     if stories:
-        lines, good = story_lines(stories, token or st.read_token())
+        lines, good = story_lines(stories)
         out += lines
         ok = ok and good
     return "\n".join(out), ok

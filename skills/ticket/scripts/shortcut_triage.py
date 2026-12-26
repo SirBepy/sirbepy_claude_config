@@ -9,8 +9,8 @@ READ-ONLY, hard rule: `api_call` refuses any HTTP method other than GET, so
 this script structurally cannot PUT/POST/DELETE to Shortcut even by mistake.
 Mutating a story stays `/ticket`'s job.
 
-Token resolution matches the shared recipe in `refs/shortcut-api.md`:
-`~/.claude/.env`, key `SHORTCUT_API_TOKEN`, BOM + CRLF stripped once here.
+Every call goes through the Conductor token broker (`skills/_shared/cc_broker.py`),
+so the script never sees the token and runs only inside a Conductor chat.
 
 Subcommands:
     search      query Shortcut, write a trimmed candidate list
@@ -33,11 +33,12 @@ import sys
 import time
 import urllib.error
 import urllib.parse
-import urllib.request
 from collections import defaultdict
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "_shared"))
+import cc_broker  # noqa: E402
+
 BASE_URL = "https://api.app.shortcut.com"
-ENV_PATH = os.path.join(os.path.expanduser("~"), ".claude", ".env")
 DEFAULT_SPLIT_TYPES = ("feature", "bug", "chore")
 
 
@@ -45,55 +46,42 @@ DEFAULT_SPLIT_TYPES = ("feature", "bug", "chore")
 # Token + low-level HTTP (GET only, enforced)
 # ---------------------------------------------------------------------------
 
-def read_token(env_path=ENV_PATH):
-    """Read SHORTCUT_API_TOKEN out of the shared .env file.
-
-    `utf-8-sig` strips the BOM ~/.claude/.env carries; CRLF/quotes are
-    stripped on top, same two gotchas refs/shortcut-api.md calls out.
-    """
-    with open(env_path, "r", encoding="utf-8-sig") as f:
-        for line in f:
-            line = line.strip().strip("\r")
-            if line.startswith("SHORTCUT_API_TOKEN="):
-                return line.split("=", 1)[1].strip().strip('"')
-    raise RuntimeError(f"SHORTCUT_API_TOKEN not found in {env_path}")
-
-
-def api_call(method, path, token, body=None, timeout=30):
+def api_call(method, path, body=None):
     """Single HTTP entry point. GET only - this is the read-only guarantee.
 
     Every caller in this file passes "GET" literally; this check exists so a
     future edit cannot accidentally wire a write verb through the same path.
+    An upstream error is raised as urllib's HTTPError so callers keep one
+    error type; a broker refusal raises cc_broker.BrokerError.
     """
     if method != "GET":
         raise ValueError(f"shortcut_triage.py is read-only: refused method {method!r}")
-    url = path if path.startswith("http") else BASE_URL + path
-    data = json.dumps(body).encode() if body is not None else None
-    headers = {"Shortcut-Token": token, "Content-Type": "application/json"}
-    req = urllib.request.Request(url, data=data, headers=headers, method=method)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        raw = r.read()
-        return json.loads(raw) if raw else None
+    if path.startswith(BASE_URL):
+        path = path[len(BASE_URL):]
+    status, text = cc_broker.request("shortcut", method, path, body)
+    if status >= 400:
+        raise urllib.error.HTTPError(path, status, text[:300], {}, None)
+    return json.loads(text) if text else None
 
 
 # ---------------------------------------------------------------------------
 # search
 # ---------------------------------------------------------------------------
 
-def _search_one(query, token, page_size, detail):
+def _search_one(query, page_size, detail):
     params = {"query": query, "page_size": page_size}
     if detail:
         params["detail"] = detail
     path = "/api/v3/search/stories?" + urllib.parse.urlencode(params)
     out = []
     while path:
-        r = api_call("GET", path, token)
+        r = api_call("GET", path)
         out.extend(r.get("data", []))
         path = r.get("next") or None
     return out
 
 
-def search_stories(query, token, split_types=None, page_size=250, detail=None):
+def search_stories(query, split_types=None, page_size=250, detail=None):
     """Search Shortcut, merging by id.
 
     The search API caps at 1000 results for a single query - a broad query
@@ -102,10 +90,10 @@ def search_stories(query, token, split_types=None, page_size=250, detail=None):
     the results, which is how the 2026-10-05 prototype worked around the cap.
     """
     if not split_types:
-        return _search_one(query, token, page_size, detail)
+        return _search_one(query, page_size, detail)
     by_id = {}
     for t in split_types:
-        for s in _search_one(f"{query} type:{t}", token, page_size, detail):
+        for s in _search_one(f"{query} type:{t}", page_size, detail):
             by_id[s["id"]] = s
     return list(by_id.values())
 
@@ -123,9 +111,8 @@ def shape_candidate(story):
 
 
 def cmd_search(args):
-    token = read_token()
     split_types = args.split_types.split(",") if args.split_types else None
-    stories = search_stories(args.query, token, split_types=split_types, page_size=args.page_size)
+    stories = search_stories(args.query, split_types=split_types, page_size=args.page_size)
     candidates = [shape_candidate(s) for s in stories]
     _write_json(candidates, args.out)
     print(f"{len(candidates)} candidate(s)")
@@ -492,21 +479,20 @@ def format_story_state(story, states, members, n_comments=1):
 
 def cmd_states(args):
     ids = [parse_story_id(i) for i in args.ids]
-    token = read_token()
     states = {
         s["id"]: s["name"]
-        for wf in api_call("GET", "/api/v3/workflows", token)
+        for wf in api_call("GET", "/api/v3/workflows")
         for s in wf["states"]
     }
     members = {
         m["id"]: m["profile"]["mention_name"]
-        for m in api_call("GET", "/api/v3/members", token)
+        for m in api_call("GET", "/api/v3/members")
     }
     failed = False
     out = []
     for sid in ids:
         try:
-            story = api_call("GET", f"/api/v3/stories/{sid}", token)
+            story = api_call("GET", f"/api/v3/stories/{sid}")
         except urllib.error.HTTPError as e:
             # stderr, so `--json` output stays parseable.
             print(f"sc-{sid} | HTTP {e.code}", file=sys.stderr if args.json else sys.stdout)

@@ -151,7 +151,7 @@ def main(argv: Optional[List[str]] = None) -> None:
     args = ap.parse_args(argv)
 
     plan = json.loads(Path(args.plan).read_text(encoding="utf-8-sig"))
-    client = rb.Shortcut(rb.load_token())
+    client = rb.Shortcut()
     report = run(client, plan, args.apply, move_to_complete=not args.no_complete)
     json.dump(report, sys.stdout, indent=2)
     sys.stdout.write("\n")

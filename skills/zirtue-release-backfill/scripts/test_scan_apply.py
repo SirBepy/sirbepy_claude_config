@@ -10,6 +10,7 @@ import tempfile
 import unittest
 import urllib.error
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -271,20 +272,20 @@ class ClientRetryTest(unittest.TestCase):
     def test_retries_a_tls_timeout_then_succeeds(self):
         calls = []
 
-        def transport(method, path, token, body):
+        def transport(method, path, body):
             calls.append(path)
             if len(calls) < 3:
                 raise urllib.error.URLError(socket.timeout("_ssl.c: handshake operation timed out"))
             return 200, '{"ok": 1}'
 
         sleeps = []
-        client = rb.Shortcut("t", transport=transport, sleep=sleeps.append)
+        client = rb.Shortcut(transport=transport, sleep=sleeps.append)
         self.assertEqual(client.get("/stories/1"), {"ok": 1})
         self.assertEqual(len(calls), 3)
         self.assertEqual(len(sleeps), 2)
 
     def test_retries_429_and_gives_up_after_the_limit(self):
-        client = rb.Shortcut("t", transport=lambda *a: (429, ""), sleep=lambda s: None, retries=2)
+        client = rb.Shortcut(transport=lambda *a: (429, ""), sleep=lambda s: None, retries=2)
         with self.assertRaises(rb.ApiError):
             client.get("/stories/1")
 
@@ -296,14 +297,31 @@ class ClientRetryTest(unittest.TestCase):
             return 404, ""
 
         with self.assertRaises(rb.NotFound):
-            rb.Shortcut("t", transport=transport, sleep=lambda s: None).get("/stories/1")
+            rb.Shortcut(transport=transport, sleep=lambda s: None).get("/stories/1")
         self.assertEqual(len(calls), 1)
 
-    def test_token_file_with_a_bom_is_read(self):
-        with tempfile.TemporaryDirectory() as d:
-            env = Path(d) / ".env"
-            env.write_bytes("﻿SHORTCUT_API_TOKEN=abc123\n".encode("utf-8"))
-            self.assertEqual(rb.load_token(env), "abc123")
+    def test_default_client_calls_shortcut_through_the_broker_with_the_api_prefix(self):
+        seen = []
+
+        def broker(service, method, path, body=None):
+            seen.append((service, method, path, body))
+            return 200, '{"id": 1}'
+
+        with mock.patch.object(rb.cc_broker, "request", broker):
+            self.assertEqual(rb.Shortcut(sleep=lambda s: None).put("/stories/1", {"a": 1}), {"id": 1})
+        self.assertEqual(seen, [("shortcut", "PUT", "/api/v3/stories/1", {"a": 1})])
+
+    def test_a_broker_refusal_is_not_retried(self):
+        calls = []
+
+        def broker(*a, **k):
+            calls.append(1)
+            raise rb.cc_broker.BrokerError("broker refused [service_not_bound]")
+
+        with mock.patch.object(rb.cc_broker, "request", broker):
+            with self.assertRaisesRegex(rb.ApiError, "service_not_bound"):
+                rb.Shortcut(sleep=lambda s: None).get("/stories/1")
+        self.assertEqual(len(calls), 1)
 
 
 class ScopeTest(unittest.TestCase):

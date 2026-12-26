@@ -12,12 +12,14 @@ import ssl
 import sys
 import time
 import urllib.error
-import urllib.request
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-API = "https://api.app.shortcut.com/api/v3"
-ENV_FILE = Path.home() / ".claude" / ".env"
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "_shared"))
+import cc_broker  # noqa: E402
+
+# Broker paths carry the API version; the client's own paths start after it.
+API_PREFIX = "/api/v3"
 
 DEV_ID = "699c76fe-9076-4424-ba22-2bb3534f417e"
 QA_ID = "6061a5e8-158e-4f42-b4a4-230dcd1fbbad"
@@ -84,30 +86,15 @@ def default_cache_dir() -> Path:
     return Path("C:/tmp") if os.name == "nt" else Path(tempfile.gettempdir())
 
 
-def load_token(env_file: Path = ENV_FILE) -> str:
-    # utf-8-sig: a PowerShell-written .env can carry a BOM that would glue itself to the first key.
-    for line in env_file.read_text(encoding="utf-8-sig").splitlines():
-        key, _, value = line.partition("=")
-        if key.strip() == "SHORTCUT_API_TOKEN":
-            return value.strip().strip('"').strip("'")
-    sys.exit("SHORTCUT_API_TOKEN not found in ~/.claude/.env")
-
-
-def _urllib_transport(method: str, path: str, token: str, body: Optional[dict]) -> "tuple[int, str]":
-    req = urllib.request.Request(
-        API + path,
-        method=method,
-        data=json.dumps(body).encode("utf-8") if body is not None else None,
-        headers={"Shortcut-Token": token, "Content-Type": "application/json"},
-    )
+def _broker_transport(method: str, path: str, body: Optional[dict]) -> "tuple[int, str]":
+    # The token stays in the Conductor broker; a refusal there is final, so it is not retried.
     try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            return resp.status, resp.read().decode("utf-8")
-    except urllib.error.HTTPError as e:
-        return e.code, e.read().decode("utf-8", "replace")
+        return cc_broker.request("shortcut", method, API_PREFIX + path, body)
+    except cc_broker.BrokerError as e:
+        raise ApiError(str(e)) from None
 
 
-Transport = Callable[[str, str, str, Optional[dict]], "tuple[int, str]"]
+Transport = Callable[[str, str, Optional[dict]], "tuple[int, str]"]
 
 
 class Shortcut:
@@ -119,12 +106,10 @@ class Shortcut:
 
     def __init__(
         self,
-        token: str,
-        transport: Transport = _urllib_transport,
+        transport: Transport = _broker_transport,
         sleep: Callable[[float], None] = time.sleep,
         retries: int = 5,
     ):
-        self._token = token
         self._transport = transport
         self._sleep = sleep
         self._retries = retries
@@ -133,7 +118,7 @@ class Shortcut:
         last = "no attempt made"
         for attempt in range(self._retries + 1):
             try:
-                status, text = self._transport(method, path, self._token, body)
+                status, text = self._transport(method, path, body)
             except (urllib.error.URLError, socket.timeout, ssl.SSLError, ConnectionError, TimeoutError) as e:
                 last = f"{type(e).__name__}: {e}"
             else:

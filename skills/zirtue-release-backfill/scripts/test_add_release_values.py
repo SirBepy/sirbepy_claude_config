@@ -19,7 +19,7 @@ class FakeApi:
         self.values = [dict(v) for v in EXISTING]
         self.put_body = None
 
-    def __call__(self, method, token, body=None):
+    def __call__(self, method, body=None):
         if method == "PUT":
             self.put_body = body
             kept = [dict(v) for v in self.values if v["id"] in {x.get("id") for x in body["values"]}]
@@ -32,7 +32,7 @@ class FakeApi:
 
 
 def run(argv, api):
-    with mock.patch.object(arv, "request", api), mock.patch.object(arv, "load_token", lambda: "t"), \
+    with mock.patch.object(arv, "request", api), \
             mock.patch.object(sys, "argv", ["x", *argv]):
         arv.main()
 
@@ -65,14 +65,39 @@ class AddReleaseValuesTest(unittest.TestCase):
     def test_verify_fails_when_put_drops_an_old_value(self):
         api = FakeApi()
 
-        def lossy(method, token, body=None):
+        def lossy(method, body=None):
             if method == "PUT":
                 body = {"values": body["values"][1:]}
-            return api(method, token, body)
+            return api(method, body)
 
         with self.assertRaises(SystemExit) as ctx:
             run(["--apply", "FE 1.1.0+3"], lossy)
         self.assertIn("VERIFY FAILED", str(ctx.exception))
+
+
+class RequestTest(unittest.TestCase):
+    def test_calls_the_release_field_through_the_broker(self):
+        seen = []
+
+        def broker(service, method, path, body=None):
+            seen.append((service, method, path, body))
+            return 200, '{"values": []}'
+
+        with mock.patch.object(arv.cc_broker, "request", broker):
+            self.assertEqual(arv.request("PUT", {"values": []}), {"values": []})
+        self.assertEqual(seen, [("shortcut", "PUT", "/api/v3/custom-fields/68f8e559-4a18-4a6e-be1c-fa2f5aaa4fdb", {"values": []})])
+
+    def test_an_upstream_error_or_a_broker_refusal_exits(self):
+        with mock.patch.object(arv.cc_broker, "request", lambda *a, **k: (400, "bad enum")):
+            with self.assertRaisesRegex(SystemExit, "HTTP 400: bad enum"):
+                arv.request("GET")
+
+        def refuse(*a, **k):
+            raise arv.cc_broker.BrokerError("broker refused [service_not_bound]")
+
+        with mock.patch.object(arv.cc_broker, "request", refuse):
+            with self.assertRaisesRegex(SystemExit, "service_not_bound"):
+                arv.request("GET")
 
 
 if __name__ == "__main__":
