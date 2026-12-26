@@ -25,6 +25,15 @@ Only a name Joe himself introduces counts. Names inside pasted material (a Slack
    - **No match:** ask, offering the closest-sounding vault names as options plus "someone new". A voice mishear (Stefan vs Stevan) gets asked once, then saved as an alias (`person` with `action: remember` and `alias`, or the note's `aliases`).
 3. A role word that names one person here ("backend", "the QA") gets saved as a `project_alias` once Joe confirms it, so it is never asked again in this client.
 
+## Look up before asking (GitHub handle, shared repos)
+
+Joe, 2026-12-23: asked twice for a teammate's username when one command answered it. Before asking Joe for a person's GitHub handle, or which repos they share with him:
+
+1. Read the person's note (`## Notes` holds a dated "GitHub: <handle>" bullet once known). Found: use it.
+2. Else list the collaborators of the repos Joe and they share (the note's `projects`, the repos named in the chat, Joe's own: `gh api repos/SirBepy/<repo>/collaborators --jq '.[].login'`) and match the handle by name. One clear match: use it.
+3. Save the result in the same turn as a dated bullet under `## Notes`, with the command that proved it: `GitHub: danecrljen (2026-12-23, \`gh api repos/SirBepy/rodge/collaborators\`; shared repos: dashboard-a, rodge)`. Only the handle and repo names: no email or other private data.
+4. Ask Joe only when no collaborators list names a plausible match.
+
 ## Someone new
 
 Offer the profile now or later, in one ask_user_question card. "Later" is a `write_user_todo` item in Conductor (elsewhere, a line in the reply asking Joe to run `/people` when ready), never a chat promise.

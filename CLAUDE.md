@@ -120,7 +120,7 @@ Project-local scratch (never global; skip if there's no project): `screenshots/`
 ## Global Knowledge Vault
 
 - Cross-project facts (true in any project: preferences, people, ideas) go in the Obsidian vault at `C:\Users\tecno\Documents\ObsidianVault\`, never native Auto Memory; project-local facts stay in Auto Memory. Person-file schema, backup fallback, full discipline: `refs/global-knowledge-vault.md`, read before the first vault write of a session.
-- Unsure who Joe means by a name or role word: `/people`, never guess.
+- Unsure who Joe means by a name or role word: `/people`, never guess. Need a person's GitHub handle or shared repos: `/people` "Look up before asking", never ask Joe first. A dictated word that makes no sense but has one likely mishearing candidate: `refs/glossary-suggestions.md`.
 
 ## Memory Discipline
 
