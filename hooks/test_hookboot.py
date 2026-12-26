@@ -55,14 +55,18 @@ def scratch_hooks() -> Path:
     root = Path(tempfile.mkdtemp(prefix="hookboot-test-"))
     dest = root / "hooks"
     dest.mkdir()
-    for name in ("_hooklib.py", "_hookboot.py", "secret-write-guard.py", "secret-patterns.txt"):
+    for name in ("_hooklib.py", "_shellparse.py", "_hookboot.py", "secret-write-guard.py", "secret-patterns.txt"):
         shutil.copy(HOOKS / name, dest / name)
     return dest
 
 
-def run_guard(dest: Path, repair_after_s: float | None, delay_s: float, broken_lib: str = BROKEN_LIB) -> subprocess.CompletedProcess:
-    good_lib = (HOOKS / "_hooklib.py").read_text(encoding="utf-8")
-    (dest / "_hooklib.py").write_text(broken_lib, encoding="utf-8")
+def run_guard(dest: Path, repair_after_s: float | None, delay_s: float, broken_lib: str = BROKEN_LIB,
+              module: str = "_hooklib.py") -> subprocess.CompletedProcess:
+    # An earlier case may have left either shared module broken: start from two good copies.
+    for name in ("_hooklib.py", "_shellparse.py"):
+        shutil.copy(HOOKS / name, dest / name)
+    good_lib = (HOOKS / module).read_text(encoding="utf-8")
+    (dest / module).write_text(broken_lib, encoding="utf-8")
     env = {"CLAUDE_HOOK_IMPORT_RETRY_DELAY_S": str(delay_s), "SYSTEMROOT": __import__("os").environ.get("SYSTEMROOT", "")}
     proc = subprocess.Popen(
         [PYTHON, str(dest / "secret-write-guard.py")],
@@ -70,7 +74,7 @@ def run_guard(dest: Path, repair_after_s: float | None, delay_s: float, broken_l
     )
     timer = None
     if repair_after_s is not None:
-        timer = threading.Timer(repair_after_s, lambda: (dest / "_hooklib.py").write_text(good_lib, encoding="utf-8"))
+        timer = threading.Timer(repair_after_s, lambda: (dest / module).write_text(good_lib, encoding="utf-8"))
         timer.start()
     out, err = proc.communicate(GOOD_PAYLOAD, timeout=60)
     if timer:
@@ -111,6 +115,23 @@ try:
             stuck.returncode == 2,
             f"a {shape} _hooklib that stays that way still fails closed (exit {stuck.returncode})",
         ) else [f"{shape} stays broken"]
+
+    # The parser lives in _shellparse.py and _hooklib imports it: the same three shapes there must
+    # retry, and a parser that stays broken must still block rather than leave the guard running.
+    parser_text = (HOOKS / "_shellparse.py").read_text(encoding="utf-8")
+    parser_cut = parser_text[: parser_text.index("\ndef split_command_segments(")]
+    for shape, text in (("broken", BROKEN_LIB), ("empty", ""), ("cut at a statement boundary", parser_cut)):
+        repaired = run_guard(dest, repair_after_s=0.8, delay_s=2.0, broken_lib=text, module="_shellparse.py")
+        fails += [] if _testlib.report(
+            repaired.returncode == 0,
+            f"a {shape} _shellparse repaired during the retry sleep lets the guard run (exit {repaired.returncode}: {repaired.stderr.strip()[:120]})",
+        ) else [f"{shape} parser repaired during retry"]
+
+        stuck = run_guard(dest, repair_after_s=None, delay_s=0.1, broken_lib=text, module="_shellparse.py")
+        fails += [] if _testlib.report(
+            stuck.returncode == 2 and "FATAL" in stuck.stderr,
+            f"a {shape} _shellparse that stays that way still fails closed (exit {stuck.returncode})",
+        ) else [f"{shape} parser stays broken"]
 finally:
     shutil.rmtree(dest.parent, ignore_errors=True)
 
@@ -144,6 +165,16 @@ fails += [] if _testlib.report(
     isinstance(last, ast.Assign) and getattr(last.targets[0], "id", "") == boot.SENTINELS["_hooklib"],
     "_hooklib's last statement is its completion sentinel",
 ) else ["sentinel last"]
+
+last_parser = ast.parse((HOOKS / "_shellparse.py").read_text(encoding="utf-8")).body[-1]
+fails += [] if _testlib.report(
+    isinstance(last_parser, ast.Assign) and getattr(last_parser.targets[0], "id", "") == boot.SENTINELS["_shellparse"],
+    "_shellparse's last statement is its completion sentinel",
+) else ["parser sentinel last"]
+fails += [] if _testlib.report(
+    boot.SHARED_MODULES.index("_shellparse") < boot.SHARED_MODULES.index("_hooklib"),
+    "_hookboot preloads _shellparse before the _hooklib that imports it",
+) else ["boot order"]
 
 # --- one is_agent_call, in _hooklib: no guard execs another guard's whole file for a predicate ---
 

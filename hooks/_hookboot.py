@@ -2,7 +2,8 @@
 session is mid-way through writing, then gets out of the way.
 
 Every hook that imports `_hooklib` puts `import _hookboot` as the first line
-of its guarded `try:` block. This module pre-imports `_hooklib` and retries
+of its guarded `try:` block. This module pre-imports `_hooklib` (and the `_shellparse` it
+re-exports) and retries
 once after a short sleep on ANY failure: a half-written file (truncated, so a
 SyntaxError, or an ImportError for a symbol not yet defined) is back to normal
 well inside a second, while a genuinely broken module fails again on the retry.
@@ -40,9 +41,10 @@ import time
 
 DEFAULT_RETRY_DELAY_S = 0.4
 DELAY_ENV = "CLAUDE_HOOK_IMPORT_RETRY_DELAY_S"
-SHARED_MODULES = ("_hooklib",)
+# _shellparse first: _hooklib imports it, so a half-written parser is retried (and reported) by name.
+SHARED_MODULES = ("_shellparse", "_hooklib")
 # Module name -> a name its LAST statement defines. Absent means "still being written".
-SENTINELS = {"_hooklib": "_HOOKLIB_COMPLETE"}
+SENTINELS = {"_hooklib": "_HOOKLIB_COMPLETE", "_shellparse": "_SHELLPARSE_COMPLETE"}
 
 
 def _delay_s() -> float:
