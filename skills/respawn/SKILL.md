@@ -193,7 +193,7 @@ We're continuing <one line: the original ask, not the last subtask>.
 The previous work gets one line, saying it is closed, so the successor does not resume it.
 Everything else about the old work stays in the detail file.
 
-The "the dev's words" field is for a the dev-invoked respawn only. An automatic caller (for example `/auto-respawn`) has no words of the dev's for the next task, so it must not leave the quote empty or invent one: replace the whole field (heading and quote) with one line naming the caller skill and its trigger, such as `**Started by:** /auto-respawn, context at or above its threshold; the next task is the one named below.`
+The "the dev's words" field is for a dev-invoked respawn only. An automatic caller (for example `/auto-respawn`) has no words of the dev's for the next task, so it must not leave the quote empty or invent one: replace the whole field (heading and quote) with one line naming the caller skill and its trigger, such as `**Started by:** /auto-respawn, context at or above its threshold; the next task is the one named below.`
 
 ```
 Next task: <one line: the task the instruction names>.
