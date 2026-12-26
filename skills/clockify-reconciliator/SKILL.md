@@ -63,7 +63,7 @@ Read the named file. Abort with clear error listing missing required fields.
 
 **Resolve the Clockify transport here, before any API call:** the key is the env var named by `api_key_env` if the config sets it, else `CLOCKIFY_API_KEY`. Getting this wrong does not error loudly - the default key against another account's workspace returns 403 or an empty entry list, which looks exactly like "nothing to reconcile", so state which key you resolved in the run's first output line.
 
-- **Key `CLOCKIFY_API_KEY` (every config without `api_key_env`): the broker, never the key itself.** Every Clockify call in this run goes through the `cc_conductor` tools: reads with `api_read` (`service: "clockify"`, `path: "/api/v1/workspaces/{ws}/user/{user}/time-entries?..."`), the step 10 writes with `api_write` (POST `/api/v1/workspaces/{ws}/time-entries`, PUT `/api/v1/workspaces/{ws}/time-entries/{id}`, both in the broker's seed policy). Where those tools are not loaded, `python <Conductor repo>/scripts/cc-api/cc_api.py clockify <path>` is the same call. Never read `~/.claude/.env` or put the key in a command: the scheduled 23:55 run had exactly that denied by the auto-mode classifier as `[Unauthorized Access]` on both a node and a PowerShell attempt (2026-11-12, Zirtue), so its plan went out with the day's entries unchecked. An `ok:false` naming `service_not_bound` carries the exact `broker_services` line: abort and give Joe that line, do not fall back to the file.
+- **Key `CLOCKIFY_API_KEY` (every config without `api_key_env`): the broker, never the key itself.** Every Clockify call in this run goes through the `cc_conductor` tools: reads with `api_read` (`service: "clockify"`, `path: "/api/v1/workspaces/{ws}/user/{user}/time-entries?..."`), the step 10 writes with `api_write` (POST `/api/v1/workspaces/{ws}/time-entries`, PUT `/api/v1/workspaces/{ws}/time-entries/{id}`, both in the broker's seed policy). Where those tools are not loaded, `python <Conductor repo>/scripts/cc-api/cc_api.py clockify <path>` is the same call. Never read `~/.claude/.env` or put the key in a command: the scheduled 23:55 run had exactly that denied by the auto-mode classifier as `[Unauthorized Access]` on both a node and a PowerShell attempt (2026-11-12, Zirtue), so its plan went out with the day's entries unchecked. An `ok:false` naming `service_not_bound` carries the exact `broker_services` line: abort and give the dev that line, do not fall back to the file.
 - **Any other key (`api_key_env` set to e.g. `CLOCKIFY_API_KEY_PERSONAL`):** the broker does not hold it. Use that env var from the session environment as the `X-Api-Key` header. If it is unset, abort and name it; never read it out of a token file.
 
 ### 1a. Already-ran check (only when the invocation contains `--precheck`)
@@ -474,9 +474,9 @@ it.
 additions as one sum, one term per day from Monday to the last day in the window, each day's
 existing in-project entries (step 9a's widened fetch) plus its proposed blocks: `Mon 7h 25m + Tue
 4h 45m = 12h 10m`. The approval question repeats the resulting week total ("Apply all, week becomes
-12h 10m"). Joe (2026-11-11, Zirtue Tue card): "id wish you also showed me the full amount that its
+12h 10m"). The dev (2026-11-11, Zirtue Tue card): "id wish you also showed me the full amount that its
 going to be... like monday times plus tuesday times equals??" A run that printed "Mon is already
-logged (7h 25m)" and "4h 05m total" separately left him to add them. The sum is not target
+logged (7h 25m)" and "4h 05m total" separately left the dev to add them. The sum is not target
 language: no "of 20h" or "to go" figure joins it unless step 9a's full-week gate passes.
 
 Use AskUserQuestion:
