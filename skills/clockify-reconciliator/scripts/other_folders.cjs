@@ -10,7 +10,8 @@
 //
 // --only-configured inverts the folder filter: it lists the configured repos' own chat windows
 // (subagent transcripts included, they are agent runtime) and cuts out stretches where a chat sat
-// on an unanswered question card, printed as IDLE-ON-CARD lines.
+// on an unanswered question card while no other transcript of that folder was working, printed as
+// IDLE-ON-CARD lines.
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -91,6 +92,34 @@ function groupWindows(sortedMs, gapMin, breaks = []) {
   return windows;
 }
 
+// Every span minus every cut; all {start, end} epoch ms. A zero-length cut (a lone message)
+// inside a span still splits it, since that message is work.
+function subtractIntervals(spans, cuts) {
+  let out = spans.map((s) => ({ start: s.start, end: s.end }));
+  for (const c of cuts) {
+    out = out.flatMap((s) => {
+      if (c.end <= s.start || c.start >= s.end) return [s];
+      const pieces = [];
+      if (c.start > s.start) pieces.push({ start: s.start, end: c.start });
+      if (c.end < s.end) pieces.push({ start: c.end, end: s.end });
+      return pieces;
+    });
+  }
+  return out;
+}
+
+// Overlapping intervals joined into one; touching ones stay apart so a split made by a lone
+// message survives.
+function mergeIntervals(list) {
+  const out = [];
+  for (const iv of [...list].sort((a, b) => a.start - b.start)) {
+    const last = out[out.length - 1];
+    if (last && iv.start < last.end) last.end = Math.max(last.end, iv.end);
+    else out.push({ start: iv.start, end: iv.end });
+  }
+  return out;
+}
+
 const CARD_TOOL = /(^|__)(ask_user_question|AskUserQuestion)$/;
 
 // Reads one transcript: {times: [epoch ms of user/assistant records], idle: [{start, end}]}. An idle
@@ -154,17 +183,24 @@ function scan({ projectsDir, repos, excludeFolders = [], from, to, tz = DEFAULT_
     if (configured !== onlyConfigured) { skipped.push(ent.name); continue; }
     const dir = path.join(projectsDir, ent.name);
     const perDay = {};
-    const idleAll = [];
+    const sessions = [];
     for (const file of sessionFiles(dir, onlyConfigured)) {
       if (fs.statSync(file).mtimeMs < mtimeFloor) continue;
       const { times, idle } = readSession(file);
       const waits = onlyConfigured ? idle.filter((w) => w.end - w.start > idleMinMin * 60000) : [];
-      idleAll.push(...waits);
-      for (const ms of times) {
-        // Messages strictly inside this session's own wait are bookkeeping around the card, not
-        // work; the boundary messages stay so a window still ends at the question and resumes at
-        // the answer.
-        if (waits.some((w) => ms > w.start && ms < w.end)) continue;
+      // Messages strictly inside this session's own wait are bookkeeping around the card, not
+      // work; the boundary messages stay so a window still ends at the question and resumes at
+      // the answer.
+      sessions.push({ waits, own: times.filter((ms) => !waits.some((w) => ms > w.start && ms < w.end)) });
+    }
+    // A wait is idle only where no other transcript of the folder was working: one chat sitting on
+    // a card while sibling chats or subagents commit is still project time. Each wait loses every
+    // other transcript's activity windows, and what is left is merged across chats.
+    const busy = sessions.map((s) => groupWindows(s.own, gapMin, s.waits));
+    const idleAll = mergeIntervals(sessions.flatMap((s, i) => subtractIntervals(s.waits, busy.filter((_, j) => j !== i).flat())))
+      .filter((w) => w.end - w.start > idleMinMin * 60000);
+    for (const { own } of sessions) {
+      for (const ms of own) {
         const { date, min } = local(ms);
         if (date < from || date > to) continue;
         (perDay[date] = perDay[date] || []).push({ ms, min });

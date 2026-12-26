@@ -140,7 +140,47 @@ try {
   const rB = scan({ ...opts, repos: [repoB] });
   // Subagent messages at 10:12 and 10:18 sit inside the wait: window is one piece, 6 messages.
   assert.deepStrictEqual(rB.days['2026-10-20'][sanitizeCwd(repoB)], [{ start: '12:00', end: '12:21', count: 6 }]);
-  assert.deepStrictEqual(rB.idle['2026-10-20'][sanitizeCwd(repoB)], [{ start: '12:10', end: '12:20' }]);
+  // The subagent worked 10:12-10:18, so only the 2 minute slivers either side were idle, and those
+  // sit at the floor: no IDLE-ON-CARD line.
+  assert.strictEqual(rB.idle['2026-10-20'], undefined);
+
+  // A sibling chat working through another chat's card wait keeps that stretch out of the idle
+  // lines (2026-11-09 zng-app run: builders committed while one chat waited 14:29-15:07).
+  const repoD = 'C:/Users/x/Projects/cfg-d';
+  writeSession(root, sanitizeCwd(repoD), 'waiter.jsonl', [
+    msg('2026-10-20T10:00:00.000Z'),
+    askUse('2026-10-20T10:00:30.000Z'),
+    answer('2026-10-20T10:30:00.000Z'),
+    msg('2026-10-20T10:31:00.000Z', 'assistant'),
+  ]);
+  writeSession(root, sanitizeCwd(repoD), 'builder.jsonl', [
+    '2026-10-20T10:05:00.000Z', '2026-10-20T10:10:00.000Z', '2026-10-20T10:15:00.000Z',
+    '2026-10-20T10:20:00.000Z', '2026-10-20T10:25:00.000Z',
+  ].map((ts) => msg(ts, 'assistant')));
+  const rD = scan({ ...opts, repos: [repoD] });
+  // Only the edges before the builder started and after it stopped were idle for the folder.
+  assert.deepStrictEqual(rD.idle['2026-10-20'][sanitizeCwd(repoD)], [
+    { start: '12:00', end: '12:05' },
+    { start: '12:25', end: '12:30' },
+  ]);
+  const outD = render(rD, [repoD]);
+  assert.ok(!/IDLE-ON-CARD 12:0[0-5]-12:(1|2)/.test(outD), outD);
+
+  // Two chats on cards over the same stretch with nothing else running: one merged idle line.
+  const repoE = 'C:/Users/x/Projects/cfg-e';
+  writeSession(root, sanitizeCwd(repoE), 'one.jsonl', [
+    msg('2026-10-20T10:00:00.000Z'),
+    askUse('2026-10-20T10:00:30.000Z'),
+    answer('2026-10-20T10:30:00.000Z'),
+  ]);
+  writeSession(root, sanitizeCwd(repoE), 'two.jsonl', [
+    msg('2026-10-20T10:00:00.000Z'),
+    askUse('2026-10-20T10:01:00.000Z'),
+    answer('2026-10-20T10:31:00.000Z'),
+  ]);
+  assert.deepStrictEqual(scan({ ...opts, repos: [repoE] }).idle['2026-10-20'][sanitizeCwd(repoE)], [
+    { start: '12:01', end: '12:30' },
+  ]);
 
   // The mtime floor skips a stale file even in this mode.
   const repoC = 'C:/Users/x/Projects/cfg-c';

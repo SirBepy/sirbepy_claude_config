@@ -30,3 +30,7 @@ Compute idle stretches per chat, then emit only the intersection across all chat
 
 - The new test passes, and the existing ones in `test_other_folders.cjs` still pass.
 - Re-running the scan for `--range 2026-11-09..2026-11-09` on the zng-app repo no longer flags 14:29-15:07 or 18:56-19:08.
+
+## Notes
+
+- 2026-12-26: other_folders.cjs now subtracts every other transcript's activity windows from each card wait and merges the rest across chats; test_other_folders.cjs gained the sibling-builder and two-waiter cases (red-checked). Rerun of --range 2026-11-09 on C:\Users\tecno\Desktop\Projects\zng-app: old flagged 13:23-13:38, 14:29-15:07, 18:56-19:08; new flags none of them (16:33-16:44 and 23:24-23:31 remain).
