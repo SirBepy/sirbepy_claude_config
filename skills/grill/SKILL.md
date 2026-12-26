@@ -139,8 +139,11 @@ No receipt, no row.
      cards and finishes or decision-doc updates on the same subject): a call already undone or
      re-scoped there is ruled superseded (not argued as live, never a CHANGE-CANDIDATE): its row
      is a `KEEP` carrying `superseded`, the `{file, line, quote}` of that later entry (every
-     later entry has `file` and `line`, the first line of its own words; copy both unchanged, since
-     the gate refuses a `superseded` that is not one of the cluster's `later_entries`).
+     later entry has `file` and `line`: a log entry's `Question:` or `Decided:` line, a doc's
+     dated line; copy both unchanged, since the gate refuses a `superseded` that is not one of the
+     cluster's `later_entries`). The gate only checks that the entry exists, not that it undoes
+     anything: a same-day doc line is often the call's own record, so mark a row superseded only
+     when the entry's `text` really undoes or re-scopes the call.
      The match is lexical (`shared_words`) and can miss a paraphrased undo or
      include an unrelated line, so read each entry's `text` before relying on it (6 of 10 round 1
      change candidates were already undone elsewhere). Then read the other outcome evidence (L1,

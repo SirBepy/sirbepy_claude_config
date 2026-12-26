@@ -50,7 +50,10 @@ Two more rounds at most. Each round: a fix pass on `skills/grill/`, then a FRESH
     - tune the logistics kinds on replay slots 26-40;
     - prefer plan and next-steps docs for the goal;
     - make the code scout report from code;
-    - document the two-path `--scope` after a repo rename (taskbar is now `claude_conductor`).
+    - document the two-path `--scope` after a repo rename (taskbar is now `claude_conductor`);
+    - make a `superseded` gate row prove an undo (undo wording on the cited line, or a cap on SUPERSEDED's share of the rows), since today any attached later entry waives the 10% CHANGE floor;
+    - cite a card's `Answer:` line when the undo is there (`text_line` is always the `Question:` or `Decided:` line).
+  - After the judge run, a fresh review found 8 bugs in the round 2 code, and they were fixed (55 tests): only fix and revert commits count as an outcome, later entries carry file and line and stay in the call's repo, and only the deciding sub's own finish is skipped. A KEEP row can also carry `superseded` now.
   - Left open: Acceptance (8/10, or round 3 run) is unmet, and only Joe can approve round 3.
 
 ## Decided
