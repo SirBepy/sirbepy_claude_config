@@ -48,7 +48,7 @@ Other modes (both read-only, both seconds):
 - `-Mode idle -Path <dir> [-Days 21]`: prints `NEWER <file>` at the first file modified inside the window (stops there), `NONE`, or `UNKNOWN` after 150 s. This is the last-use evidence for the 21-day rule and the delete card, replacing a full `Sort-Object LastWriteTime` walk. Mtime is still not evidence for a venv or model dir, see the in-use probe below.
 
 The script skips the NEVER-TOUCH dirs it can name when quick-scanning (`~/.claude*`, `.ssh`, fvm, Minecraft, Roblox, PrismLauncher,
-Heroes of the Storm, Warcraft III) and never touches D:; `drill` and `idle` refuse D: and those dirs. A Minecraft UWP package under `AppData\Local\Packages` can still show up as a size-only row: NEVER-TOUCH still means never offered. Check its skip lists against NEVER-TOUCH when that list changes.
+Heroes of the Storm, Warcraft III) and never touches D:; `drill` and `idle` refuse D: and only the NEVER-TOUCH roots in `$blocked` of `quick-scan.ps1` (`.claude`, `.claude-personal`, `fvm`, Roblox, `.minecraft`, Heroes of the Storm); they are read-only, but never point them at another NEVER-TOUCH path (`.ssh`, PrismLauncher, Warcraft III). A Minecraft UWP package under `AppData\Local\Packages` can still show up as a size-only row: NEVER-TOUCH still means never offered. Check its skip lists against NEVER-TOUCH when that list changes.
 
 Reuse the SCAN LOG: it names the known sinks and what already decided each (in use, kept by rule, declined). Start
 the card list from the digest filtered by that, instead of re-deriving it.

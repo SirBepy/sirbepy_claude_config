@@ -43,6 +43,10 @@ Use the white PNG as a CSS `mask` so the glyph takes `currentColor`:
 /* <span class="icon" style="--icon:url(icons/heart.png)"></span> */
 ```
 
+A relative `url(icons/x.png)` mask works served over HTTP but renders NOTHING from a standalone
+`file://` page (checked 2026-12-26 in headless Chrome for Testing: the page drew an empty box, the
+same page with a `url(data:image/png;base64,...)` mask drew the glyph). In a standalone mockup, inline each icon as a data URI.
+
 Likes and dislikes are heart and broken heart. Pick the 2x file for anything rendered above 24px.
 
 ## Gap rule: a glyph Kenney does not have

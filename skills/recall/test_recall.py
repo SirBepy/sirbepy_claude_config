@@ -217,6 +217,9 @@ def test_digest_merge():
         check("Session summary line before any heading." in merged and merged.count("# Digest:") == 1,
               "--merge keeps text the incoming body holds before its first heading")
         recall.cmd_digest_save(index, SID, incoming, False, merge=True)
+        kept = dest.read_text(encoding="utf-8")
+        check("Session summary line before any heading." in kept and kept.count("# Digest:") == 1,
+              "--merge keeps the stored summary line when the incoming body has none")
 
         sparse = "## Done\n- none\n## Decided\n- none\n## Rejected\n- none\n## Open\n- one more thing\n"
         recall.cmd_digest_save(index, SID, sparse, False, merge=True)

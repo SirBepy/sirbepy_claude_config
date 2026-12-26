@@ -69,6 +69,15 @@ $b = Merge-SentrySnapshot $prev @() @('zng-app') $false
 """)
         self.assertEqual(out, '1 0')
 
+    def test_a_fetch_that_hit_the_cap_counts_as_partial(self):
+        out = pwsh("""
+$a = Test-SentryFetchTruncated 'https://sentry.io/next' $false
+$b = Test-SentryFetchTruncated $null $false
+$c = Test-SentryFetchTruncated 'https://sentry.io/next' $true
+"$a $b $c"
+""")
+        self.assertEqual(out, 'True False False')
+
     def test_read_snapshot_accepts_legacy_and_new_format(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, 'snap.json')

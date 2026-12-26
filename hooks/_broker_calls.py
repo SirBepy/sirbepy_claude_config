@@ -42,7 +42,7 @@ _PIPE_TO_SHELL_RE = re.compile(r"\|\s*&?\s*(?:\S*[\/])?(?:bash|sh|zsh|pwsh|power
 # PowerShell parks a string in a variable (`Write-Output "..." | Set-Variable c`) and a later `iex $c` / `& $c` runs it.
 _PIPE_TO_VAR_RE = re.compile(r"\|\s*(?:set-variable|new-variable|sv|nv)\b", re.IGNORECASE)
 _EXEC_VAR_RE = re.compile(
-    r"\b(?:iex|invoke-expression|invoke-command|start-process|scriptblock)\b|&\s*[\$(]|(?:^|[;\n(])\s*\.\s+[\$(]", re.IGNORECASE)
+    r"\b(?:iex|invoke-expression|invoke-command|start-process|scriptblock)\b|(?<!&)&\s*[\$(]|(?:^|[;\n(])\s*\.\s+[\$(]", re.IGNORECASE)
 # A PowerShell here-string body; _hooklib.split_command_segments drops it as data, so a body that is run is scanned here.
 _HERESTRING_CAPTURE_RE = re.compile(r"@(['\"])\r?\n(.*?)\r?\n\1@", re.DOTALL)
 _LONG_OPTIONS = ("--method", "--data", "--out-file", "--download")

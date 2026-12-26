@@ -495,6 +495,8 @@ for label, command, want in (
     ("here-string run through a scriptblock", f"$s = @'\n{PS_WRITE}\n'@; . ([scriptblock]::Create($s))", 1),
     ("here-string run through Invoke-Command", f"$s = @'\n{PS_WRITE}\n'@; Invoke-Command -ScriptBlock ([scriptblock]::Create($s))", 1),
     ("here-string that is never run", f"$s = @'\n{PS_WRITE}\n'@\nWrite-Host done", 0),
+    ("here-string next to `&& (` and `&& $x`, never run", f"$s = @'\n{PS_WRITE}\n'@\nWrite-Host done && (Get-Date) && $s.Length", 0),
+    ("here-string run by `& $s` beside `&&`", f"$s = @'\n{PS_WRITE}\n'@\nWrite-Host done && & $s", 1),
 ):
     got = bc.from_command(command, False)
     expect(f"PowerShell ({label}) yields {want} call(s)", len(got) == want and all(c.method == "PUT" and c.path == SC12 for c in got))

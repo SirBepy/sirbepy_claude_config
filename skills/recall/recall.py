@@ -620,9 +620,14 @@ def _merge_digest_bodies(stored: str, incoming: str) -> str:
     """The stored sections plus the incoming items they lack. Open describes what is open now,
     so the incoming Open replaces the stored one; a `none` line survives only in an empty section."""
     old, new = _digest_items(stored, DIGEST_SECTIONS), _digest_items(incoming, DIGEST_SECTIONS)
-    # Text before the first `## ` heading (a summary line) belongs to the incoming body; the stored
-    # file's own lines up there are the header, which a save writes fresh.
+    # Text before the first `## ` heading is a summary line. The incoming one wins; without one the
+    # stored one stays. The stored file's lines up to its `- Session:` line are the header, which a
+    # save writes fresh.
     preamble = re.split(r"^## ", incoming, maxsplit=1, flags=re.M)[0].strip()
+    if not preamble:
+        stored_head = re.split(r"^## ", stored, maxsplit=1, flags=re.M)[0].splitlines()
+        cut = max((i for i, l in enumerate(stored_head) if l.startswith("- Session: ")), default=-1)
+        preamble = "\n".join(stored_head[cut + 1:]).strip()
     out = [preamble, ""] if preamble else []
     for name in DIGEST_SECTIONS:
         items = [ls for s, ls in (new if name == "Open" else old + new) if s == name]

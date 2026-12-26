@@ -35,6 +35,12 @@ function Merge-SentrySnapshot($Previous, $Issues, [string[]]$FetchedOk, [bool]$A
     return $merged
 }
 
+# The page or issue cap ends a project's fetch with a next page still pending. That is a partial
+# fetch like an error: without this its earlier baselines would be dropped and show as `new` next run.
+function Test-SentryFetchTruncated($NextUrl, [bool]$Failed) {
+    return ((-not $Failed) -and [bool]$NextUrl)
+}
+
 # Dispositions live beside the kickoff state so kickoff.py (sentry-disposition)
 # and this script share one file: { "<issue id>": { disposition, count, reason, at } }.
 function Get-SentryDispositionPath {

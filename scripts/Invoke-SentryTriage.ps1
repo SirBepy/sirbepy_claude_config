@@ -112,6 +112,10 @@ foreach ($slug in $slugs) {
         }
         $url = Get-NextPageUrl $resp.Headers['Link']
     }
+    if (Test-SentryFetchTruncated $url $slugFailed) {
+        Write-Host "WARN: $slug - more than 10 pages or 1000 issues; the rest was not fetched" -ForegroundColor Yellow
+        $slugFailed = $true
+    }
     if ($slugFailed) { $failed.Add($slug) } else { $fetchedOk.Add($slug) }
 }
 # A target slug the org listing did not return was never fetched either.
