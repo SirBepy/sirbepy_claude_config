@@ -34,7 +34,7 @@ import time
 from pathlib import Path
 
 from _shellparse import (  # noqa: F401  (re-exported: guards import these from _hooklib)
-    _HEREDOC_EXECUTOR_RE, HEREDOC_BODY_RE, HERESTRING_BODY_RE, NON_BASH_SHELL_NAMES, QUOTED_HEREDOC_BODY_RE,
+    HEREDOC_BODY_RE, HERESTRING_BODY_RE, NON_BASH_SHELL_NAMES, QUOTED_HEREDOC_BODY_RE,
     SHELL_WRAPPER_NAMES, basename, build_executor_regex, command_word, flatten_tokens,
     join_bash_continuations, join_line_continuations, nested_command_bodies, shell_word_variants,
     split_command_segments, split_gate_segments, split_gate_segments_deep, split_shell_words,
@@ -396,16 +396,26 @@ def iter_turn_tool_uses(transcript_path: str):
         yield name, tool_input
 
 
+# Programs that take a heredoc as text (a commit message, a PR body, a printed block) and run none of it.
+# An allow-list: any other receiver (an interpreter, `tee` writing a script, a wrapper) keeps its body.
+_INERT_HEREDOC_RECEIVERS = {"cat", "git", "gh"}
+
+
 def without_inert_heredoc_bodies(command: str) -> str:
-    """`command` with the body and closing tag of each heredoc removed that only a text-reading
-    program receives (`git commit -F - <<EOF`), so a line of it that names a script is prose. A body
-    stays when its opener line names an interpreter (`bash <<EOF`, `cat <<EOF | sh`) or redirects
-    into a file (`cat <<EOF > s.sh`, a script written now and run later)."""
+    """`command` with the body and closing tag of each heredoc removed that only an inert receiver
+    reads (`git commit -F - <<EOF`, `$(cat <<'EOF'` in a commit message), so a line of it that names
+    a script is prose. A body stays when the receiver is not one of those, or when the opener line
+    goes on to pipe or redirect (`cat <<EOF | bash`, `cat <<EOF > s.sh`: a script run now or later)."""
     out, cursor = [], 0
     for m in HEREDOC_BODY_RE.finditer(command):
         first_line = m.group(0).split("\n", 1)[0]
-        opener = command[command.rfind("\n", 0, m.start()) + 1:m.start()] + first_line
-        if _HEREDOC_EXECUTOR_RE.search(opener) or ">" in opener.replace("<<", ""):
+        before = command[command.rfind("\n", 0, m.start()) + 1:m.start()]
+        after = first_line[first_line.index("<<") + 2:]
+        words = re.split(r"\$\(|`|[;&|(]", before)[-1].split()
+        while words and re.match(r"\w+=", words[0]):
+            words.pop(0)
+        receiver = basename(words[0]).removesuffix(".exe").lower() if words else ""
+        if receiver not in _INERT_HEREDOC_RECEIVERS or re.search(r"[|>&;`]|\$\(", after):
             continue
         out.append(command[cursor:m.start()] + first_line)
         cursor = m.end()

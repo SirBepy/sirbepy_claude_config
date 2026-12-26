@@ -742,6 +742,35 @@ def check_kickoff_e2e() -> bool:
             results.append((f"prose-free {free} passes", run_hook({"command": f"{script} {free} 1"}, []) == 0))
         results.append(("create: a second create cannot hide behind a verified one", run_hook(
             {"command": f'{create} && {script} create --title "{TITLE}" --body-file {tmp}/nope.md'}, three_inline(both)) == 2))
+        # pc-1410 item 1: a script held in a variable and run inside a nested shell string.
+        run_var = f"K='python {bare}'"
+        for label, command in (
+            ("bash -c", f'{run_var}; bash -c "$K comment 1 --body-file {path}"'),
+            ("sh -c", f"{run_var}; sh -c '$K comment 1 --body-file {path}'"),
+            ("eval", f'{run_var}; eval "$K comment 1 --body-file {path}"'),
+            ("bash -c with braces", f'{run_var}; bash -c "${{K}} describe 1 --body-file {path}"'),
+        ):
+            results.append((f"a variable script inside {label} is gated", run_hook({"command": command}, []) == 2))
+        results.append(("a variable script inside bash -c clears with verified text", run_hook(
+            {"command": f'{run_var}; bash -c "$K comment 1 --body-file {path}"'}, three_inline(CLAIM)) == 0))
+        results.append(("a variable script inside bash -c with a prose-free read passes", run_hook(
+            {"command": f'{run_var}; bash -c "$K story 1"'}, []) == 0))
+        results.append(("a variable script only echoed passes", run_hook(
+            {"command": f'{run_var}; echo "$K comment 1 --body-file {path}"'}, []) == 0))
+        # pc-1410 item 2: argparse prints help for -h/--help anywhere before `--`, so nothing is sent.
+        for label, command in (
+            ("--help after the story id", f"{script} comment 1 --help"),
+            ("-h after the story id", f"{script} describe 1 -h"),
+            ("--help after the body file", f"{script} comment 1 --body-file {path} --help"),
+        ):
+            results.append((f"{label} sends nothing", run_hook({"command": command}, []) == 0))
+        results.append(("--help after a bare -- is a value, so it stays gated", run_hook(
+            {"command": f"{script} comment 1 --body-file {path} -- --help"}, []) == 2))
+        # pc-1410 item 3: a heredoc that only feeds text to `cat` inside a substitution is prose.
+        results.append(("a cat heredoc naming the call inside a commit message is prose", run_hook(
+            {"command": f"git commit -m \"$(cat <<'EOF'\npython {bare} comment 1 --body-file {path}\nEOF\n)\""}, []) == 0))
+        results.append(("a cat heredoc fed to bash still runs the call", run_hook(
+            {"command": f"cat <<'EOF' | bash\npython {bare} comment 1 --body-file {path}\nEOF"}, []) == 2))
     ok = True
     for label, passed in results:
         ok = _testlib.report(passed, f"kickoff e2e: {label}") and ok

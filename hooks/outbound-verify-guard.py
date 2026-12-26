@@ -58,7 +58,7 @@ if str(_HOOKS_DIR) not in sys.path:
 
 try:
     import _hookboot  # retries a shared module another session is mid-way through writing
-    from _hooklib import read_payload, deny, basename, strip_quotes, tokenize_command, without_display_segments
+    from _hooklib import read_payload, deny, basename, strip_quotes, tokenize_command, without_display_segments, without_inert_heredoc_bodies
     from _outbound_verify_transcript import (
         DRAFT_RE,
         MIN_PROSE_CHARS,
@@ -700,8 +700,13 @@ def looks_like_call(tokens: list, i: int, nested: str) -> bool:
     return nested == "flag" and (i == 0 or tokens[i - 1] in SEPARATORS)
 
 
+def names_script_variable(text: str, script_vars: frozenset) -> bool:
+    """Whether `text` refers (`$K`, `${K}`) to one of the variables assigned the script's path."""
+    return any(m.group(1) in script_vars for m in re.finditer(r"\$\{?(\w+)", text))
+
+
 def kickoff_calls(tokens: list, posix: bool, shell_fed: bool = False, substitutions_only: bool = False,
-                  nested: str = ""):
+                  nested: str = "", script_vars: frozenset = frozenset()):
     """Yield (subcommand, args, run) for each `kickoff.py <sub> ...`, args stopping at a separator;
     `run` is false only when the script is just named as an argument of `grep`, `git add` and the
     like (named_not_run).
@@ -709,16 +714,20 @@ def kickoff_calls(tokens: list, posix: bool, shell_fed: bool = False, substituti
     or any string when the command pipes into a shell) is read too. `substitutions_only` reads
     just the `$(...)` / backtick tokens: a display-only statement such as `echo "$(...)"` still
     runs the substitution."""
+    # `K='python /x/kickoff.py'; bash -c "$K comment ..."`: a variable assigned the script's path stands
+    # for it inside a shell string too, where the string itself never names `kickoff.py`.
+    script_vars = script_vars | {
+        m.group(1) for t in tokens if "kickoff.py" in t.lower() for m in [re.match(r"(\w+)=", t)] if m}
     for i, tok in enumerate(tokens):
-        if re.search(r"\s", tok) and "kickoff.py" in tok.lower():
+        if re.search(r"\s", tok) and ("kickoff.py" in tok.lower() or names_script_variable(tok, script_vars)):
             kind = shell_string_kind(tokens, i, shell_fed)
             if substitutions_only and kind != "subst":
                 kind = ""
             if kind:
-                yield from kickoff_calls(split_tokens(tok, posix), posix, nested=kind)
+                yield from kickoff_calls(split_tokens(tok, posix), posix, nested=kind, script_vars=script_vars)
         elif substitutions_only:
             continue
-        elif (VARIABLE_REF_RE.fullmatch(tok) and i + 1 < len(tokens) and (run_by_interpreter(tokens, i) or (not named_not_run(tokens, i) and any("kickoff.py" in t.lower() for t in tokens)))
+        elif (VARIABLE_REF_RE.fullmatch(tok) and i + 1 < len(tokens) and (run_by_interpreter(tokens, i) or (not named_not_run(tokens, i) and (names_script_variable(tok, script_vars) or any("kickoff.py" in t.lower() for t in tokens))))
               and (tokens[i + 1] in KICKOFF_PROSE_COMMANDS or VARIABLE_REF_RE.fullmatch(tokens[i + 1])
                    or (PLAIN_WORD_RE.fullmatch(tokens[i + 1]) and tokens[i + 1] not in KICKOFF_PROSE_FREE_COMMANDS))):
             # `K=.../kickoff.py; python $K comment ...`: the script is named by a variable, and a
@@ -731,6 +740,26 @@ def kickoff_calls(tokens: list, posix: bool, shell_fed: bool = False, substituti
             if j < len(tokens):
                 run = not named_not_run(tokens, i)
                 yield from kickoff_args(tokens, j, run)
+
+
+def args_print_help(args: list) -> bool:
+    """Whether argparse reaches a `-h`/`--help` in the subcommand's arguments and exits with usage,
+    sending nothing: it sits among a leading id, flags and their values. A bare word where no flag
+    wants a value ends the scan, since the shell may have split the statement there (`... F\\ndf -h`
+    leaves tokens that cannot tell the two commands apart), and so does a `--`."""
+    wants_value = False
+    for k, a in enumerate(args):
+        if a == "--":
+            return False
+        if a in ("-h", "--help"):
+            return True
+        if a.startswith("-"):
+            wants_value = "=" not in a
+        elif wants_value:
+            wants_value = False
+        elif k > 0:
+            return False
+    return False
 
 
 def kickoff_args(tokens: list, j: int, run: bool):
@@ -835,8 +864,8 @@ def detect_kickoff(tokens: list, cwd: str | None, posix: bool = True, shell_fed:
         unknown_run = run and PLAIN_WORD_RE.fullmatch(sub) and sub not in KICKOFF_PROSE_FREE_COMMANDS
         if not (sub in KICKOFF_PROSE_COMMANDS or re.search(r"[$`*?\[{@]", sub) or unknown_run):
             continue
-        if args and args[0] in ("-h", "--help"):
-            continue  # argparse prints help and exits; a later -h belongs to some other statement
+        if args_print_help(args):
+            continue
         labels.append(f"kickoff.py {sub}")
         reject_opaque_args(sub, args)
         files = flag_values(args, ("--body-file",))
@@ -898,9 +927,16 @@ def detect_shell(command: str, cwd: str | None, posix: bool) -> Outbound | None:
         gh_hits.append(hit)
     # A gh hit ends the search for REST writes, as it always has: a PR body that quotes a REST
     # URL and a curl flag is prose about one, not a second write.
+    # A heredoc that only feeds text to `cat`, `git` or `gh` (a commit message naming the call) sends
+    # nothing, so its body is left out of the kickoff read; the REST and gh readers keep the full text.
+    kickoff_command = without_inert_heredoc_bodies(command)
+    kickoff_joined, kickoff_raw = joined, tokens
+    if kickoff_command != command:
+        kickoff_joined = re.sub(r"\\\r?\n" if posix else r"`\r?\n", "", kickoff_command)
+        kickoff_raw = split_tokens(kickoff_command, posix)
     kickoff = detect_kickoff(
-        split_tokens(without_display_segments(joined), posix), cwd, posix,
-        shell_fed=bool(PIPE_TO_SHELL_RE.search(command)), raw_tokens=tokens,
+        split_tokens(without_display_segments(kickoff_joined), posix), cwd, posix,
+        shell_fed=bool(PIPE_TO_SHELL_RE.search(command)), raw_tokens=kickoff_raw,
     )
     if kickoff and not posix and re.search(r"''|\"\"", command):
         # PowerShell reads a doubled quote inside a quoted word as one literal quote; the hook's
