@@ -21,3 +21,8 @@ Written by /finish-todos on 2026-12-23. The next run opens with these.
 
 - Project: `C:\Users\tecno\Desktop\Projects\asset-vault` (Tauri 2 app). Planned agent interface: a Rust MCP stdio binary reading the SQLite index read-only, tools `search_assets(query, filters)`, `get_asset(id)` (absolute path, format variants, license, tags, rating, notes), `list_packs`; registered at user scope.
 - Blocked until that MCP server ships (asset-vault phase P6). Check its real tool names before editing the skill; the list above is the plan, not the shipped API.
+
+
+## Notes
+
+- 2026-12-26: Asset Vault MCP shipped (crates/asset-vault-mcp, tools search_assets/get_asset/list_packs read from server.rs). find-assets gained step 2: query it first (likes first, dislikes left out), HTTP API fallback, setup hint when neither is present. Not registered at user scope on this PC yet (no asset-vault entry in ~/.claude.json).

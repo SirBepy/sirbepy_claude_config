@@ -34,9 +34,33 @@ palette swap script): running those is fine, hand-drawing is not.
    `public-repo`, `app-store`, or `local-only`. Shipping target decides which licenses are allowed
    (table below). If it is not stated and not inferable (a public GitHub repo is `public-repo`),
    use the strictest likely one and say so in the report.
-2. **Read `sources.md`** in this skill's folder: the source list per asset kind, with what each
+2. **Search the dev's own library first: Asset Vault.** The dev owns about 94k CC0-licensed assets (the
+   complete Kenney kit, KayKit and Tiny Treats packs) and wants agents to use them before any web
+   search (2026-11-14). The `asset-vault` MCP server (`C:\Users\tecno\Desktop\Projects\asset-vault`,
+   its README's "For agents" section) reads the index read-only, so it works with the app closed.
+   - **Tool present** (`search_assets` from the asset-vault server, e.g.
+     `mcp__asset-vault__search_assets`): call `search_assets` with 2-3 short name words from step
+     1's brief (every word must match as a prefix, so `potion red` beats a sentence) plus `type`
+     (`image`, `svg`, `model`, `audio`, `font`) and `kit`/`pack` filters when known (`list_packs`
+     gives the exact names). Results put the dev's `like` ratings first and leave out their `dislike`
+     ones by default: keep it that way, prefer likes, take a good unrated match. Call `get_asset` on
+     each pick for the absolute path of every format variant and its `license` line. Sounds match by
+     file-name words only (`footstep`, `door`, `coin`).
+   - **No tool, app running:** the same queries over `GET http://127.0.0.1:47615/search?q=...&type=...`
+     and `GET /asset/{id}` (the port is in `%APPDATA%\com.sirbepy.assetvault\api.json` when 47615 was
+     busy; `GET /health` answers when it is up).
+   - **Neither:** say so in the report with the fix (a Conductor chat lists the server as a
+     project MCP server, stdio command `D:\cargo-target\release\asset-vault-mcp.exe`, see
+     `refs/conductor-mcp-constraint.md`; a plain terminal uses the README's `claude mcp add --scope
+     user` line) and carry on to the web search. Never block on it.
+   - A local match that covers the brief ends the search: report it (path, pack, kit, license line,
+     the dev's rating, gaps) and skip steps 3-4 (the web search). A partial match (style right, an animation missing) is
+     reported next to the web candidates, ranked first when its license passes step 5. `license:
+     unknown` means the pack has no license file: treat it as `No license stated` in the table
+     below, never as CC0 because the kit usually is.
+3. **Read `sources.md`** in this skill's folder: the source list per asset kind, with what each
    source's licensing usually looks like. It is a starting map, not proof.
-3. **Dispatch the search to a subagent.** Multi-query web research never runs inline: raw search
+4. **Dispatch the search to a subagent.** Multi-query web research never runs inline: raw search
    results stay out of the main context. Use a `sonnet` Agent, `READ-ONLY DISPATCH`, with the full
    preamble from `refs/builder-preamble.md` (staging line, `run_in_background` FORBIDDEN line).
    The prompt carries step 1's brief, the shipping target, the source map from `sources.md`, and
@@ -49,18 +73,18 @@ palette swap script): running those is fine, hand-drawing is not.
    It returns 3-6 candidates, ranked, and also lists sources it checked that had nothing good.
    Any candidate whose license it could not read on the page is marked `license unverified` and
    ranked last whatever it looks like.
-4. **Triage licenses** with the table below against the shipping target. Drop what the target forbids.
-5. **Report ranked candidates** as a table: rank, name + link, license (verbatim quote), allowed for
+5. **Triage licenses** with the table below against the shipping target. Drop what the target forbids.
+6. **Report ranked candidates** as a table: rank, name + link, license (verbatim quote), allowed for
    the target (yes / yes with credit / no), size, animations covered, gaps, verdict. Then one
    recommendation. Do not download, unpack or commit anything until the dev picks, except to look at a
    preview image.
-6. **Update `sources.md`** when the search found a good source not already listed: one row, with the
+7. **Update `sources.md`** when the search found a good source not already listed: one row, with the
    date, the license seen on the page, and what it is good for. A source that burned a search
    (paywalled, ripped, dead, license unclear) gets a row too, marked avoid, so the next search
    skips it. Only a session working in `~/.claude` edits the file (in place, line by line). From
    any other project, do not edit it: file the proposed row as a todo in
    `C:\Users\tecno\.claude\.claude\todos\` and mention it in the report.
-7. **When the dev picks one,** record its credit in the project (a `CREDITS.md` or the engine's
+8. **When the dev picks one,** record its credit in the project (a `CREDITS.md` or the engine's
    equivalent) with name, creator, URL, license and the date seen. CC-BY and CC-BY-SA need that
    credit; CC0 does not, but the row is still worth keeping.
 
