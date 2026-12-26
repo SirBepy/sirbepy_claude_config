@@ -39,9 +39,13 @@ done, so it ends without running checks or spending an attempt; the flag is
 kept and the next non-question turn is checked. An unreadable transcript or a
 failing reader means no exemption.
 
-Close exemption: a turn that already called the close_session MCP tool is
-never blocked and runs no checks, because the host ends the session when the
-turn completes and a block would only keep a "closed" chat open.
+Close exemption: a turn that already called the close_session or
+finish_subchat MCP tool is never blocked and runs no checks, because the host
+ends the session (or the sub's job) when the turn completes and a block would
+only keep a "closed" chat open.
+
+A check that timed out is "not verified", never a failure: it says nothing
+about the edit, so it never spends an attempt or blocks a turn.
 
 Dont-test exemption: a real user prompt anywhere in the session transcript that
 says to skip testing ("don't test", "skip tests", "no need to test") ends the
@@ -59,6 +63,11 @@ try/except too). A hook that traps a turn because ITS OWN code broke is
 strictly worse than a missed check - the same principle every other Stop
 hook in this repo already follows (em-dash-guard.py, ui-screenshot-
 reminder.py both fail open on the identical shape of try/except).
+
+Runs only the stacks whose file types this session edited, with a repo's
+own targeted commands when it has a `.claude/testing-floor.json` override,
+and kills a timed-out check's whole process tree (see `_testing_floor_lib`'s
+`plan_checks` and `run_tree`).
 
 Does not run e2e/Playwright or any slow suite - CLAUDE.md explicitly keeps
 those out of the fast-checks floor, and a Stop hook is the worst place to
@@ -90,6 +99,7 @@ try:
         ESCAPE_ENV_VAR,
         clear_state,
         is_agent_call,
+        prune_stale_state,
         read_state,
         resolve_cap,
         resolve_skip_flag_path,
@@ -144,8 +154,14 @@ def turn_called_tool(transcript_path: str, tool_name: str) -> bool:
         return False
 
 
+# finish_subchat ends a Conductor sub's job the way close_session ends a chat,
+# and a sub already carries its own tests, a reviewer and the push gate. Not
+# exempting it cost 254 blocked sub turns in 4 days (audit, 2026-12-26).
+_SESSION_ENDING_TOOLS = ("close_session", "finish_subchat")
+
+
 def closed_this_turn(transcript_path: str) -> bool:
-    return turn_called_tool(transcript_path, "close_session")
+    return any(turn_called_tool(transcript_path, name) for name in _SESSION_ENDING_TOOLS)
 
 
 # An explicit "don't test" from the dev stands for the rest of the session
@@ -323,9 +339,16 @@ def evaluate(
 
 def main() -> None:
     payload = read_payload()
+    state_dir = resolve_state_dir()
+    # Flags of chats that never ended another turn would otherwise pile up
+    # forever; pruning here needs no scheduler.
+    try:
+        prune_stale_state(state_dir, keep=payload.get("session_id") if isinstance(payload, dict) else None)
+    except Exception:
+        pass
     result = evaluate(
         payload,
-        state_dir=resolve_state_dir(),
+        state_dir=state_dir,
         skip_flag_path=resolve_skip_flag_path(),
         cap=resolve_cap(),
     )

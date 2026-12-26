@@ -1248,6 +1248,18 @@ def close_session_checks() -> list:
         ]}}]
         got, _ = run_case("retried", retried)
         check("an errored close followed by a successful one exempts", got is None, got)
+
+        # A Conductor sub ends its job with finish_subchat, not close_session.
+        got, flag = run_case("finished", entries_with("mcp__cc_conductor__finish_subchat"))
+        check("a turn that called finish_subchat is never blocked", got is None, got)
+        check("finished: checks were not run", ran == [], ran)
+        finished_refused = entries_with("mcp__cc_conductor__finish_subchat") + [{"type": "user", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": "toolu_C0", "is_error": True, "content": "refused"},
+        ]}}]
+        got, _ = run_case("finish refused", finished_refused)
+        check("a finish_subchat call that returned an error does not exempt the gate", got is not None, got)
+        got, _ = run_case("finish lookalike", entries_with("mcp__cc_conductor__finish_subchat_draft"))
+        check("a differently named finish tool does not exempt", got is not None, got)
     return fails
 
 

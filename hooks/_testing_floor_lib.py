@@ -23,8 +23,10 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 _HOOKS_DIR = Path(__file__).resolve().parent
@@ -63,6 +65,44 @@ DEFAULT_CAP = 3
 # a failed check (bounded by DEFAULT_CAP below), not a hook bug. Never runs
 # e2e/Playwright here - that suite class is explicitly out of scope (todo).
 DEFAULT_TIMEOUT_SECONDS = 300
+
+# Every command of one run_checks call shares this budget. settings.json gives
+# the Stop hook 660 s; when the harness kills the hook at that limit, nothing
+# reports a result and (before the job object below) the children lived on.
+# 120 s of headroom covers interpreter start, the node sweep and slow kills.
+DEFAULT_BUDGET_SECONDS = 540
+
+# A session flag older than this belongs to a chat nobody is ending turns in
+# any more; 583 such files had piled up by 2026-12-26.
+STALE_STATE_MAX_AGE_SECONDS = 3 * 24 * 3600
+
+# Which edited file types make a stack's check worth running. A .ts edit
+# once ran a Tauri repo's whole `cargo test --lib` (20 to 50 min, always
+# timed out) because every detected stack ran whatever was edited.
+STACK_SUFFIXES = {
+    "rust": {".rs"},
+    "node": {".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".css", ".scss", ".less", ".vue", ".svelte"},
+    "flutter": {".dart"},
+    "roblox": {".lua", ".luau"},
+    "scripts repo": {".py"},
+}
+# "node syntax" is the node stack's fallback row, so it shares node's file
+# types and node's override entry.
+STACK_FAMILY = {"node syntax": "node"}
+
+# Repo-local override: `<repo root>/.claude/testing-floor.json`, a JSON object
+# mapping a stack name to a list of argv lists that replace that stack's
+# built-in command. A file rather than a package.json key so a repo with no
+# package.json (Rust, Flutter) can carry one too. Only stacks whose built-in
+# row is one plain command can be overridden; the scripts-repo and node-syntax
+# rows already build targeted commands themselves.
+OVERRIDE_RELPATH = Path(".claude") / "testing-floor.json"
+OVERRIDABLE_STACKS = ("rust", "node", "flutter")
+# A whole-argument placeholder expands into several arguments. A command whose
+# placeholder expands to nothing is skipped, never run untargeted: an empty
+# `vitest related` or `cargo test --` filter list means the whole suite.
+FILES_PLACEHOLDER = "{files}"  # this stack's edited files that still exist, repo-relative
+RUST_FILTERS_PLACEHOLDER = "{rust_filters}"  # module paths of edited lib .rs files
 
 EDIT_TOOL_SUFFIXES = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 
@@ -413,7 +453,18 @@ def build_node_syntax_commands(root: Path, paths):
     return commands
 
 
-def run_node_syntax_check(root: Path, timeout: int, runner, paths):
+def _command_timeout(timeout: int, deadline):
+    """The timeout for the next command of a multi-command row: `timeout`,
+    cut to what is left before `deadline` (a time.monotonic() value), or None
+    when under a second is left. Without the cut, N self-tests at 300 s each
+    ran past the hook's 660 s limit."""
+    if deadline is None:
+        return timeout
+    remaining = deadline - time.monotonic()
+    return int(min(timeout, remaining)) if remaining >= 1 else None
+
+
+def run_node_syntax_check(root: Path, timeout: int, runner, paths, deadline=None):
     """`node --check` over this turn's edited JS files: the fallback for a
     package whose own `npm test` is opted out. ok only when every file
     parses; no edited JS files is a pass, not a failure."""
@@ -425,13 +476,17 @@ def run_node_syntax_check(root: Path, timeout: int, runner, paths):
     summaries = []
     for argv in commands:
         target = argv[-1]
+        timeout_now = _command_timeout(timeout, deadline)
+        if timeout_now is None:
+            summaries.append(f"node syntax ({target}): the hook's time budget is spent; not verified")
+            continue
         try:
-            proc = runner(argv, cwd=str(root), capture_output=True, text=True, timeout=timeout)
+            proc = runner(argv, cwd=str(root), capture_output=True, text=True, timeout=timeout_now)
         except FileNotFoundError as e:
             summaries.append(f"node syntax ({target}): node not found ({e}); nothing to verify")
             continue
         except subprocess.TimeoutExpired:
-            summaries.append(f"node syntax ({target}): timed out after {timeout}s; not verified")
+            summaries.append(f"node syntax ({target}): timed out after {timeout_now}s; not verified")
             continue
         if proc.returncode == 0:
             summaries.append(f"node syntax ({target}) passed")
@@ -500,7 +555,7 @@ def build_scripts_repo_commands(root: Path, paths):
     return commands
 
 
-def run_scripts_repo_check(root: Path, timeout: int, runner, paths):
+def run_scripts_repo_check(root: Path, timeout: int, runner, paths, deadline=None):
     """Runs the targeted command list from `build_scripts_repo_commands`
     (py_compile + matched self-tests), never the full `ci/run_all.py`
     suite - see that function's docstring for why. `ok` is True only if
@@ -516,14 +571,19 @@ def run_scripts_repo_check(root: Path, timeout: int, runner, paths):
     summaries = []
     for argv in commands:
         rendered = " ".join(str(a) for a in argv)
+        timeout_now = _command_timeout(timeout, deadline)
+        if timeout_now is None:
+            summaries.append(f"scripts repo ({rendered}): the hook's time budget is spent; not verified")
+            continue
         try:
-            proc = runner(argv, cwd=str(root), capture_output=True, text=True, timeout=timeout)
+            proc = runner(argv, cwd=str(root), capture_output=True, text=True, timeout=timeout_now)
         except FileNotFoundError as e:
             summaries.append(f"scripts repo ({rendered}): check command not found ({e}); nothing to verify")
             continue
         except subprocess.TimeoutExpired:
-            ok_all = False
-            summaries.append(f"scripts repo ({rendered}): timed out after {timeout}s")
+            # Same stance as every other row: a timeout says nothing about the
+            # edit, and blocking on it held turns for the hook's whole cap.
+            summaries.append(f"scripts repo ({rendered}): timed out after {timeout_now}s, its process tree killed; not verified")
             continue
         output = "\n".join(s for s in (proc.stdout, proc.stderr) if s)
         ok = proc.returncode == 0
@@ -557,9 +617,314 @@ def _flutter_verdict(returncode: int, output: str):
     return True, "no pass or fail verdict line in the output (exit 0, no failure marker); not verified"
 
 
-def run_stack_check(label: str, argv: list, root: Path, timeout: int, runner, paths=None, resolve_bash=resolve_git_bash):
-    """Runs one detected stack's fast-check command. `runner` defaults to
-    `subprocess.run` in production; tests inject a fake to stay deterministic.
+_JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
+_JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000
+_PROCESS_SET_QUOTA = 0x0100
+_PROCESS_TERMINATE = 0x0001
+_kernel32_cache = []
+
+
+def _kernel32():
+    if _kernel32_cache:
+        return _kernel32_cache[0]
+    import ctypes
+    from ctypes import wintypes
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateJobObjectW.restype = wintypes.HANDLE
+    k32.CreateJobObjectW.argtypes = (ctypes.c_void_p, wintypes.LPCWSTR)
+    k32.SetInformationJobObject.restype = wintypes.BOOL
+    k32.SetInformationJobObject.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD)
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    k32.AssignProcessToJobObject.restype = wintypes.BOOL
+    k32.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
+    k32.TerminateJobObject.restype = wintypes.BOOL
+    k32.TerminateJobObject.argtypes = (wintypes.HANDLE, wintypes.UINT)
+    k32.CloseHandle.restype = wintypes.BOOL
+    k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+
+    class BasicLimits(ctypes.Structure):
+        _fields_ = [
+            ("PerProcessUserTimeLimit", ctypes.c_int64),
+            ("PerJobUserTimeLimit", ctypes.c_int64),
+            ("LimitFlags", wintypes.DWORD),
+            ("MinimumWorkingSetSize", ctypes.c_size_t),
+            ("MaximumWorkingSetSize", ctypes.c_size_t),
+            ("ActiveProcessLimit", wintypes.DWORD),
+            ("Affinity", ctypes.c_size_t),
+            ("PriorityClass", wintypes.DWORD),
+            ("SchedulingClass", wintypes.DWORD),
+        ]
+
+    class IoCounters(ctypes.Structure):
+        _fields_ = [(name, ctypes.c_uint64) for name in (
+            "ReadOperationCount", "WriteOperationCount", "OtherOperationCount",
+            "ReadTransferCount", "WriteTransferCount", "OtherTransferCount",
+        )]
+
+    class ExtendedLimits(ctypes.Structure):
+        _fields_ = [
+            ("BasicLimitInformation", BasicLimits),
+            ("IoInfo", IoCounters),
+            ("ProcessMemoryLimit", ctypes.c_size_t),
+            ("JobMemoryLimit", ctypes.c_size_t),
+            ("PeakProcessMemoryUsed", ctypes.c_size_t),
+            ("PeakJobMemoryUsed", ctypes.c_size_t),
+        ]
+
+    _kernel32_cache.append((ctypes, k32, ExtendedLimits))
+    return _kernel32_cache[0]
+
+
+def _windows_kill_on_close_job(pid: int):
+    """A job object holding `pid` and, from then on, everything it spawns.
+    Kill-on-close means the whole tree dies when the handle closes, which
+    also happens when the harness kills this hook at its own timeout: the
+    case that left `pnpm test` (node 26512) running with no parent on
+    2026-12-26. None when any step fails; the caller then falls back to
+    taskkill /T, which cannot reach a grandchild whose parent already exited.
+    """
+    try:
+        ctypes, k32, ExtendedLimits = _kernel32()
+        job = k32.CreateJobObjectW(None, None)
+        if not job:
+            return None
+        info = ExtendedLimits()
+        info.BasicLimitInformation.LimitFlags = _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        handle = None
+        try:
+            if not k32.SetInformationJobObject(
+                job, _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION, ctypes.byref(info), ctypes.sizeof(info)
+            ):
+                raise OSError("SetInformationJobObject failed")
+            handle = k32.OpenProcess(_PROCESS_SET_QUOTA | _PROCESS_TERMINATE, False, pid)
+            if not handle or not k32.AssignProcessToJobObject(job, handle):
+                raise OSError("AssignProcessToJobObject failed")
+        except Exception:
+            k32.CloseHandle(job)
+            return None
+        finally:
+            if handle:
+                k32.CloseHandle(handle)
+        return job
+    except Exception:
+        return None
+
+
+def _kill_tree(proc, job) -> None:
+    try:
+        if job is not None:
+            _kernel32()[1].TerminateJobObject(job, 1)
+        elif os.name == "nt":
+            subprocess.run(
+                ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+                capture_output=True, text=True, timeout=30,
+            )
+        else:
+            # start_new_session made the child its own group leader.
+            os.killpg(proc.pid, signal.SIGKILL)
+    except Exception:
+        pass
+    try:
+        proc.kill()
+    except Exception:
+        pass
+
+
+def _release_tree(proc, job) -> None:
+    """Ends whatever the check left behind once it is over, on success too:
+    a vitest worker or test exe that outlives its parent is an orphan."""
+    try:
+        if job is not None:
+            _kernel32()[1].CloseHandle(job)
+        elif os.name != "nt":
+            os.killpg(proc.pid, signal.SIGKILL)
+    except Exception:
+        pass
+
+
+def run_tree(argv, *, cwd=None, capture_output=False, text=False, timeout=None, **_ignored):
+    """`subprocess.run` with the same call shape, except that a timeout kills
+    the whole process tree. subprocess.run's own timeout kills only the direct
+    child, and on Windows TerminateProcess is not a tree kill, so cargo died
+    while rustc and the test exe kept running."""
+    kwargs = {"cwd": cwd}
+    if capture_output:
+        kwargs.update(stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if text:
+        kwargs.update(encoding="utf-8", errors="replace")
+    if os.name != "nt":
+        kwargs["start_new_session"] = True
+    proc = subprocess.Popen(argv, **kwargs)
+    job = _windows_kill_on_close_job(proc.pid) if os.name == "nt" else None
+    try:
+        try:
+            out, err = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            _kill_tree(proc, job)
+            try:
+                out, err = proc.communicate(timeout=15)
+            except subprocess.TimeoutExpired:
+                out, err = None, None
+            raise subprocess.TimeoutExpired(argv, timeout, output=out, stderr=err)
+    finally:
+        _release_tree(proc, job)
+    return subprocess.CompletedProcess(argv, proc.returncode, out, err)
+
+
+def _relative_to_root(root: Path, raw) -> "tuple[Path, str]":
+    """(absolute path, repo-relative posix text) for one recorded edit path,
+    which the flag hook stores as the tool call gave it. The text is None for
+    a path outside `root`: its segments say nothing about this repo's
+    modules."""
+    p = Path(raw)
+    if not p.is_absolute():
+        p = Path(root) / p
+    try:
+        rel = p.resolve().relative_to(Path(root).resolve()).as_posix()
+    except (OSError, ValueError):
+        rel = None
+    return p, rel
+
+
+_ALL_STACK_SUFFIXES = set().union(*STACK_SUFFIXES.values())
+
+
+def stack_edited(family: str, paths) -> bool:
+    """True when an edit has this stack's file type, or is a source type no
+    stack claims (.sql, .sh, .ps1): such a file may be exercised by any
+    stack's tests, so it keeps the old run-everything behavior rather than
+    verifying nothing."""
+    suffixes = STACK_SUFFIXES.get(family, set())
+    for raw in paths or []:
+        if not raw:
+            continue
+        suffix = Path(str(raw)).suffix.lower()
+        if suffix in suffixes or (suffix not in _ALL_STACK_SUFFIXES and is_source_file(str(raw))):
+            return True
+    return False
+
+
+def edited_files(family: str, root: Path, paths) -> list:
+    """This stack's edited files that still exist, repo-relative, deduped. A
+    deleted file is left out: `vitest related` errors on a missing path."""
+    suffixes = STACK_SUFFIXES.get(family, set())
+    out = []
+    for raw in paths or []:
+        if not raw or Path(str(raw)).suffix.lower() not in suffixes:
+            continue
+        p, rel = _relative_to_root(root, raw)
+        if rel is None or "node_modules" in p.parts or not p.is_file() or rel in out:
+            continue
+        out.append(rel)
+    return out
+
+
+def rust_module_filters(root: Path, paths) -> list:
+    """libtest name filters (`daemon::subchats::worktree`) for edited library
+    .rs files: the path under the crate's `src/`, `mod.rs` folded into its
+    directory. Test names carry the module path, so the filter selects the
+    edited module's own tests. lib.rs, main.rs and src/bin/ name no module
+    `cargo test --lib` can narrow to, so they add no filter."""
+    filters = []
+    for raw in paths or []:
+        if not raw or not str(raw).lower().endswith(".rs"):
+            continue
+        _abs, rel = _relative_to_root(root, raw)
+        parts = [seg for seg in (rel or "").split("/") if seg]
+        if "src" not in parts:
+            continue
+        module = parts[parts.index("src") + 1:]
+        if not module:
+            continue
+        module[-1] = module[-1][: -len(".rs")]
+        if module[0] == "bin" or module in (["lib"], ["main"]):
+            continue
+        if module[-1] == "mod":
+            module = module[:-1]
+        name = "::".join(module)
+        if name and name not in filters:
+            filters.append(name)
+    return filters
+
+
+def load_override(root: Path) -> dict:
+    """{stack: [argv, ...]} from the repo's override file. A missing,
+    unreadable or malformed file, or a stack entry with any malformed
+    command, falls back to the built-in row: a typo must not silence a
+    check. An empty list is valid and means "run nothing for this stack"."""
+    try:
+        data = json.loads((Path(root) / OVERRIDE_RELPATH).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    out = {}
+    for stack, commands in data.items():
+        if stack not in OVERRIDABLE_STACKS or not isinstance(commands, list):
+            continue
+        valid = [
+            list(cmd) for cmd in commands
+            if isinstance(cmd, list) and cmd and all(isinstance(a, str) and a for a in cmd)
+        ]
+        if len(valid) == len(commands):
+            out[stack] = valid
+    return out
+
+
+def expand_command(cmd: list, family: str, root: Path, paths):
+    """The override command with its placeholders expanded, or None when a
+    placeholder has nothing to expand to."""
+    out = []
+    for arg in cmd:
+        if arg == FILES_PLACEHOLDER:
+            items = edited_files(family, root, paths)
+        elif arg == RUST_FILTERS_PLACEHOLDER:
+            items = rust_module_filters(root, paths)
+        else:
+            out.append(arg)
+            continue
+        if not items:
+            return None
+        out.extend(items)
+    return out
+
+
+def plan_checks(root: Path, paths=None) -> list:
+    """[(label, argv, skip_note)] to run for this turn. A stack runs only when
+    a recorded edit has one of its file types; `paths=None` (no record at
+    all, the older call shape) keeps every detected stack. A stack in the
+    repo's override file runs the override's commands instead of its
+    built-in row, even when its built-in detection found nothing. A row with
+    a skip_note is reported, not run."""
+    override = load_override(root)
+    rows = []
+    seen = set()
+    candidates = detect_stack(root) + [(stack, None) for stack in override]
+    for label, argv in candidates:
+        family = STACK_FAMILY.get(label, label)
+        if family in seen:
+            continue
+        seen.add(family)
+        if paths is not None and not stack_edited(family, paths):
+            continue
+        if family not in override:
+            rows.append((label, argv, None))
+            continue
+        for cmd in override[family]:
+            expanded = expand_command(cmd, family, root, paths)
+            if expanded is None:
+                rows.append((family, None, f"{family} override ({' '.join(cmd)}): no edited file for its placeholder; nothing targeted to verify"))
+            else:
+                rows.append((family, expanded, None))
+    return rows
+
+
+def run_stack_check(label: str, argv: list, root: Path, timeout: int, runner, paths=None, resolve_bash=resolve_git_bash, deadline=None):
+    """Runs one planned row's fast-check command (a built-in row or one
+    override command). `runner` is `run_tree` in production; tests inject a
+    fake to stay deterministic.
 
     Flutter special-case: `fvm flutter test` returns exit 0 on a genuinely
     failing run (confirmed 2026-08-13, see skills/test/SKILL.md and
@@ -584,10 +949,10 @@ def run_stack_check(label: str, argv: list, root: Path, timeout: int, runner, pa
         return True, "roblox/Luau stack detected; this hook does not run /jest-lua - verify manually"
 
     if label == "scripts repo":
-        return run_scripts_repo_check(root, timeout, runner, paths)
+        return run_scripts_repo_check(root, timeout, runner, paths, deadline=deadline)
 
     if label == "node syntax":
-        return run_node_syntax_check(root, timeout, runner, paths)
+        return run_node_syntax_check(root, timeout, runner, paths, deadline=deadline)
 
     launch_argv = resolve_launcher(argv)
     if label == "node":
@@ -605,7 +970,7 @@ def run_stack_check(label: str, argv: list, root: Path, timeout: int, runner, pa
     except subprocess.TimeoutExpired:
         # A timeout says nothing about the edit (a concurrent build holding the
         # target dir is the usual cause), and blocking on it cost up to 3 x 300s.
-        return True, f"{label}: check timed out after {timeout}s; not verified"
+        return True, f"{label}: check timed out after {timeout}s, its process tree killed; not verified"
 
     output = "\n".join(s for s in (proc.stdout, proc.stderr) if s)
     # bash's phrase only counts with bash's own exit 127: a suite whose test
@@ -717,24 +1082,32 @@ def sweep_node_orphans(before=None, root=None, lister=None, killer=None) -> None
         pass
 
 
-def run_checks(root: Path, timeout: int = DEFAULT_TIMEOUT_SECONDS, runner=subprocess.run, paths=None, resolve_bash=resolve_git_bash):
-    """(ok, summary) aggregated across EVERY stack `detect_stack` matches
-    under `root`, not just the first - a dual-stack repo (Tauri: Rust +
-    Node; Roblox + Node) must have both checked, per `skills/test/
-    SKILL.md`'s "run every row it matches" rule this hook exists to
-    enforce (todo 427 Notes item 4). `ok` is True only if every matched
-    stack's own check passed; `summary` joins each stack's own summary
-    (each already names its own label) so a failure is traceable to the
-    stack that caused it. `runner` defaults to a real `subprocess.run`;
-    tests always inject a fake so a suite never needs a real npm/cargo/
+def run_checks(
+    root: Path,
+    timeout: int = DEFAULT_TIMEOUT_SECONDS,
+    runner=run_tree,
+    paths=None,
+    resolve_bash=resolve_git_bash,
+    budget: int = DEFAULT_BUDGET_SECONDS,
+):
+    """(ok, summary) aggregated across every row `plan_checks` picks under
+    `root` - a dual-stack repo (Tauri: Rust + Node) whose turn edited both
+    file types must have both checked, per `skills/test/SKILL.md`'s "run
+    every row it matches" rule (todo 427 Notes item 4). `ok` is True only if
+    every row passed; `summary` joins each row's own summary (each names its
+    label) so a failure is traceable to its stack. `runner` defaults to
+    `run_tree`; tests inject a fake so a suite never needs a real npm/cargo/
     flutter toolchain installed.
 
-    `paths` (optional, new in todo 427 defect 1) is this turn's own
-    accumulated edited-source-paths list, forwarded to the "scripts repo"
-    row only - every other row's command is unaffected. Omitting it (the
-    pre-defect-1 call shape) is still valid: the scripts-repo row then has
-    nothing targeted to verify and passes, it never falls back to running
-    the full suite.
+    `paths` is this session's accumulated edited-source-paths list. It picks
+    the stacks (only those whose file types were edited), fills override
+    placeholders, and targets the "scripts repo" and "node syntax" rows.
+    Omitting it (`None`) runs every detected stack, with nothing targeted
+    for the path-driven rows.
+
+    Each command's timeout is the smaller of `timeout` and what is left of
+    `budget`, so the rows together finish before the harness's own hook
+    timeout; a row with no budget left is reported as not verified.
 
     TESTING_FLOOR_FAKE_CHECK, if set, short-circuits everything below it
     (including stack detection) - the one deliberate exception to "no test
@@ -751,18 +1124,28 @@ def run_checks(root: Path, timeout: int = DEFAULT_TIMEOUT_SECONDS, runner=subpro
             return True, "stubbed pass (TESTING_FLOOR_FAKE_CHECK)"
         return False, f"stubbed fail (TESTING_FLOOR_FAKE_CHECK={fake})"
 
-    stacks = detect_stack(root)
-    if not stacks:
-        return True, f"no recognised fast-check stack detected under {root}; nothing to verify"
+    rows = plan_checks(root, paths)
+    if not rows:
+        return True, f"no fast-check stack under {root} matches the edited file types; nothing to verify"
 
-    has_node = any(label == "node" for label, _argv in stacks)
+    has_node = any(label == "node" and argv is not None for label, argv, _note in rows)
     # Snapshot before the check so the sweep can tell its own children from
     # runs that were already alive.
     node_before = list_node_runner_processes() if has_node else None
-    results = [
-        run_stack_check(label, argv, root, timeout, runner, paths=paths, resolve_bash=resolve_bash)
-        for label, argv in stacks
-    ]
+    deadline = time.monotonic() + budget
+    results = []
+    for label, argv, skip_note in rows:
+        if skip_note:
+            results.append((True, skip_note))
+            continue
+        remaining = deadline - time.monotonic()
+        if remaining < 1:
+            results.append((True, f"{label}: the hook's {budget}s budget was spent by earlier checks; not verified"))
+            continue
+        results.append(run_stack_check(
+            label, argv, root, int(min(timeout, remaining)), runner, paths=paths, resolve_bash=resolve_bash,
+            deadline=deadline,
+        ))
     ok = all(stack_ok for stack_ok, _summary in results)
     summary = " | ".join(stack_summary for _ok, stack_summary in results)
     if has_node:
@@ -787,3 +1170,25 @@ def clear_state(flag_path: Path) -> None:
         flag_path.unlink()
     except OSError:
         pass
+
+
+def prune_stale_state(state_dir: Path, max_age_seconds: float = STALE_STATE_MAX_AGE_SECONDS, keep=None, now=None) -> int:
+    """Deletes session flags not touched for `max_age_seconds`, except the
+    one named `keep` (the session ending its turn right now, whose old edit
+    is still unverified). Returns how many went. Never raises."""
+    now = time.time() if now is None else now
+    removed = 0
+    try:
+        entries = list(Path(state_dir).iterdir())
+    except OSError:
+        return 0
+    for entry in entries:
+        if keep and entry.name == keep:
+            continue
+        try:
+            if entry.is_file() and now - entry.stat().st_mtime > max_age_seconds:
+                entry.unlink()
+                removed += 1
+        except OSError:
+            continue
+    return removed
