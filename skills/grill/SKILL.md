@@ -66,9 +66,11 @@ commit sees it. Call it `<rundir>` below.
      - **Window:** 30 days, 60 days, or since the last archive. "Since the last archive" is the
        days from the newest archive date in `C:\Users\tecno\.claude\.claude\grill\<scope-slug>\`
        (for two scopes, the older of the two) to today; with no archive it is 30.
-   - Card 2, one question per chosen scope: **its goal.** Propose one from the scope's open plans
-     and todos (`<scope>\.claude\todos\`, its `PLAN.md`) as the recommended option, plus
-     alternatives. The dev may restate it in his own words.
+   - Card 2, one question per chosen scope: **its goal.** Propose one from `goal.jsonl`'s newest
+     source (the newest dated plan or decision doc, beside `PLAN.md`'s own date) as the recommended
+     option, plus alternatives from the scope's open todos. The card shows that source's path and
+     date; when `PLAN.md` is older than it, the card says so (rodge's PLAN.md was 2 weeks stale in
+     round 1). The dev may restate the goal in his own words.
 3. **Dump.**
    `python -I C:\Users\tecno\.claude\skills\grill\grill_dump.py dump --scope <path>[,<path>] --days <n> --out <rundir> [--logs <dir>[,<dir>]]`
    `--logs` names the app's own log folders outside the repo, when the scope's `CLAUDE.md` or
@@ -105,22 +107,26 @@ No receipt, no row.
   log; `other` is every chat that neither owns one nor is a logged sub (gate chats, helpers, plain
   CLI chats). Compare `main` against the two sub kinds; never fold `other` into `main` (that put
   499 chats in the main bucket on 2026-11-12, when 5 were real mains). The pilot's 22x
-  question-sub cost came from exactly this split.
+  question-sub cost came from exactly this split. Split `other` by `start`
+  (`gate|scheduled|brief|command|plain`, the summary's `other` by start table): it held 80% of
+  spend in round 1.
 - [ ] **L2, decisions as suspects (the core lane).**
   1. `clusters.jsonl` holds the dev's calls in the window, ranked. Card answers come first; a digest
      line is in only when marked `the dev:` (the rest are Claude's own calls and are only counted). A
      sub's card answers form one **thread** (a sub is one job on one surface): its `size` is the
      number of rounds and `revisits` the rounds after the first, the cost of the first call.
-     Main-chat cards group by word overlap. Logistics cards (`noise`: a "May Claude edit that
-     file?" permission ask, a "which of these lifts" pick) rank last and get a slot only when one
-     is free; the summary lists the rest by name, so pull a misfiled product call in with
-     `--include-refs`. Ranking: logistics last, cards before digest lines, then most rounds, then
-     the oldest call first; at most 40 are `examined`, shared
+     Main-chat cards group by word overlap. Logistics cards (`noise`: a permission ask, a "which of
+     these lifts" pick, `release-timing`, `scheduling`, `clarification`) rank last and get a slot
+     only when one is free; the summary lists the rest by name, so pull a misfiled product call in
+     with `--include-refs`. Ranking: logistics last, cards before digest lines, then most rounds,
+     then the oldest call first; at most 40 are `examined`, shared
      round-robin across scopes so one busy scope cannot take every slot.
   2. **Every age counts** (the dev, 2026-11-13: "even 1/4 days old is fine"). Each cluster carries
-     `age_days` and a `basis_hint`: `reasoning` when it is under 7 days old with no later round,
-     else `outcome`. A `reasoning` call has had no time to show an outcome: judge it on its
-     reasoning at the time, never as if it had failed.
+     `age_days`, a `basis_hint` and a `basis_why` (`reask|closed|complaint|commit|null`, with
+     `outcome_links`). `basis_hint` is `outcome` only when `basis_why` is set (a later round
+     re-asks the subject, or a complaint or commit links to the call); otherwise `reasoning`, at any
+     age. A `reasoning` call has no evidence of an outcome: judge it on its reasoning at the time,
+     never as if it had failed.
   3. `reversed` is set only when the log marks a card entry `Closed by`, which today's logs never
      do (they close finish entries). Read reversals from a thread's later rounds instead, in the
      summary's "Threads with later rounds" list. A reversed cluster is a pattern, never a candidate.
@@ -129,7 +135,13 @@ No receipt, no row.
      goal for its scope. Never later entries, commits or complaints. Take the full question and
      answer from `entries[0]` of the cluster's `clusters.jsonl` line, never the cut summary cell.
      Prompt in `suspect.md`.
-  5. **Ruling:** read the outcome evidence (L1, L4, L5, a thread's later rounds in its
+  5. **Ruling:** first read every examined cluster's `later_entries` (up to 5 later decisions-log
+     cards and finishes or decision-doc updates on the same subject): a call already undone or
+     re-scoped there is ruled superseded (not argued as live, never a CHANGE-CANDIDATE) and the
+     entry is its receipt. The match is lexical (`shared_words`) and can miss a paraphrased undo or
+     include an unrelated line, so read each entry's `text` before relying on it (6 of 10 round 1
+     change candidates were already undone elsewhere). Then read the other outcome evidence (L1,
+     L4, L5, a thread's later rounds in its
      `entries`, the L3 rows), then write `<rundir>\l2_rows.jsonl` with the Write tool: exactly one
      row per examined cluster, `KEEP` or `CHANGE-CANDIDATE`, with its `basis` (`outcome` when the
      receipt is something that happened after the call, else `reasoning`). Never edit the devil's
@@ -146,6 +158,10 @@ No receipt, no row.
   - **Measuring scouts** (up to 4): the main chat invents a measurement for the confirmed goal,
     anchored to an L2 cluster id or a goal clause (`anchor`). Pilot examples that worked: the
     median wait of a question sub, daemon restarts by cause, the share of transcripts ever compacted.
+  - **Scout evidence rules** (also in each prompt): a quote from a `.claude/todos` file or any
+    note Claude wrote is secondhand, so the scout measures from the source or labels the receipt
+    secondhand (round 1's "11 h stall" was a todo's own claim). A code scout reports an observed
+    count or a gap between a stated rule and the code, never bare settings or constants.
   - **Free scouts** (at least 2, the dev's call 2026-11-13: "scouts pick what to measure"): each gets
     the goal and the `## Sources for scouts` rows (decision docs with their who-decided marks,
     plans, app logs, the code root) and picks its own measurements there. One free scout per
@@ -156,7 +172,8 @@ No receipt, no row.
 - [ ] **Open lane.** Anything else worth measuring or checking, from any source, mid-run. Rows
   use `lane: open`, need no `anchor`, follow every other rule, and may use scout slots L3 left unused.
 - [ ] **L4, commit outcomes.** `git.jsonl`: FEAT / FIX / REVERT counts per path group, FEATs
-  fixed within 21 days, added-then-deleted and never-touched files (the `*_count` fields are the
+  fixed within 21 days (`later_fix_count` counts each feature once, not feature-fix pairs),
+  added-then-deleted and never-touched files (the `*_count` fields are the
   totals; the lists are samples of 10). `.claude/` paths (todos, plans, memory) are left out. A
   standing source, but hotspots and rework are never a PRIMARY candidate source: they are
   evidence for a ruling.
@@ -175,9 +192,10 @@ The dev settled this: hunt wide, refute every candidate.
 1. **Rank and fill.** Write `<rundir>\candidates.jsonl`: every L1/L3/L4/L5/open candidate plus
    each L2 CHANGE-CANDIDATE (field map in `suspect.md`), with `rank` = PRODUCT first, then
    `basis: outcome` before `basis: reasoning` (a fresh call is never ranked as if it had already
-   failed), then cost times evidence strength. 8 refuters x 12 items = 96 slots: candidates fill them first in rank
-   order, then L2 KEEP rows in cluster `rank` order get an "argue for change" pass. Whatever does
-   not fit is archived as `unrefuted`. Nothing is dropped silently.
+   failed), then cost times evidence strength. 8 refuters x 12 items = 96 slots: candidates fill them
+   first in rank order, then only the top 10 L2 KEEP rows in cluster `rank` order get an "argue for
+   change" pass (the dev, 2026-12-26: round 1 reopened 0 of 70). The other KEEP rows are archived
+   as `unrefuted`, as is whatever else does not fit. Nothing is dropped silently.
 2. **Receipt check:** `python -I C:\Users\tecno\.claude\skills\grill\grill_dump.py check-receipts <rundir>\candidates.jsonl`
    exits 1 on any bad receipt. Fix or remove each `BAD` row before refuters run.
 3. **Refuters** (prompt in `suspect.md`). Write their replies to `<rundir>\refute.jsonl`.
@@ -195,6 +213,10 @@ The ranked top ~10 survivors as a `send_message` table visual, PRODUCT rows firs
 times evidence strength.
 
 ### The card
+
+Before building it, check each survivor against `todos.jsonl` (the scope's open todos): one that
+restates an open todo shows "already a todo: <id>" instead of a new pick and never files a
+duplicate (round 1: pc-0165, pc-0105).
 
 One `ask_user_question` call; no question count limit, 2-4 options per question.
 
@@ -280,7 +302,9 @@ judge's 2026-11-12 review session cost 4.38M main input-equiv with 32 agents, an
 4. **Kill rule** (a pick = a row the dev ticked; the `closed` rate at the next Phase 0 is information only):
    - fewer than 5 PRODUCT picks across the first two counted runs: delete the skill;
    - L2 (devil-sourced) picks 0 after two counted runs: cut the devil step;
-   - L3 supplies most picks: shrink to `--measure` (L1, L3, L4).
+   - L3 supplies most of the dev's ticks (picks, never survivors): shrink to `--measure` (L1, L3,
+     L4). The decision lane's share stays as is until the first counted run's ticks are in (the
+     dev, 2026-12-26).
 
 ## Never re-add
 

@@ -12,9 +12,12 @@
   kind (L1), commits (L4), complaints (L5), the cluster's `revisits`, an L3 measurement.
 - **A reversed decision is evidence, never a candidate.** Its `revisits` count is what the first
   call cost. It is listed as a pattern with no verdict.
-- **A fresh call is judged on its reasoning, not its outcome.** Under 7 days old with no later
-  round (`basis_hint: reasoning`), nothing has happened yet: ask whether the call was sound on
-  what was knowable then, and say "no outcome yet" wherever it shows. Never rank it as a failure.
+- **A call with no outcome evidence is judged on its reasoning, not its outcome.** With no
+  `basis_why` (`basis_hint: reasoning`, at any age), nothing is known to have happened: ask whether
+  the call was sound on what was knowable then, and say "no outcome yet" wherever it shows. Never
+  rank it as a failure.
+- **A call a later entry undid is superseded.** `later_entries` on an examined cluster is outcome
+  evidence read before the ruling; the match is lexical, so read the entry.
 - **Who decided matters.** Card answers are Joe's. A decision doc may mark a call `(Dane)` or
   `Claude's call`: carry that as `decided_by`; a Claude's call is EXECUTION, not PRODUCT.
 - **UI: show the real screen, never a taste verdict.** A UI candidate carries a screenshot of the
@@ -155,6 +158,8 @@ Rules:
 - "receipt" is {"file", "line", "quote"} pointing at the evidence you read (absolute path,
   1-based line, 8+ char exact quote). "note" says how you computed the value and what it misses.
 - If the data cannot answer the question, say so in "note" and set "value" to null.
+- A quote from a `.claude/todos` file or any note Claude wrote is secondhand: measure from the
+  source, or say "secondhand" in "note".
 ```
 
 ### Free scout prompt (L3, at least 2, up to 3 measurements each)
@@ -183,6 +188,10 @@ Rules:
 - "decided_by" only for a call read from a decision doc: that doc's own mark for it (Joe, a
   person's name, "Claude's call"), or "unmarked".
 - "note": how you computed the value and what it misses.
+- A quote from a `.claude/todos` file or any note Claude wrote is secondhand: measure from the
+  source, or say "secondhand" in "note".
+- Code: report an observed count or a gap between a stated rule and the code, never bare
+  settings or constants (not "3 threads, 50 messages, 90 s").
 ```
 
 ### Refuter prompt (at most 8, about 12 items each)
