@@ -32,7 +32,7 @@ try:
     import _hookboot  # retries a shared module another session is mid-way through writing
     from _hooklib import read_payload, deny, consume_fresh_marker, FRESHNESS_SECONDS, OUTBOUND_MARKER_GLOB, without_display_segments
     from _outbound_window import window_denial
-    from _python_http_write import SHORTCUT_HINT_RE, bulk_is_not_a_post, has_bare_stories_path, python_write_verbs, runs_kickoff_write
+    from _python_http_write import SHORTCUT_HINT_RE, bulk_is_not_a_post, has_bare_stories_path, python_write_verbs, request_posts, runs_kickoff_write
     from _broker_calls import calls_of as broker_calls_of, is_shortcut_creation
 except Exception as e:
     sys.stderr.write(f"[shortcut-create-guard] FATAL: cannot import _hooklib ({e}); blocking to avoid silently disabling this guard.\n")
@@ -78,6 +78,11 @@ def posts_to_stories(command: str) -> bool:
     urls = [m for m in STORIES_URL_RE.finditer(command) if not (m.group("bulk") and bulk_is_not_a_post(command, m.start()))]
     if not urls:
         return False
+    # The word reader sees what the regexes over raw text cannot: a quoted or escaped verb flag, a
+    # quoted verb, and the body flags `--json`, `-F`/`--form` and `-T`/`--upload-file`. The regexes stay
+    # for what the word reader cannot parse (a URL inside a quoted command, unbalanced quotes).
+    if any(request_posts(command, m.start()) for m in urls):
+        return True
     if POST_VERB_RE.search(command):
         return True
     return bool(DATA_FLAG_RE.search(command)) and not GET_FLAG_RE.search(command)

@@ -11,6 +11,8 @@ A script FILE's body is not in the command string; that stays the stated limit.
 
 import re
 
+from _hooklib import without_inert_heredoc_bodies
+
 # `method='POST'`, `method="PUT"`, node's `method: 'PATCH'`; a backslash may precede the quote
 # when the script sits inside a double-quoted `bash -c` / `python -c "..."` string.
 _METHOD_RE = re.compile(r"""\bmethod\s*[=:]\s*\\?["']\s*(POST|PUT|PATCH|DELETE|GET)\b""", re.IGNORECASE)
@@ -202,40 +204,55 @@ _CURL_VALUE_FLAGS = frozenset({
 })
 
 
-def bulk_is_not_a_post(command: str, pos: int) -> bool:
-    """Whether the `/stories/bulk` URL at `pos` is an explicit PUT, PATCH, DELETE or GET, which
-    makes it a bulk update or delete. The verb is the last verb flag in the URL's own request:
-    its statement, cut at `--next`, with the flag before or after the URL, as curl reads it.
-    Quoted text and `#` comments name no verb. Anything the scan cannot read reads as a possible
-    POST and stays gated: unbalanced quotes, a URL that is not a word of its own (inside a quoted
-    command, header or payload), a substitution in the URL's word or loose in its request, or a
-    verb that is not a literal."""
+# Body flags: curl turns a request with one into a POST unless a verb flag or `-G` says otherwise.
+# `-d` may carry its value attached (`-d@f`), and `-F`/`-T` only stand alone or in a cluster, since a
+# PowerShell `-Timeout` or `-Force` must not read as one.
+_BODY_FLAGS = frozenset({"-d", "--data", "--data-raw", "--data-binary", "--data-urlencode", "--json",
+                         "-F", "--form", "-T", "--upload-file"})
+_BODY_FLAG_RE = re.compile(r"^-[sSkLiIvfgjOZ#]*(?:[FT]$|d(?![A-Za-z]))")
+
+
+def _request_words(command: str, pos: int):
+    """The shell words of the curl request whose URL word sits at `pos`: its statement, cut at
+    `--next`, as dicts (see _statement_words). None when the scan cannot read it: unbalanced
+    quotes, a URL that is not a word of its own (inside a quoted command, header or payload), a
+    substitution in the URL's word, or one loose in the request."""
     bounds = _statement_bounds(command)
     if bounds is None:
-        return False
+        return None
     span = next(((s, e) for s, e in bounds if s <= pos <= e), None)
     if span is None:
-        return False
+        return None
     words = _statement_words(command[span[0]:span[1]])
     if words is None:
-        return False
+        return None
     rel = pos - span[0]
     idx = next((k for k, w in enumerate(words) if w["start"] <= rel < w["end"]), None)
     if idx is None:
-        return False
+        return None
     url = words[idx]
     if url["subst"] or any(ch.isspace() or ch in "${`" for ch in url["text"]):
-        return False
+        return None
     lo = max((k + 1 for k in range(idx) if words[k]["text"] in _NEXT_REQUEST), default=0)
     hi = next((k for k in range(idx + 1, len(words)) if words[k]["text"] in _NEXT_REQUEST), len(words))
     request = words[lo:hi]
     if any(w["loose"] for w in request):
-        return False
-    verb, k = None, 0
+        return None
+    return request
+
+
+def _request_flags(request: list):
+    """(verb, has_body, is_get) of a curl or Invoke-RestMethod request: the last verb flag, whether a
+    body flag appears, and whether `-G` turns the body into a query. A flag's value (`-H '-X'`) is
+    data, even when it looks like a flag."""
+    verb, has_body, is_get, k = None, False, False, 0
     while k < len(request):
         text = request[k]["text"]
         flag = _CURL_VERB_RE.match(text)
-        if text in _CURL_VALUE_FLAGS:
+        if text in _BODY_FLAGS or _BODY_FLAG_RE.match(text):
+            has_body = True
+            k += text in _CURL_VALUE_FLAGS
+        elif text in _CURL_VALUE_FLAGS:
             k += 1  # its value is data, even when it looks like `-XPUT`
         elif flag or text.lower() in ("--request", "-method"):
             value = flag.group("v") if flag else ""
@@ -243,14 +260,55 @@ def bulk_is_not_a_post(command: str, pos: int) -> bool:
                 k += 1
                 value = request[k]["text"] if k < len(request) else ""
             verb = value
+        elif text.lower().startswith("-method:"):
+            verb = text[len("-method:"):]
+        elif text in ("-G", "--get"):
+            is_get = True
         k += 1
+    return verb, has_body, is_get
+
+
+def bulk_is_not_a_post(command: str, pos: int) -> bool:
+    """Whether the `/stories/bulk` URL at `pos` is an explicit PUT, PATCH, DELETE or GET, which
+    makes it a bulk update or delete. The verb is the last verb flag in the URL's own request:
+    its statement, cut at `--next`, with the flag before or after the URL, as curl reads it.
+    Quoted text and `#` comments name no verb. Anything the scan cannot read reads as a possible
+    POST and stays gated (see _request_words), and so does a verb that is not a literal."""
+    request = _request_words(command, pos)
+    if request is None:
+        return False
+    verb = _request_flags(request)[0]
     return verb is not None and verb.upper() in _NON_POST_VERBS
+
+
+def request_posts(command: str, pos: int) -> bool:
+    """Whether the request whose URL word sits at `pos` POSTs, read from shell words so a quoted or
+    escaped flag (`'-X' POST`, `-X "POST"`) counts: a literal POST verb, or a body flag (`-d`,
+    `--json`, `-F`, `-T`...) with no other verb and no `-G`. False when the scan cannot read it;
+    the caller's regexes over the raw text cover that."""
+    request = _request_words(command, pos)
+    if request is None:
+        return False
+    verb, has_body, is_get = _request_flags(request)
+    if verb is not None:
+        return verb.upper() == "POST"
+    return has_body and not is_get
 
 
 # kickoff.py subcommands that file or rewrite a story's text through the script's own POST/PUT, so
 # the command string names no Shortcut URL for the REST matchers to see.
 _KICKOFF_WRITES = ("create", "describe")
-_KICKOFF_CALL_RE = re.compile(r"\bkickoff\.cmd_(?:create|describe)\b|\bcmd_(?:create|describe)\s*\(")
+# A call of the script's own functions from python: `kickoff.cmd_create(a)`, an import of one
+# (`from kickoff import cmd_create as c`), `getattr(kickoff, 'cmd_create')` and `kickoff.main(['create'...])`.
+# A bare `kickoff.cmd_create` counts only when a call, argument separator or bracket follows, so a
+# search that quotes the name (`rg "kickoff.cmd_describe"`) is not a run.
+_KICKOFF_CALL_RE = re.compile(
+    r"\bkickoff\.cmd_(?:create|describe)\b(?=\s*[(,;)\]}])"
+    r"|\bcmd_(?:create|describe)\s*\("
+    r"|\bfrom\s+kickoff\s+import\b[^\n;]*\bcmd_(?:create|describe)\b"
+    r"""|\bgetattr\s*\(\s*kickoff\s*,\s*\\*["']cmd_(?:create|describe)\b"""
+    r"""|\bkickoff\.main\s*\(\s*\[\s*\\*["'](?:create|describe)\b"""
+)
 _MAX_KICKOFF_DEPTH = 3
 _COMMAND_LINE_FLAGS = frozenset({"-c", "/c", "-command", "-encodedcommand", "eval", "-lc", "-ic"})
 
@@ -265,6 +323,7 @@ def runs_kickoff_write(command: str) -> bool:
     Read twice: as written, and with line continuations joined and every backslash turned into a
     slash, because the word scan drops a backslash as an escape and a Windows path
     (`C:\\x\\kickoff.py`) would lose its file name."""
+    command = without_inert_heredoc_bodies(command)
     flat = re.sub(r"[\\`]\r?\n", " ", command).replace("\\", "/")
     return _kickoff_write_reading(command, 0) or (flat != command and _kickoff_write_reading(flat, 0))
 
@@ -275,10 +334,19 @@ def _open_substitutions(text: str) -> str:
     return re.sub(r"\$\(|[`)]", " ", text)
 
 
+def _names_kickoff_script(text: str) -> bool:
+    """Whether a word with a variable in it can expand to the script's name: the literal pieces left
+    once the variables are removed (`${K}off.py` leaves `off.py`) are part of `kickoff.py`. Four
+    characters at least, so `$X.py` does not count."""
+    base = re.split(r"[\\/]", text.lower())[-1]
+    literal = re.sub(r"\$\{[^}]*\}|\$\w+", "", base)
+    return "$" in base and len(literal) >= 4 and literal in "kickoff.py"
+
+
 def _kickoff_write_reading(command: str, depth: int) -> bool:
     if _KICKOFF_CALL_RE.search(command):
         return True
-    if "kickoff" not in command.lower():
+    if "kickoff" not in command.lower() and "$" not in command:
         return False
     bounds = _statement_bounds(command)
     statements = [command[s:e] for s, e in bounds] if bounds is not None else [command]
@@ -288,16 +356,32 @@ def _kickoff_write_reading(command: str, depth: int) -> bool:
             if re.search(r"kickoff\.py\b.*\b(?:create|describe)\b", statement, re.IGNORECASE | re.DOTALL):
                 return True
             continue
-        texts = [w["text"] for w in words]
-        for k, text in enumerate(texts[:-1]):
+        # `Start-Process python -ArgumentList kickoff.py,create` carries the arguments in one comma
+        # list, so a space-free word naming the script is read as several.
+        texts = []
+        for w in words:
+            t = w["text"]
+            if "," in t and "kickoff" in t.lower() and not re.search(r"\s", t):
+                texts.extend(p for p in (x.strip("@'\" ") for x in re.split(r"[,()]", t)) if p)
+            else:
+                texts.append(t)
+        script_at = None
+        for k, text in enumerate(texts):
             is_script = re.split(r"[\\/]", text)[-1].lower() == "kickoff.py"
             is_module = text.lower() == "kickoff" and k > 0 and texts[k - 1] == "-m"
             is_variable = text.startswith("$") and (
                 "kickoff" in text.lower() or bool(re.search(r"kickoff\.py", command, re.IGNORECASE)))
-            if (is_script or is_module or is_variable) and texts[k + 1] in _KICKOFF_WRITES:
+            is_script = is_script or is_module or is_variable or _names_kickoff_script(text)
+            if is_script and script_at is None:
+                script_at = k
+            if is_script and k + 1 < len(texts) and texts[k + 1] in _KICKOFF_WRITES:
                 # `create --help` prints usage and writes nothing.
                 if not (k + 2 < len(texts) and texts[k + 2] in ("-h", "--help")):
                     return True
+        # `printf 'create\n' | xargs python kickoff.py`: the subcommand reaches the script as an
+        # argument from the pipe, so it is named in another word of the command, not after the script.
+        if script_at is not None and "xargs" in texts[:script_at] and re.search(r"\b(?:create|describe)\b", command):
+            return True
         # A word that is itself a command line: the argument of `-c` / `/c` / `-Command` / `eval`, or a
         # `$(...)` / backtick substitution. A commit message or `--body` that merely names the script is
         # not one, and neither is a `$(cat <<EOF ...)` heredoc that only prints text.

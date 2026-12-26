@@ -34,7 +34,7 @@ import time
 from pathlib import Path
 
 from _shellparse import (  # noqa: F401  (re-exported: guards import these from _hooklib)
-    HEREDOC_BODY_RE, HERESTRING_BODY_RE, NON_BASH_SHELL_NAMES, QUOTED_HEREDOC_BODY_RE,
+    _HEREDOC_EXECUTOR_RE, HEREDOC_BODY_RE, HERESTRING_BODY_RE, NON_BASH_SHELL_NAMES, QUOTED_HEREDOC_BODY_RE,
     SHELL_WRAPPER_NAMES, basename, build_executor_regex, command_word, flatten_tokens,
     join_bash_continuations, join_line_continuations, nested_command_bodies, shell_word_variants,
     split_command_segments, split_gate_segments, split_gate_segments_deep, split_shell_words,
@@ -394,6 +394,22 @@ def iter_turn_tool_uses(transcript_path: str):
     iter_turn_tool_calls for the turn scoping."""
     for name, tool_input, _is_error in iter_turn_tool_calls(transcript_path):
         yield name, tool_input
+
+
+def without_inert_heredoc_bodies(command: str) -> str:
+    """`command` with the body and closing tag of each heredoc removed that only a text-reading
+    program receives (`git commit -F - <<EOF`), so a line of it that names a script is prose. A body
+    stays when its opener line names an interpreter (`bash <<EOF`, `cat <<EOF | sh`) or redirects
+    into a file (`cat <<EOF > s.sh`, a script written now and run later)."""
+    out, cursor = [], 0
+    for m in HEREDOC_BODY_RE.finditer(command):
+        first_line = m.group(0).split("\n", 1)[0]
+        opener = command[command.rfind("\n", 0, m.start()) + 1:m.start()] + first_line
+        if _HEREDOC_EXECUTOR_RE.search(opener) or ">" in opener.replace("<<", ""):
+            continue
+        out.append(command[cursor:m.start()] + first_line)
+        cursor = m.end()
+    return "".join(out) + command[cursor:]
 
 
 # Keep this the LAST statement. _hookboot treats a module without it as a file
