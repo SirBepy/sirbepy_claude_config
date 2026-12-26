@@ -29,6 +29,10 @@ The ref says: a project's own HTTP server added under the project's "MCP servers
 
 - The ref names the settings row as the way in and still says `.mcp.json`/`~/.claude.json` are ignored.
 
+## Notes
+
+- 2026-12-26: installed Conductor 0.2.184 carries 9bc1ac4e (first tag tauri-v0.2.153). Ref rewritten: project MCP servers settings row (HTTP probed + Sign in, stdio program rows), project_mcp tool, .mcp.json/.claude.json still ignored, todo 867 reasoning kept, rodge example added; receipts re-read in spawn.rs and project_mcp.rs.
+
 ## Open questions
 
 Written by /finish-todos on 2026-12-23. The next run opens with these.
