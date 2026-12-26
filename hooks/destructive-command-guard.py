@@ -223,7 +223,10 @@ DOCKER_PRUNE_RE = re.compile(r"^docker\s+(?:system|image|container|volume|builde
 # state, so the verb alone is the target, same as docker prune. Not measured
 # against a Mac corpus: a scoped `rm -rf` stays out for the same reason
 # Remove-Item does (it is routine build-artifact cleanup).
-SIMCTL_DELETE_RE = re.compile(r"^(?:xcrun\s+)?simctl\s+(?:runtime\s+)?delete\b", re.IGNORECASE)
+SIMCTL_DELETE_RE = re.compile(
+    r"^(?:\S*/)?(?:xcrun(?:\s+-{1,2}\S+(?:\s+[^-\s]\S*)?)*\s+)?(?:\S*/)?simctl\s+(?:runtime\s+delete|delete|erase)\b",
+    re.IGNORECASE,
+)
 # msiexec is always wrapped (Start-Process ... -ArgumentList), so it can't
 # anchor at command position. A bare substring match was a false positive on
 # this file's own measurement script (msiexec+/uninstall as unrun regex text
