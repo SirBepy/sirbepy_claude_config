@@ -2126,6 +2126,29 @@ else
   fail=1
 fi
 
+# An untrack of an edited file next to an UNRELATED staged near-copy: git's rename detection pairs the
+# removal with the new file, but the new file is not in the pathspec, so no replacement is declared and
+# the path stays ambiguous (todo 1407). Re-adding it would silently undo the untrack.
+r1407=$(new_repo); tmp_dirs+=("$r1407")
+printf 'line a\nline b\nline c\nline d\nline e\n' > "$r1407/f.txt"
+git -C "$r1407" add f.txt
+git -C "$r1407" commit -q -m "seed f"
+git -C "$r1407" rm -q --cached f.txt
+printf 'line a\nline b\nline c\nline d\nline e\n' > "$r1407/g.txt"
+git -C "$r1407" add g.txt
+printf 'line a\nline b\nline c\nline d\nline e EDITED\n' > "$r1407/f.txt"
+branch=$(git -C "$r1407" rev-parse --abbrev-ref HEAD)
+sha=$(git -C "$r1407" rev-parse HEAD)
+out=$("$cp" -C "$r1407" --expect-branch "$branch" --expect-sha "$sha" -m "untrack and edit f" -- f.txt 2>&1); rc=$?
+check "an edited untrack next to an unrelated staged near-copy is refused, not read as a rename (todo 1407)" \
+  1 'REFUSED: f\.txt is absent from the index' 'committed' "$out" "$rc"
+if [ "$(git -C "$r1407" rev-parse HEAD)" = "$sha" ]; then
+  echo "PASS: todo 1407 - the ambiguous path left HEAD untouched"
+else
+  echo "FAIL: todo 1407 - the ambiguous path still produced a commit"
+  fail=1
+fi
+
 # --- the root commit of a freshly initialised repo: HEAD is unborn, so the branch comes from the
 # symbolic ref, `--expect-sha none` is the HEAD guard's sentinel, and the history-based checks are
 # skipped ---

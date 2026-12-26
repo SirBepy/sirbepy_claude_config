@@ -466,14 +466,22 @@ disk_differs_from_head() {
   head=$(git_c rev-parse --verify -q "HEAD:$1" 2>/dev/null) || return 2
   [ "$disk" != "$head" ]
 }
-# True when the staged diff holds a rename whose old side is $1 (a `git mv` away from that path).
+# True when the staged diff holds a rename whose old side is $1 (a `git mv` away from that path) and
+# whose new side travels with this commit: a new path (on disk, absent from HEAD) named in the
+# pathspec. Rename detection runs over the whole index, so `git rm --cached f` next to an unrelated
+# `git add g` pairs f with any near-copy g; that is no replacement for f, and reading it as one
+# would re-add the edited f and undo the untrack.
 staged_rename_source() {
-  local status old new
+  local status old new p
   # -z prints `<status>\0<path>\0` and, for a rename or copy, a second path.
   while IFS= read -r -d '' status && IFS= read -r -d '' old; do
     case "$status" in
       R*|C*) IFS= read -r -d '' new || return 1
-             [ "${status:0:1}" = R ] && [ "$old" = "$1" ] && return 0 ;;
+             [ "${status:0:1}" = R ] && [ "$old" = "$1" ] || continue
+             [ -e "$repo_root/$new" ] && ! file_has_head_blob "$new" || continue
+             for p in "${files[@]}"; do
+               [ "$p" = "$new" ] || [[ "$new" == "${p%/}"/* ]] && return 0
+             done ;;
     esac
   done < <(git_c diff --cached -M --name-status -z 2>/dev/null)
   return 1
