@@ -65,12 +65,13 @@ block (format in `refs/todo-run-contract.md`), leave the todo open, move on.>
 START_SHA: <sha>   EXPECTED_BRANCH: <branch>
 phase: queued   <!-- queued | run | closing | review | report: the resume point, see SKILL.md -->
 
-Conductor caps a chat at 5 subs (queued included) and refuses `after=` for a sub that is not yet
-registered, so a follower is spawned when its predecessor reports back, from the brief below.
+Human-readable mirror of the run plan (`run_plan status` is the source of truth after a compaction
+or `/respawn`). Phase 4 registers the briefs below verbatim as each sub step's `spawn`; they stay here
+so a plan that had to be re-created is rebuilt from them.
 
 ## Lanes
 
-- <lane>: <sub-1> (<ids>) -> <sub-2> (<ids>) -> <sub-3> (<ids>)
+- <lane>: <sub-1 = step id> (<ids>) -> <sub-2> (<ids>) -> <sub-3> (<ids>)   <!-- each sub also has a main step <id>-check -->
 
 ## Sub briefs, first subs and followers (spawn verbatim)
 

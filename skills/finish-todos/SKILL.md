@@ -15,7 +15,9 @@ argument-hint: "[--plan-only] [todo ids]"
 **Trigger:** `/finish-todos` only. Never auto-invoke.
 
 **Needs Subchats mode ON** for this chat (its system prompt says so). If `spawn_chat` is not in
-that mode, stop and tell Joe; there is no in-chat fallback.
+that mode, stop and tell Joe; there is no in-chat fallback. Phases 1 and 2 spawn their one sub with
+`spawn_chat`; the lanes of Phases 4-6 run as ONE `run_plan` (daemon-held, so a compaction or an ended
+turn never drops the thread). Load `run_plan` with `ToolSearch` if it is deferred.
 
 ## Adopted, not restated
 
@@ -41,7 +43,9 @@ run's lanes are already fixed); never restart the opening. A `plan-only.md` alon
 with no such folder, start over at Phase 0. Set `phase:` to `run` when Phase 4 spawns the first
 sub, `closing` when Phase 5 starts (re-asking is harmless: write-back removes an answered question
 from its todo), `review` at Phase 6 and `report` at Phase 7. Re-read the main `.claims/` and the
-live subs (`list_peers`) before spawning anything. The orchestrator holds nothing the files do not.
+live subs (`list_peers`) before spawning anything. When `phase` is `run` or later, call
+`run_plan status` FIRST: the plan, not `queue.md`, says which steps are done, ready or running, and
+`queue.md`'s Log is rewritten from it. The orchestrator holds nothing the files and the run plan do not.
 
 ## Phase 0 - Preflight
 
@@ -187,68 +191,86 @@ neither heading. Answering or autopiloting a todo's deferred question also delet
 <date> -->` comment, so it no longer matches the skip list. Approved dev-origin archives or merges are done by the orchestrator per
 `skills/cleanup-todos/SKILL.md` (a Notes line, the move to `done/`). The skip list is every todo matching `loop-skip`, plus Joe's named exclusions: it
 never reaches a lane. Commit the write-back (Phase 0 step 1: worktree subs branch from HEAD), then
-delete any stale `review-findings.md` from an earlier run that day, write `queue.md` (copying `START_SHA` and `EXPECTED_BRANCH` from `triage.md`) with `phase: queued` and every ticked lane's chain and EVERY sub's FULL brief (first subs of lanes past the fifth, which Phase 4's refill spawns, and followers), up front. Conductor
-caps a chat at 5 subs counting queued ones and refuses `after=` for a sub not yet registered, so a
-follower is spawned only when its predecessor reports back, from the stored brief, verbatim.
+delete any stale `review-findings.md` from an earlier run that day, write `queue.md` (copying `START_SHA` and `EXPECTED_BRANCH` from `triage.md`) with `phase: queued` and every ticked lane's chain and EVERY sub's FULL brief up front. Phase 4 turns that file into the run plan, so the briefs
+are written once, here, and registered verbatim.
 
 ## Phase 4 - Run
 
-1. Set `phase: run`, then spawn up to 5 first subs (from `queue.md`): `writes: true`, `files` = the lane's owned paths, `report_back: true`,
-   Sonnet at high. Brief shape in `templates.md`. Every brief names `triage.md`, the archive
+1. Set `phase: run`. The ORCHESTRATOR claims every todo id of the ticked lanes in ONE call
+   (`claim-todo.ps1 -Id <ids>`, run in the main checkout) before anything starts: a sub cannot claim
+   (its default repo root is its own worktree, where a claim is invisible to peers and dies with the
+   worktree, and a claim a sub wrote could not be released by the orchestrator). A todo a peer
+   already claimed is dropped from its lane, never stolen.
+2. Create the whole queue as ONE `run_plan create` (`title`: the run, `goal`: Joe's invocation words
+   quoted). Per sub in `queue.md`: a sub step `<lane>-<n>` whose `spawn` is its stored brief verbatim
+   (`writes: true`, `files` = the lane's owned paths, `report_back: true`, Sonnet at high; brief shape
+   in `templates.md`), `todo_ids`, and `after` = the check step of the lane's previous sub (none for
+   a lane's first sub); plus an `owner: main` step `<lane>-<n>-check` that waits for it. One more
+   `owner: main` step `closing` waits for every check step (Phase 5). The daemon
+   starts a sub when the steps it waits for are done, so the lanes run in parallel and a follower
+   starts only after its predecessor's check is closed. Every brief names `triage.md`, the archive
    command (todos arrive already claimed), `/commit` for every commit, and "never call ask_user_question: park a fork in
-   the todo's `## Open questions`".
-2. On each report_back wake-up, in this order:
+   the todo's `## Open questions`". `overlaps` in the reply means two lanes name the same files: fix
+   the partition (one lane, or an `after` between them) before ending the turn. The plan holds at
+   most 40 steps: past that, create the first lanes and `add` the rest at a check step.
+3. After `create`, end the turn. Never poll, and never schedule a prompt to poll subs: the daemon
+   wakes this chat when a check step turns `ready`, when a sub stalls or dies, and once when the run
+   ends. Write `queue.md`'s Log from `run_plan status` at each wake-up.
+4. On each ready check step, in this order:
    - Confirm the merge landed (`git log`, not the sub's word) and that its ids are archived.
    - Run the merged lane's own tests on master and compare failures against triage.md's baseline
-     list. Red: stop this routine here, keep the worktree (`continue_from` needs it), and spawn one
-     fix sub with `continue_from` the old one; its report_back re-enters this routine from the top,
-     before the lane's next follower. A second red parks the lane's remaining todos: release their
-     claims and write the reason into each todo's Notes, then continue this routine from the
-     worktree-removal step so the slot refills. Never revert or reset master.
+     list. Red: leave the check step open, keep the worktree (`continue_from` needs it), and spawn one
+     fix sub with `spawn_chat` and `continue_from` the old one (a plan step's `spawn` cannot carry
+     `continue_from`); its report_back re-enters this routine from the top, before the lane's
+     next follower. A second red parks the lane's remaining todos: release their
+     claims, write the reason into each todo's Notes, `run_plan skip` the lane's remaining sub and
+     check steps (with a `note`), then continue this routine from the worktree-removal step. Never
+     revert or reset master.
    - Remove the merged worktree: `git merge-base --is-ancestor sub/<id> <EXPECTED_BRANCH>`, then
      `~/.claude/tools/safe-remove-worktree.ps1 -WorktreePath <path> -RepoRoot <repo root>`.
+   - Release the sub's todo ids (`claim-todo.ps1 -Release -Id <id>`, same session, so the release is
+     accepted), whether the todo was archived or parked.
    - Append one log line to `queue.md` (shas, archived ids, what is left for Joe).
-   - Spawn the lane's next follower from `queue.md`. A lane with no follower left frees its slot:
-     spawn the first sub of the next lane that has not started, so more than 5 lanes all run.
+   - Close the check step with `run_plan done`: that starts the lane's follower.
    - Update `write_plan` with the lane's result. The send-message stop guard exempts a turn that
      updated `write_plan`, so no per-wake bubble is needed (same cadence as `/autopilot`).
-3. Never schedule a prompt to poll subs. The app wakes this chat when a sub stalls or dies.
-4. The ORCHESTRATOR claims each sub's todo ids (`claim-todo.ps1 -Id <id>`, run in the main checkout)
-   just before spawning that sub, and releases them (`claim-todo.ps1 -Release -Id <id>`, same
-   session, so the release is accepted) when the sub reports back, whether the todo was archived or
-   parked. A sub cannot claim: its default repo root is its own worktree, where a claim is invisible
-   to peers and dies with the worktree, and a claim a sub wrote could not be released by the
-   orchestrator. Re-read the main `.claims/` at each wake-up and drop a todo a peer claimed from
-   lanes not yet started.
+5. A lane sub that ends blocked or dies is judged here, never by the daemon: `run_plan skip` its
+   remaining steps with a note, or `add` a fix lane. Re-read the main `.claims/` at each wake-up and
+   drop a todo a peer claimed from lanes not yet started (`skip` its sub step).
 
 ## Phase 5 - Closing question round and second pass
 
-When every lane is done, set `phase: closing` and apply Phase 2's recommendation gate and Phase 3's write-back over the
+When `closing` turns ready (every lane's check step is done), set `phase: closing` and apply Phase 2's recommendation gate and Phase 3's write-back over the
 `## Open questions` blocks the subs wrote, as ONE more `ask_user_question` call (same standing
 options, same 30-minute rule). The todos the Phase 3 card unblocked are in no scouted group, so they
 join this pass too. If any todo is now AUTO, commit the write-back and any other dirty todo files
 (Phase 0 step 1, since worktree subs branch from HEAD), then run the scout, the lane queue and
-Phase 4 once more over only those todos (no cleanup, no card), appending their lanes and Log lines
-to the same `queue.md` and keeping the ORIGINAL `START_SHA` for the review. After that second pass,
-leave anything still open for the next run.
+Phase 4 once more over only those todos (no cleanup, no card): claim their ids, `run_plan add` their
+sub and check steps, append their lanes and Log lines to the same `queue.md`, and keep the ORIGINAL
+`START_SHA` for the review. One run is open per chat, so a second pass is always an `add`, never a
+second `create`. Then `add` an `owner: main` step `review` that waits for the last of those check
+steps (for `closing` itself when there is no second pass) and close `closing` with `run_plan done`,
+which keeps the run open until the review. After that second pass, leave anything still open for the next run.
 
 ## Phase 6 - Independent review
 
-Set `phase: review` first.
+Starts when the `review` step turns ready. Set `phase: review` first.
 
 A sub's own "reviewer: ran" is not enough: the 2026-11-07 run's separate pass found 26 real issues,
 two of them false auto-approves in live guards.
 
 1. Run `skills/review-unpushed/SKILL.md` over `START_SHA..HEAD` (its Steps 1-3) and write the
    findings to `review-findings.md` (shape in `templates.md`), numbered, grouped into lanes by area.
-2. Fix lanes: spawn subs per lane exactly as in Phase 4 (briefs name the finding numbers and
-   `review-findings.md`), 5 concurrent at most, same wake-up routine. Residuals a fix lane cannot
-   finish become `**Origin:** ai` todos.
-3. `/test` on master. Red stops the run and goes in the report.
+2. Fix lanes: `run_plan add` subs per lane exactly as in Phase 4 (briefs name the finding numbers and
+   `review-findings.md`), same check-step routine, plus an `owner: main` step `final-test` that waits for the last fix check
+   (for `review` itself when there are no findings). Then close `review` with `run_plan done`.
+   Residuals a fix lane cannot finish become `**Origin:** ai` todos.
+3. When `final-test` turns ready: `/test` on master. Red stops the run and goes in the report.
+   Close the step with `run_plan done`; the run's end wakes this chat for Phase 7.
 
 ## Phase 7 - Report and push
 
-Set `phase: report` first.
+Starts on the run's end wake-up. Set `phase: report` first.
 
 Push only if the invocation asked for it, and then only through `/gate-chat`: `spawn_chat` with
 `gate: true` and a prompt quoting Joe's push request word for word. Otherwise leave the commits
@@ -261,6 +283,9 @@ result, and what only Joe can do. Append the line `RUN COMPLETE <date>` to `queu
 
 ## Notes
 
+- The run plan outlives the chat: after a compaction or `/respawn`, `run_plan status` is the first
+  call. If no run is open and `queue.md` has no `RUN COMPLETE` line, `create` a new plan from
+  `queue.md`'s briefs for the lanes `status` did not finish.
 - The orchestrator never edits files itself except `queue.md`, `triage.md`, `plan-only.md`, `review-findings.md`,
   Phase 3's todo write-back and the dev-origin archives Joe approved.
 - Never commits directly; `/commit` owns that, in the orchestrator and in every sub.
