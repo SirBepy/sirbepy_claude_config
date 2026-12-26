@@ -455,7 +455,7 @@ def _cluster_record(es, scope, today, thread):
     why = "reask" if _reasks(es, thread) else ("closed" if reversed_ else None)
     return {
         "id": es[0]["ref"], "scope": scope, "rank": 0, "size": len(es), "revisits": revisits,
-        "reversed": any(x.get("superseded") for x in es), "examined": False,
+        "reversed": reversed_, "examined": False,
         # A digest line grouped with a card answer must not demote the card's cluster.
         "source": "card" if any(x.get("source", "card") == "card" for x in es) else es[0].get("source"),
         "noise": es[0].get("noise"), "thread": thread,
