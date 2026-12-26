@@ -11,6 +11,14 @@ bare chat "yes"/"go ahead", and never a standing grant that covers future items 
 Each item needs its own fresh approval, even within the same session, even if Joe approved a
 similar item minutes earlier.
 
+**Tool fallback.** `mcp__cc_conductor__ask_user_question` exists only in a Conductor-hosted
+session. Where it is absent (2026-09-01: the session that broke this gate had no such tool), use the
+built-in `AskUserQuestion` with the same per-item content; never fall back to a plain-chat "yes". If
+neither tool exists, delete nothing: list the commands for Joe to run himself.
+
+A scope question ("which runtime?", "how many `.dart_tool` dirs?") is not an approval: it never names
+the exact command, so a delete still needs its own card afterwards.
+
 - One question per delete candidate (or a tightly related group Joe would obviously treat as one
   unit, e.g. "these 30 files from the age-based sweep") - never fold unrelated candidates from a
   ranked report into a single question.
@@ -46,9 +54,9 @@ similar item minutes earlier.
 **This gate is only partly backed by mechanical enforcement, so read it as the main thing standing
 between a decision and a deleted file.** As of 2026-09-04, `hooks/destructive-command-guard.py`'s
 MIDDLE tier asks on `Clear-RecycleBin`, `cleanmgr`, `docker ... prune`, `winget`/`choco uninstall`,
-`Uninstall-Package` and `msiexec /X`, alongside the older mkfs/dd/chmod-777/git-reset-hard/
+`Uninstall-Package`, `msiexec /X` and (macOS, 2026-12-26) `xcrun simctl delete` / `simctl runtime delete`, alongside the older mkfs/dd/chmod-777/git-reset-hard/
 git-clean-f/SQL-delete/diskpart checks. What it still does NOT cover is an ordinary scoped
-`Remove-Item` - that only trips when it targets a drive root or a home reference, deliberately, since
+`Remove-Item` or `rm -rf` (the 2026-09-01 Mac batch was `rm -rf`) - that only trips when it targets a drive root or a home reference, deliberately, since
 `settings.json` runs `defaultMode: auto` and a broader match would prompt on routine scratch cleanup.
 
 ## Platform-file edits: no confirmation

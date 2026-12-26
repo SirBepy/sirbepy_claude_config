@@ -218,6 +218,12 @@ DISK_DOCTOR_VERB_RE = re.compile(
     re.IGNORECASE,
 )
 DOCKER_PRUNE_RE = re.compile(r"^docker\s+(?:system|image|container|volume|builder)\s+prune\b", re.IGNORECASE)
+# macOS counterpart (todo 859): the 2026-09-01 /disk-doctor run deleted sim
+# runtimes on a bare chat "go ahead". Both verbs only ever delete simulator
+# state, so the verb alone is the target, same as docker prune. Not measured
+# against a Mac corpus: a scoped `rm -rf` stays out for the same reason
+# Remove-Item does (it is routine build-artifact cleanup).
+SIMCTL_DELETE_RE = re.compile(r"^(?:xcrun\s+)?simctl\s+(?:runtime\s+)?delete\b", re.IGNORECASE)
 # msiexec is always wrapped (Start-Process ... -ArgumentList), so it can't
 # anchor at command position. A bare substring match was a false positive on
 # this file's own measurement script (msiexec+/uninstall as unrun regex text
@@ -386,7 +392,7 @@ def match_msiexec_uninstall(seg: str) -> bool:
 
 def match_disk_doctor_delete(command: str):
     for seg in verb_segments(command):
-        if DISK_DOCTOR_VERB_RE.match(seg) or DOCKER_PRUNE_RE.match(seg) or match_msiexec_uninstall(seg):
+        if DISK_DOCTOR_VERB_RE.match(seg) or DOCKER_PRUNE_RE.match(seg) or SIMCTL_DELETE_RE.match(seg) or match_msiexec_uninstall(seg):
             return "disk-doctor delete/uninstall verb; confirm this exact command per skills/disk-doctor/gate.md first"
     return None
 
