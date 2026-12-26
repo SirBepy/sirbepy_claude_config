@@ -12,6 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kickoff  # noqa: E402
+import kickoff_core  # noqa: E402
 import kickoff_story  # noqa: E402
 import kickoff_tickets  # noqa: E402
 from kickoff_testlib import run, http_error, StateDirCase  # noqa: E402
@@ -19,8 +20,8 @@ from kickoff_testlib import run, http_error, StateDirCase  # noqa: E402
 
 class PickableTickets(StateDirCase):
     def story(self, sid, name):
-        return {'id': sid, 'name': name, 'workflow_state_id': 1, 'owner_ids': [], 'created_at': kickoff.iso(kickoff.now_utc()),
-                'updated_at': kickoff.iso(kickoff.now_utc()), 'estimate': None}
+        return {'id': sid, 'name': name, 'workflow_state_id': 1, 'owner_ids': [], 'created_at': kickoff_core.iso(kickoff_core.now_utc()),
+                'updated_at': kickoff_core.iso(kickoff_core.now_utc()), 'estimate': None}
 
     def run_tickets(self, owner_hits, title_hits):
         def api_get(path, token):
@@ -30,7 +31,7 @@ class PickableTickets(StateDirCase):
                 return []
             query = urllib.parse.parse_qs(urllib.parse.urlparse(path).query)['query'][0]
             return {'data': owner_hits if query.startswith('owner:') else title_hits, 'next': None}
-        with mock.patch.object(kickoff, 'api_get', api_get), mock.patch.object(kickoff, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}):
+        with mock.patch.object(kickoff_core, 'api_get', api_get), mock.patch.object(kickoff_core, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}):
             return run(kickoff.cmd_tickets)
 
     def test_fuzzy_title_hit_without_a_frontend_word_is_filtered(self):
@@ -50,7 +51,7 @@ class PickableTickets(StateDirCase):
 
 
 class MineCommand(unittest.TestCase):
-    def story(self, sid, state, owners=(kickoff.DEV_UUID,), updated='2026-11-10T09:00:00Z'):
+    def story(self, sid, state, owners=(kickoff_core.DEV_UUID,), updated='2026-11-10T09:00:00Z'):
         return {'id': sid, 'name': f'Title {sid}', 'workflow_state_id': state, 'owner_ids': list(owners), 'updated_at': updated}
 
     def run_mine(self, hits, state='In Progress'):
@@ -61,7 +62,7 @@ class MineCommand(unittest.TestCase):
                 return [{'states': [{'id': 1, 'name': 'In Progress'}, {'id': 2, 'name': 'In Progress Review '}]}]
             queries.append(urllib.parse.parse_qs(urllib.parse.urlparse(path).query)['query'][0])
             return {'data': hits, 'next': None}
-        with mock.patch.object(kickoff, 'api_get', api_get), mock.patch.object(kickoff, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}):
+        with mock.patch.object(kickoff_core, 'api_get', api_get), mock.patch.object(kickoff_core, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}):
             return run(kickoff.cmd_mine, state=state), queries
 
     def test_lists_only_the_devs_stories_in_exactly_that_state_oldest_first(self):
@@ -88,19 +89,19 @@ class SearchCap(unittest.TestCase):
         return api_get
 
     def test_a_walk_cut_at_the_cap_with_a_next_page_is_flagged_truncated(self):
-        with mock.patch.object(kickoff, 'api_get', self.pages(25, True)):
+        with mock.patch.object(kickoff_core, 'api_get', self.pages(25, True)):
             hits, truncated = kickoff_tickets.search_capped('t', 'q', cap=50)
         self.assertEqual((len(hits), truncated), (50, True))
 
     def test_a_walk_that_ends_on_its_own_is_not_truncated(self):
-        with mock.patch.object(kickoff, 'api_get', self.pages(25, False)):
+        with mock.patch.object(kickoff_core, 'api_get', self.pages(25, False)):
             self.assertEqual(kickoff_tickets.search_capped('t', 'q', cap=50)[1], False)
 
     def test_mine_warns_on_stderr_when_the_list_is_cut_short(self):
         err = io.StringIO()
-        with mock.patch.object(kickoff, 'api_get', lambda path, token: [{'states': [{'id': 1, 'name': 'Done'}]}] if path == '/workflows'
+        with mock.patch.object(kickoff_core, 'api_get', lambda path, token: [{'states': [{'id': 1, 'name': 'Done'}]}] if path == '/workflows'
                                else {'data': [], 'next': '/api/v3/search/stories?page=2'}), \
-                mock.patch.object(kickoff, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}), \
+                mock.patch.object(kickoff_core, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}), \
                 mock.patch.object(kickoff_tickets, 'search_capped', lambda *a, **k: ([], True)), contextlib.redirect_stderr(err):
             run(kickoff.cmd_mine, state='Done')
         self.assertIn('incomplete', err.getvalue())
@@ -110,13 +111,13 @@ class LiveComments(unittest.TestCase):
     def test_drops_deleted_comments_and_sorts_by_created_at(self):
         story = {'comments': [{'id': 3, 'created_at': '2026-11-03'}, {'id': 1}, {'id': 2, 'created_at': '2026-11-02', 'deleted': True},
                               {'id': 4, 'created_at': '2026-11-01'}]}
-        self.assertEqual([c['id'] for c in kickoff.live_comments(story)], [1, 4, 3])
-        self.assertEqual(kickoff.live_comments({}), [])
+        self.assertEqual([c['id'] for c in kickoff_core.live_comments(story)], [1, 4, 3])
+        self.assertEqual(kickoff_core.live_comments({}), [])
 
 
 class EligibleCommand(unittest.TestCase):
     def story(self, sid, name='FE: thing', state=2, **kw):
-        base = {'id': sid, 'name': name, 'workflow_state_id': state, 'owner_ids': [kickoff.DEV_UUID], 'updated_at': '2026-11-10T09:00:00Z',
+        base = {'id': sid, 'name': name, 'workflow_state_id': state, 'owner_ids': [kickoff_core.DEV_UUID], 'updated_at': '2026-11-10T09:00:00Z',
                 'story_type': 'feature', 'custom_fields': [], 'comments': [], 'story_links': []}
         base.update(kw)
         return base
@@ -133,7 +134,7 @@ class EligibleCommand(unittest.TestCase):
             if path.endswith('/history'):
                 return (histories or {}).get(int(path.split('/')[2]), [])
             return {'data': hits, 'next': None}
-        with mock.patch.object(kickoff, 'api_get', api_get), mock.patch.object(kickoff, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}), \
+        with mock.patch.object(kickoff_core, 'api_get', api_get), mock.patch.object(kickoff_core, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}), \
                 mock.patch.object(time, 'sleep'):
             return run(kickoff.cmd_eligible)
 
@@ -172,14 +173,14 @@ class EligibleCommand(unittest.TestCase):
         self.assertIn('QA-bounced among them: 1', out)
 
     def test_a_deleted_teammate_comment_does_not_count_as_waiting_on_the_dev(self):
-        mine = {'author_id': kickoff.DEV_UUID, 'created_at': '2026-11-23T17:00:00Z', 'text': 'on it'}
+        mine = {'author_id': kickoff_core.DEV_UUID, 'created_at': '2026-11-23T17:00:00Z', 'text': 'on it'}
         gone = {'author_id': 'qa', 'created_at': '2026-11-24T17:00:00Z', 'text': 'oops', 'deleted': True}
         out = self.run_eligible([self.story(1, comments=[gone, mine])])
         self.assertNotIn('last comment from', out)
 
     def test_flags_a_story_whose_latest_comments_say_it_is_blocked_without_excluding_it(self):
         old = {'author_id': 'qa', 'created_at': '2026-06-02T10:00:00Z', 'text': 'There is no early payoff screen yet, so this is waiting on design.'}
-        fine = {'author_id': kickoff.DEV_UUID, 'created_at': '2026-11-02T10:00:00Z', 'text': 'Looks good, picking up.'}
+        fine = {'author_id': kickoff_core.DEV_UUID, 'created_at': '2026-11-02T10:00:00Z', 'text': 'Looks good, picking up.'}
         out = self.run_eligible([self.story(1, comments=[old]), self.story(2, comments=[fine])])
         self.assertIn('2 eligible', out)
         flagged = out.split('#1 ')[1].split('#2 ')[0]
@@ -216,7 +217,7 @@ class EligibleCommand(unittest.TestCase):
             if path.endswith('/history'):
                 raise http_error(500)
             return {'data': [self.story(1)], 'next': None}
-        with mock.patch.object(kickoff, 'api_get', api_get), mock.patch.object(kickoff, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}):
+        with mock.patch.object(kickoff_core, 'api_get', api_get), mock.patch.object(kickoff_core, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}):
             out = run(kickoff.cmd_eligible)
         self.assertIn('1 eligible', out)
         self.assertIn('QA-bounced among them: 0', out)
@@ -232,7 +233,7 @@ class EligibleCommand(unittest.TestCase):
         self.assertEqual(kickoff_tickets.bounced_at(history), '')
 
     def test_eligible_states_are_the_unstarted_states(self):
-        self.assertEqual(kickoff_tickets.ELIGIBLE_STATES, kickoff.UNSTARTED_STATES)
+        self.assertEqual(kickoff_tickets.ELIGIBLE_STATES, kickoff_core.UNSTARTED_STATES)
 
     def test_history_is_capped_and_paced_and_the_skip_is_reported(self):
         calls, slept = [], []
@@ -246,7 +247,7 @@ class EligibleCommand(unittest.TestCase):
                 calls.append(path)
                 return []
             return {'data': [self.story(i) for i in range(1, 6)], 'next': None}
-        with mock.patch.object(kickoff, 'api_get', api_get), mock.patch.object(kickoff, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}), \
+        with mock.patch.object(kickoff_core, 'api_get', api_get), mock.patch.object(kickoff_core, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}), \
                 mock.patch.object(kickoff_tickets, 'HISTORY_MAX_CALLS', 3), mock.patch.object(time, 'sleep', slept.append):
             out = run(kickoff.cmd_eligible)
         self.assertEqual(len(calls), 3)
@@ -265,26 +266,26 @@ class EligibleCommand(unittest.TestCase):
 
 class TicketUndismiss(StateDirCase):
     def dismissed(self):
-        return kickoff.load('tickets.json', {})
+        return kickoff_core.load('tickets.json', {})
 
     def test_undismiss_removes_the_entry_so_the_ticket_is_pickable_again(self):
-        kickoff.save('tickets.json', {'56621': {'updated_at': 'x', 'reason': 'x', 'at': 'y'},
+        kickoff_core.save('tickets.json', {'56621': {'updated_at': 'x', 'reason': 'x', 'at': 'y'},
                                       '56700': {'updated_at': 'x', 'reason': 'real', 'at': 'y'}})
         out = run(kickoff.cmd_ticket_undismiss, story_ids=['56621'])
         self.assertEqual(list(self.dismissed()), ['56700'])
         self.assertIn('undismissed: 56621', out)
 
     def test_an_id_that_was_never_dismissed_is_reported_and_changes_nothing(self):
-        kickoff.save('tickets.json', {'56700': {'updated_at': 'x', 'reason': 'real', 'at': 'y'}})
+        kickoff_core.save('tickets.json', {'56700': {'updated_at': 'x', 'reason': 'real', 'at': 'y'}})
         out = run(kickoff.cmd_ticket_undismiss, story_ids=['56621', '56700'])
         self.assertIn('not dismissed: 56621', out)
         self.assertIn('undismissed: 56700', out)
         self.assertEqual(self.dismissed(), {})
 
     def test_needs_no_token_and_no_network(self):
-        kickoff.save('tickets.json', {'5': {'updated_at': 'x', 'reason': 'x', 'at': 'y'}})
-        with mock.patch.object(kickoff, 'env', side_effect=AssertionError('token read')), \
-                mock.patch.object(kickoff, 'api_get', side_effect=AssertionError('network')):
+        kickoff_core.save('tickets.json', {'5': {'updated_at': 'x', 'reason': 'x', 'at': 'y'}})
+        with mock.patch.object(kickoff_core, 'env', side_effect=AssertionError('token read')), \
+                mock.patch.object(kickoff_core, 'api_get', side_effect=AssertionError('network')):
             run(kickoff.cmd_ticket_undismiss, story_ids=['5'])
         self.assertEqual(self.dismissed(), {})
 
@@ -332,7 +333,7 @@ class StoryCommand(unittest.TestCase):
                     raise http_error(stories[sid])
                 return self.story(int(sid))
             raise AssertionError(path)
-        with mock.patch.object(kickoff, 'api_get', api_get), mock.patch.object(kickoff, 'env', lambda: {'SHORTCUT_API_TOKEN': 'sekrit-token'}):
+        with mock.patch.object(kickoff_core, 'api_get', api_get), mock.patch.object(kickoff_core, 'env', lambda: {'SHORTCUT_API_TOKEN': 'sekrit-token'}):
             buf = io.StringIO()
             try:
                 with contextlib.redirect_stdout(buf):
@@ -377,9 +378,9 @@ class StoryCommand(unittest.TestCase):
 
     def test_long_description_is_truncated(self):
         long = 'x' * (kickoff_story.STORY_DESC_MAX + 50)
-        with mock.patch.object(kickoff, 'api_get', lambda p, t: {'/workflows': [], '/members': []}.get(p) if p in ('/workflows', '/members')
+        with mock.patch.object(kickoff_core, 'api_get', lambda p, t: {'/workflows': [], '/members': []}.get(p) if p in ('/workflows', '/members')
                                else self.story(1, description=long, epic_id=None)):
-            with mock.patch.object(kickoff, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}):
+            with mock.patch.object(kickoff_core, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}):
                 out = run(kickoff.cmd_story, story_ids=['1'])
         self.assertIn('[+50 chars]', out)
         self.assertNotIn('x' * (kickoff_story.STORY_DESC_MAX + 1), out)

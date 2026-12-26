@@ -86,6 +86,7 @@ CASES = [
     ("PowerShell", f"python -c \"import urllib.request as u; u.urlopen(u.Request('{URL}', data=b'{{}}', method='POST'))\"", True, "python create from the PowerShell tool"),
     ("Bash", py(f"u.urlopen(u.Request('{URL}', b'{{}}'))"), True, "python Request with the body as a positional argument"),
     ("Bash", py("import kickoff; t = kickoff.env(); u.urlopen(req, b'{}'); req = u.Request(API + '/stories')"), True, "python urlopen with the body as a positional argument"),
+    ("Bash", py("import kickoff_core; t = kickoff_core.env(); u.urlopen(req, b'{}'); req = u.Request(API + '/stories')"), True, "python urlopen reading the token through kickoff_core"),
     ("Bash", py("import requests, kickoff; s = requests.Session(); s.headers['Shortcut-Token'] = kickoff.env()['SHORTCUT_API_TOKEN']; s.post(API + '/stories', json={})"), True, "python Session.post to /stories"),
     ("Bash", py("import kickoff; kickoff.env(); client.post(f\"{API}/stories\", json={})"), True, "python client.post to an f-string /stories"),
     ("Bash", py("r = u.Request('https://api.app.shortcut.com/api/v3/epics/5/stories', headers={'Shortcut-Token': 'x'}); data = json.load(u.urlopen(r))"), False, "python GET of an epic's stories that stores into a variable named data"),

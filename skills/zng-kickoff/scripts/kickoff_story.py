@@ -4,7 +4,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-import kickoff
+import kickoff_core
 
 
 # ---------------------------------------------------------------- story
@@ -26,7 +26,7 @@ def epic_name(token, epic_id):
     if not epic_id:
         return '-'
     try:
-        return f"{kickoff.api_get(f'/epics/{epic_id}', token).get('name', '?')} (epic {epic_id})"
+        return f"{kickoff_core.api_get(f'/epics/{epic_id}', token).get('name', '?')} (epic {epic_id})"
     except urllib.error.HTTPError:
         return f'epic {epic_id}'
 
@@ -42,7 +42,7 @@ def print_story(s, states, members, epic):
         print(f"   link: #{l.get('subject_id')} {l.get('verb')} #{l.get('object_id')}")
     print('   description:')
     print(indent(clip(s.get('description'), STORY_DESC_MAX)))
-    comments = kickoff.live_comments(s)
+    comments = kickoff_core.live_comments(s)
     print(f'   comments: {len(comments)}')
     for c in comments:
         ref = f"{c['id']} " if c.get('id') else ''
@@ -57,12 +57,12 @@ def cmd_story(args):
     if bad:
         print(f'story ids are digits only, got: {", ".join(bad)}')
         sys.exit(1)
-    token = kickoff.env()['SHORTCUT_API_TOKEN']
-    states, members = kickoff.state_names(token), kickoff.member_names(token)
+    token = kickoff_core.env()['SHORTCUT_API_TOKEN']
+    states, members = kickoff_core.state_names(token), kickoff_core.member_names(token)
     failed = False
     for sid_ in args.story_ids:
         try:
-            s = kickoff.api_get(f'/stories/{sid_}', token)
+            s = kickoff_core.api_get(f'/stories/{sid_}', token)
         except urllib.error.HTTPError as e:
             print(f'#{sid_}: HTTP {e.code}')
             failed = True

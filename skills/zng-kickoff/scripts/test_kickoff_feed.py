@@ -12,6 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kickoff  # noqa: E402
+import kickoff_core  # noqa: E402
 import kickoff_feed  # noqa: E402
 from kickoff_testlib import run, http_error, FakeResponse, StateDirCase  # noqa: E402
 
@@ -32,15 +33,15 @@ class StoryOf(unittest.TestCase):
 class HandledMarks(unittest.TestCase):
     def test_handle_records_a_mark_per_story(self):
         with tempfile.TemporaryDirectory() as root:
-            orig = kickoff.STATE_DIR
-            kickoff.STATE_DIR = root
+            orig = kickoff_core.STATE_DIR
+            kickoff_core.STATE_DIR = root
             try:
                 run(kickoff.cmd_handle, story_ids=['56481', '56423'], note='answered')
-                handled = kickoff.load('feed.json', {})['handled']
+                handled = kickoff_core.load('feed.json', {})['handled']
                 self.assertEqual(sorted(handled), ['56423', '56481'])
                 self.assertEqual(handled['56481']['note'], 'answered')
             finally:
-                kickoff.STATE_DIR = orig
+                kickoff_core.STATE_DIR = orig
 
 
 class FeedAuthRetry(StateDirCase):
@@ -62,7 +63,7 @@ class FeedAuthRetry(StateDirCase):
     def feed(self):
         self.out = io.StringIO()
         env = {'SHORTCUT_SID': 'abc', 'SHORTCUT_TENANT_ORG': 'o', 'SHORTCUT_TENANT_WS': 'w'}
-        with mock.patch.object(kickoff, 'env', lambda: env), contextlib.redirect_stdout(self.out):
+        with mock.patch.object(kickoff_core, 'env', lambda: env), contextlib.redirect_stdout(self.out):
             kickoff.cmd_feed(types.SimpleNamespace(days=1))
         return self.out.getvalue()
 
@@ -91,8 +92,8 @@ class FeedPageCap(StateDirCase):
     OLD_MARK = '2026-01-01T00:00:00.000Z'
 
     def feed_with_pages(self, start):
-        kickoff.save('feed.json', {'high_water': self.OLD_MARK, 'events': {}, 'handled': {}})
-        newest = kickoff.iso(kickoff.now_utc())
+        kickoff_core.save('feed.json', {'high_water': self.OLD_MARK, 'events': {}, 'handled': {}})
+        newest = kickoff_core.iso(kickoff_core.now_utc())
         calls = []
 
         def page(before, cookie, org, ws, full=False):
@@ -100,25 +101,25 @@ class FeedPageCap(StateDirCase):
             n = len(calls)
             return {'data': [{'id': f'e{n}', 'changed_at': newest}], 'start': start}
         env = {'SHORTCUT_SID': 'abc', 'SHORTCUT_TENANT_ORG': 'o', 'SHORTCUT_TENANT_WS': 'w'}
-        with mock.patch.object(kickoff_feed, 'fetch_page', page), mock.patch.object(kickoff, 'env', lambda: env):
+        with mock.patch.object(kickoff_feed, 'fetch_page', page), mock.patch.object(kickoff_core, 'env', lambda: env):
             out = run(kickoff.cmd_feed, days=1)
         return out, calls, newest
 
     def test_cap_hit_warns_and_keeps_the_old_high_water(self):
         out, calls, _ = self.feed_with_pages('2026-06-01T00:00:00.000Z')
-        self.assertEqual(len(calls), kickoff.FEED_MAX_PAGES)
+        self.assertEqual(len(calls), kickoff_core.FEED_MAX_PAGES)
         self.assertIn('WARNING', out)
-        self.assertEqual(kickoff.load('feed.json', {})['high_water'], self.OLD_MARK)
+        self.assertEqual(kickoff_core.load('feed.json', {})['high_water'], self.OLD_MARK)
 
     def test_reaching_the_mark_advances_the_high_water(self):
         out, calls, newest = self.feed_with_pages(self.OLD_MARK)
         self.assertEqual(len(calls), 1)
         self.assertNotIn('WARNING', out)
-        self.assertEqual(kickoff.load('feed.json', {})['high_water'], newest)
+        self.assertEqual(kickoff_core.load('feed.json', {})['high_water'], newest)
 
     def test_a_capped_walk_resumes_below_its_cursor_and_then_advances(self):
-        kickoff.save('feed.json', {'high_water': self.OLD_MARK, 'events': {}, 'handled': {}})
-        newest = kickoff.iso(kickoff.now_utc())
+        kickoff_core.save('feed.json', {'high_water': self.OLD_MARK, 'events': {}, 'handled': {}})
+        newest = kickoff_core.iso(kickoff_core.now_utc())
         calls = []
         env = {'SHORTCUT_SID': 'abc', 'SHORTCUT_TENANT_ORG': 'o', 'SHORTCUT_TENANT_WS': 'w'}
 
@@ -130,17 +131,17 @@ class FeedPageCap(StateDirCase):
         def finishing(before, cookie, org, ws, full=False):
             calls.append(before)
             return {'data': [{'id': 'last', 'changed_at': newest}], 'start': self.OLD_MARK}
-        with mock.patch.object(kickoff, 'env', lambda: env):
+        with mock.patch.object(kickoff_core, 'env', lambda: env):
             with mock.patch.object(kickoff_feed, 'fetch_page', descending):
                 run(kickoff.cmd_feed, days=1)
-            cursor = kickoff.load('feed.json', {})['resume_before']
+            cursor = kickoff_core.load('feed.json', {})['resume_before']
             self.assertTrue(cursor)
             calls.clear()
             with mock.patch.object(kickoff_feed, 'fetch_page', finishing):
                 out = run(kickoff.cmd_feed, days=1)
         self.assertEqual(calls, [cursor])
         self.assertNotIn('WARNING', out)
-        saved = kickoff.load('feed.json', {})
+        saved = kickoff_core.load('feed.json', {})
         self.assertEqual(saved['high_water'], newest)
         self.assertIsNone(saved['resume_before'])
 
@@ -153,17 +154,17 @@ def feed_event(eid, story, member='someone', at='2026-11-02T10:00:00.000Z', reas
 
 class AggregateTickets(unittest.TestCase):
     def test_dev_authored_events_do_not_count_as_activity(self):
-        t = kickoff_feed.aggregate_tickets([feed_event('1', 5, member=kickoff.DEV_UUID)])['5']
+        t = kickoff_feed.aggregate_tickets([feed_event('1', 5, member=kickoff_core.DEV_UUID)])['5']
         self.assertEqual(t['last'], '')
 
     def test_last_is_the_newest_non_dev_event(self):
         events = [feed_event('1', 5, at='2026-11-01T00:00:00.000Z'),
                   feed_event('2', 5, at='2026-11-02T00:00:00.000Z'),
-                  feed_event('3', 5, member=kickoff.DEV_UUID, at='2026-11-03T00:00:00.000Z')]
+                  feed_event('3', 5, member=kickoff_core.DEV_UUID, at='2026-11-03T00:00:00.000Z')]
         self.assertEqual(kickoff_feed.aggregate_tickets(events)['5']['last'], '2026-11-02T00:00:00.000Z')
 
     def test_comments_collect_and_flag_a_dev_mention(self):
-        comment = {'entity_type': 'story-comment', 'action': 'create', 'text': 'hi\nthere', 'mention_ids': [kickoff.DEV_UUID]}
+        comment = {'entity_type': 'story-comment', 'action': 'create', 'text': 'hi\nthere', 'mention_ids': [kickoff_core.DEV_UUID]}
         t = kickoff_feed.aggregate_tickets([feed_event('1', 5, actions=[comment])])['5']
         self.assertEqual(len(t['comments']), 1)
         self.assertTrue(t['comments'][0][2])

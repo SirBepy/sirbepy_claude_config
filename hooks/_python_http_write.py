@@ -28,9 +28,9 @@ MAX_CALL_CHARS = 5000
 MAX_CALLS_SCANNED = 200
 
 # Evidence that the script talks to Shortcut even when the URL is assembled from pieces: the
-# host, or the token plumbing (`kickoff.env()`, the env var, the header name).
+# host, or the token plumbing (`kickoff.env()` or `kickoff_core.env()`, the env var, the header name).
 SHORTCUT_HINT_RE = re.compile(
-    r"api\.app\.shortcut\.com|SHORTCUT_API_TOKEN|kickoff\.env|Shortcut-Token",
+    r"api\.app\.shortcut\.com|SHORTCUT_API_TOKEN|kickoff(?:_core)?\.env|Shortcut-Token",
     re.IGNORECASE,
 )
 

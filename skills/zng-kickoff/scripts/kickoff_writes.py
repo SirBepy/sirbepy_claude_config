@@ -7,7 +7,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-import kickoff
+import kickoff_core
 import kickoff_story
 
 
@@ -19,7 +19,7 @@ import kickoff_story
 
 def api_write(method, path, token, payload):
     req = urllib.request.Request(
-        kickoff.API + path, data=json.dumps(payload, ensure_ascii=False).encode('utf-8'), method=method,
+        kickoff_core.API + path, data=json.dumps(payload, ensure_ascii=False).encode('utf-8'), method=method,
         headers={'Shortcut-Token': token, 'Content-Type': 'application/json; charset=utf-8'})
     with urllib.request.urlopen(req, timeout=30) as r:
         return json.load(r)
@@ -79,7 +79,7 @@ def approval_time(text, flag):
     """When the text was approved: the hook's record for it, else --approved-at (a hook that failed
     open, was bypassed, or skipped a text under 25 characters leaves no record)."""
     try:
-        raw = (kickoff.load(f'approvals/{body_key(text)}.json', None) or {}).get('approved_at') or flag
+        raw = (kickoff_core.load(f'approvals/{body_key(text)}.json', None) or {}).get('approved_at') or flag
     except (OSError, ValueError):
         raw = flag
     if not raw:
@@ -89,7 +89,7 @@ def approval_time(text, flag):
         approved = parse_ts(raw)
     except ValueError:
         fail(f'--approved-at {raw!r} is not an ISO time, nothing posted')
-    if approved > kickoff.now_utc():
+    if approved > kickoff_core.now_utc():
         fail(f'--approved-at {raw} is in the future; it must be the real time the text was verified, nothing posted')
     return approved
 
@@ -101,7 +101,7 @@ def newer_activity(story, history, approved, members, states):
     approved = approved.replace(microsecond=0)
     found = []
     for c in story.get('comments') or []:
-        if c.get('deleted') or c.get('author_id') == kickoff.DEV_UUID:
+        if c.get('deleted') or c.get('author_id') == kickoff_core.DEV_UUID:
             continue
         # Parsed, not string-compared: Shortcut times have no fractional part, so '...00Z' would outrank '...00.5Z'.
         stamps = [x for x in (c.get('created_at'), c.get('updated_at')) if x]
@@ -113,7 +113,7 @@ def newer_activity(story, history, approved, members, states):
         fail('the ticket history came back in an unexpected shape, so state moves cannot be checked; nothing posted')
     for e in history:
         when_ = e.get('changed_at') or ''
-        if e.get('member_id') == kickoff.DEV_UUID or not when_ or parse_ts(when_) < approved:
+        if e.get('member_id') == kickoff_core.DEV_UUID or not when_ or parse_ts(when_) < approved:
             continue
         who = members.get(e.get('member_id')) or e.get('actor_name') or 'automation'
         for a in e.get('actions') or []:
@@ -131,9 +131,9 @@ def refuse_if_stale(story_id, approved, token):
     """Exits 1, printing what happened, when anyone but the dev commented on, moved or re-described
     the story after `approved`. No flag skips it: a new verification (a later approval time) does."""
     try:
-        story = kickoff.api_get(f'/stories/{story_id}', token)
-        history = kickoff.api_get(f'/stories/{story_id}/history', token)
-        members, states = kickoff.member_names(token), kickoff.state_names(token)
+        story = kickoff_core.api_get(f'/stories/{story_id}', token)
+        history = kickoff_core.api_get(f'/stories/{story_id}/history', token)
+        members, states = kickoff_core.member_names(token), kickoff_core.state_names(token)
     except (urllib.error.HTTPError, OSError) as e:
         fail(f'#{story_id}: cannot read the ticket to check it for newer activity ({e}), nothing posted')
     found = newer_activity(story, history, approved, members, states)
@@ -148,7 +148,7 @@ def refuse_if_stale(story_id, approved, token):
 def reply_root(story, comment_id):
     """The thread root a reply to `comment_id` belongs under. Shortcut nests one level only, so a
     reply to a reply must name the root, and callers should never have to work that out."""
-    hit = next((c for c in kickoff.live_comments(story) if str(c.get('id')) == str(int(comment_id))), None)
+    hit = next((c for c in kickoff_core.live_comments(story) if str(c.get('id')) == str(int(comment_id))), None)
     if hit is None:
         fail(f'comment {comment_id} is not on this story (or was deleted); read the ids with `story`. Nothing posted.')
     return hit.get('parent_id') or hit['id']
@@ -158,11 +158,11 @@ def warn_if_unthreaded(story_id, token):
     """Top-level post: a stray top-level reply to a question was deleted as embarrassing (2026-11-23,
     sc-56680). Warns on stderr, never blocks: a new topic is legitimately top-level."""
     try:
-        comments = kickoff.live_comments(kickoff.api_get(f'/stories/{story_id}', token))
+        comments = kickoff_core.live_comments(kickoff_core.api_get(f'/stories/{story_id}', token))
     except (urllib.error.HTTPError, OSError):
         return
     last = comments[-1] if comments else None
-    if not last or last.get('author_id') == kickoff.DEV_UUID:
+    if not last or last.get('author_id') == kickoff_core.DEV_UUID:
         return
     why = 'a reply in a thread' if last.get('parent_id') else 'a question' if '?' in (last.get('text') or '') else None
     if why:
@@ -180,12 +180,12 @@ def cmd_comment(args):
         if args.parent is not None:
             fail('--reply-to resolves the thread root itself; pass it or --parent, not both. Nothing posted.')
     text = read_body(args.body_file)
-    token = kickoff.env()['SHORTCUT_API_TOKEN']
+    token = kickoff_core.env()['SHORTCUT_API_TOKEN']
     refuse_if_stale(args.story_id, approval_time(text, getattr(args, 'approved_at', None)), token)
     payload = {'text': text}
     if reply_to is not None:
         try:
-            story = kickoff.api_get(f'/stories/{args.story_id}', token)
+            story = kickoff_core.api_get(f'/stories/{args.story_id}', token)
         except (urllib.error.HTTPError, OSError) as e:
             fail(f'#{args.story_id}: cannot read the story to find the thread root ({e}), nothing posted')
         payload['parent_id'] = int(reply_root(story, reply_to))
@@ -200,7 +200,7 @@ def cmd_comment(args):
 def cmd_describe(args):
     require_digits([args.story_id])
     text = read_body(args.body_file)
-    token = kickoff.env()['SHORTCUT_API_TOKEN']
+    token = kickoff_core.env()['SHORTCUT_API_TOKEN']
     refuse_if_stale(args.story_id, approval_time(text, getattr(args, 'approved_at', None)), token)
     s = write_or_fail('PUT', f'/stories/{args.story_id}', token, {'description': text})
     print(f"#{s['id']} description updated, updated_at {s.get('updated_at')}")
@@ -220,16 +220,16 @@ def resolve_state(wanted, names):
 
 def cmd_move(args):
     require_digits(args.story_ids)
-    token = kickoff.env()['SHORTCUT_API_TOKEN']
+    token = kickoff_core.env()['SHORTCUT_API_TOKEN']
     try:
-        names = kickoff.state_names(token)
+        names = kickoff_core.state_names(token)
     except (urllib.error.HTTPError, OSError) as e:
         fail(f'cannot read the workflow states: {e}')
     new = resolve_state(args.state, names)
     failed = False
     for sid_ in args.story_ids:
         try:
-            old = kickoff.api_get(f'/stories/{sid_}', token)['workflow_state_id']
+            old = kickoff_core.api_get(f'/stories/{sid_}', token)['workflow_state_id']
             if old == new:
                 print(f'#{sid_}: already {names.get(new, new)}, left alone')
                 continue
@@ -249,7 +249,7 @@ def cmd_move(args):
 
 def resolve_owner(mention, token):
     try:
-        members = kickoff.member_names(token)
+        members = kickoff_core.member_names(token)
     except (urllib.error.HTTPError, OSError) as e:
         fail(f'cannot read the members: {e}')
     hits = [i for i, m in members.items() if m == mention]
@@ -268,24 +268,24 @@ def cmd_create(args):
     if args.epic is not None:
         require_digits([args.epic], 'epic ids')
     text = read_body(args.body_file)
-    token = kickoff.env()['SHORTCUT_API_TOKEN']
-    state = kickoff.ENG_TODO_STATE_ID
+    token = kickoff_core.env()['SHORTCUT_API_TOKEN']
+    state = kickoff_core.ENG_TODO_STATE_ID
     if args.state is not None:
         try:
-            state = resolve_state(args.state, kickoff.state_names(token))
+            state = resolve_state(args.state, kickoff_core.state_names(token))
         except (urllib.error.HTTPError, OSError) as e:
             fail(f'cannot read the workflow states: {e}')
     approved = approval_time(text, getattr(args, 'approved_at', None)) if args.relates else None
     for rel in args.relates:
         # A bad id found after the POST would leave the story created and only partly linked.
         try:
-            kickoff.api_get(f'/stories/{rel}', token)
+            kickoff_core.api_get(f'/stories/{rel}', token)
         except urllib.error.HTTPError as e:
             fail(f'--relates #{rel}: HTTP {e.code}, nothing created')
         except OSError as e:
             fail(f'--relates #{rel}: no answer ({e}), nothing created')
         refuse_if_stale(rel, approved, token)
-    payload = {'name': title, 'description': text, 'story_type': args.type, 'group_id': kickoff.ENG_TEAM_ID,
+    payload = {'name': title, 'description': text, 'story_type': args.type, 'group_id': kickoff_core.ENG_TEAM_ID,
                'workflow_state_id': state}
     if args.owner:
         payload['owner_ids'] = [resolve_owner(args.owner, token)]

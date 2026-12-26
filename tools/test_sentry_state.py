@@ -17,6 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HELPER = os.path.join(ROOT, 'scripts', 'SentryState.ps1')
 sys.path.insert(0, os.path.join(ROOT, 'skills', 'zng-kickoff', 'scripts'))
 import kickoff  # noqa: E402
+import kickoff_core  # noqa: E402
 
 PWSH = shutil.which('pwsh') or shutil.which('pwsh', path=os.path.expanduser('~/.local/bin'))
 
@@ -111,13 +112,13 @@ class Resurface(unittest.TestCase):
 
     def test_disposition_file_round_trip_via_kickoff_writer(self):
         with tempfile.TemporaryDirectory() as d:
-            orig = kickoff.STATE_DIR
-            kickoff.STATE_DIR = d
+            orig = kickoff_core.STATE_DIR
+            kickoff_core.STATE_DIR = d
             try:
                 kickoff.cmd_sentry_disposition(types.SimpleNamespace(
                     issues=['123:40'], disposition='noise', reason='extension'))
             finally:
-                kickoff.STATE_DIR = orig
+                kickoff_core.STATE_DIR = orig
             out = pwsh("""
 $d = Read-SentryDispositions (Get-SentryDispositionPath)
 "$($d['123'].disposition) $($d['123'].count)"
@@ -128,8 +129,8 @@ $d = Read-SentryDispositions (Get-SentryDispositionPath)
 class KickoffWriter(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.orig = kickoff.STATE_DIR
-        kickoff.STATE_DIR = self.tmp.name
+        self.orig = kickoff_core.STATE_DIR
+        kickoff_core.STATE_DIR = self.tmp.name
 
     def tearDown(self):
         kickoff.STATE_DIR = self.orig
@@ -140,14 +141,14 @@ class KickoffWriter(unittest.TestCase):
 
     def test_records_count_and_disposition(self):
         self.run_cmd(['7:12', '8:3'])
-        store = kickoff.load('sentry.json', {})
+        store = kickoff_core.load('sentry.json', {})
         self.assertEqual(store['7']['count'], 12)
         self.assertEqual(store['8']['disposition'], 'wont-fix')
 
     def test_later_call_keeps_earlier_entries(self):
         self.run_cmd(['7:12'])
         self.run_cmd(['8:3'])
-        self.assertEqual(sorted(kickoff.load('sentry.json', {})), ['7', '8'])
+        self.assertEqual(sorted(kickoff_core.load('sentry.json', {})), ['7', '8'])
 
     def test_rejects_a_spec_without_a_count(self):
         with self.assertRaises(SystemExit):

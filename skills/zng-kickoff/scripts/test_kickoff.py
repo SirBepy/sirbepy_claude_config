@@ -10,6 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kickoff  # noqa: E402
+import kickoff_core  # noqa: E402
 import kickoff_drafts  # noqa: E402
 import kickoff_feed  # noqa: E402
 from kickoff_testlib import run  # noqa: E402
@@ -21,15 +22,15 @@ class TodoCache(unittest.TestCase):
         root = self.tmp.name
         self.todos = os.path.join(root, 'projects', 'zng-app', '.claude', 'todos')
         os.makedirs(self.todos)
-        self.orig = (kickoff.PROJECTS, kickoff.REPOS, kickoff.STATE_DIR)
-        kickoff.PROJECTS = os.path.join(root, 'projects')
-        kickoff.REPOS = ['zng-app']
-        kickoff.STATE_DIR = os.path.join(root, 'state')
+        self.orig = (kickoff_core.PROJECTS, kickoff_core.REPOS, kickoff_core.STATE_DIR)
+        kickoff_core.PROJECTS = os.path.join(root, 'projects')
+        kickoff_core.REPOS = ['zng-app']
+        kickoff_core.STATE_DIR = os.path.join(root, 'state')
         self.write('12-thing.md', '# 12 - A thing\nbody\n')
         self.write('PLAN.md', '# Plan\n')
 
     def tearDown(self):
-        kickoff.PROJECTS, kickoff.REPOS, kickoff.STATE_DIR = self.orig
+        kickoff_core.PROJECTS, kickoff_core.REPOS, kickoff_core.STATE_DIR = self.orig
         self.tmp.cleanup()
 
     def write(self, name, text):
@@ -51,16 +52,16 @@ class TodoCache(unittest.TestCase):
         run(kickoff.cmd_todo_verdict, repo='zng-app', file='12', verdict='urgent', reason='now')
         os.remove(os.path.join(self.todos, '12-thing.md'))
         run(kickoff.cmd_todos)
-        self.assertEqual(kickoff.load('todos.json', {}), {})
+        self.assertEqual(kickoff_core.load('todos.json', {}), {})
 
     def test_a_missing_repo_keeps_its_cached_verdicts(self):
         run(kickoff.cmd_todo_verdict, repo='zng-app', file='12', verdict='urgent', reason='now')
-        kickoff.REPOS = ['zng-app', 'zng-api']
-        cache = kickoff.load('todos.json', {})
+        kickoff_core.REPOS = ['zng-app', 'zng-api']
+        cache = kickoff_core.load('todos.json', {})
         cache['zng-api/3-other.md'] = {'hash': 'abc', 'verdict': 'not-urgent'}
-        kickoff.save('todos.json', cache)
+        kickoff_core.save('todos.json', cache)
         run(kickoff.cmd_todos)
-        self.assertIn('zng-api/3-other.md', kickoff.load('todos.json', {}))
+        self.assertIn('zng-api/3-other.md', kickoff_core.load('todos.json', {}))
 
     def test_stdout_is_utf8_so_a_non_cp1250_title_prints(self):
         raw = io.BytesIO()
@@ -77,11 +78,11 @@ class EnvQuotes(unittest.TestCase):
             path = os.path.join(root, '.env')
             with open(path, 'w', encoding='utf-8') as f:
                 f.write('QUOTED_VALUE="abc-123"\nSHORTCUT_SID=\'sid=xyz\'\nPLAIN=ok\nODD="half\n')
-            orig, kickoff.ENV_PATH = kickoff.ENV_PATH, path
+            orig, kickoff_core.ENV_PATH = kickoff_core.ENV_PATH, path
             try:
-                vals = kickoff.env()
+                vals = kickoff_core.env()
             finally:
-                kickoff.ENV_PATH = orig
+                kickoff_core.ENV_PATH = orig
         self.assertEqual(vals['QUOTED_VALUE'], 'abc-123')
         self.assertEqual(vals['SHORTCUT_SID'], 'sid=xyz')
         self.assertEqual(vals['PLAIN'], 'ok')
@@ -91,19 +92,19 @@ class EnvQuotes(unittest.TestCase):
 class Leftovers(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.orig = (kickoff.PROJECTS, kickoff.REPOS)
-        kickoff.PROJECTS = self.tmp.name
-        kickoff.REPOS = ['zng-app']
+        self.orig = (kickoff_core.PROJECTS, kickoff_core.REPOS)
+        kickoff_core.PROJECTS = self.tmp.name
+        kickoff_core.REPOS = ['zng-app']
         os.makedirs(os.path.join(self.tmp.name, 'zng-app'))
 
     def tearDown(self):
-        kickoff.PROJECTS, kickoff.REPOS = self.orig
+        kickoff_core.PROJECTS, kickoff_core.REPOS = self.orig
         self.tmp.cleanup()
 
     def leftovers(self, answers):
         def git_try(repo, *args):
             return answers.get(args[0] if args[0] != 'rev-parse' else ' '.join(args), (True, ''))
-        with mock.patch.object(kickoff, 'git_try', git_try):
+        with mock.patch.object(kickoff_core, 'git_try', git_try):
             return run(kickoff.cmd_leftovers)
 
     def test_no_upstream_says_so_instead_of_printing_a_git_error(self):
@@ -145,7 +146,7 @@ class Drafts(unittest.TestCase):
         os.makedirs(self.store_dir)
         self.env = mock.patch.dict(os.environ, {'CC_DATA_DIR': self.data})
         self.env.start()
-        self.state = mock.patch.object(kickoff, 'STATE_DIR', os.path.join(self.tmp.name, 'state'))
+        self.state = mock.patch.object(kickoff_core, 'STATE_DIR', os.path.join(self.tmp.name, 'state'))
         self.state.start()
         self.zng = [draft('sc-56344 Johanna reply', origin='Oct 23 hub', updated='2026-10-23T09:15:00+00:00'),
                     draft('New FE ticket 1: Team roles'),
@@ -182,7 +183,7 @@ class Drafts(unittest.TestCase):
         self.assertNotIn('Minecraft', run(kickoff.cmd_drafts))
 
     def test_leftovers_reports_the_drafts_too(self):
-        with mock.patch.object(kickoff, 'REPOS', []):
+        with mock.patch.object(kickoff_core, 'REPOS', []):
             self.assertIn('sc-56344 Johanna reply', run(kickoff.cmd_leftovers))
 
     def test_only_the_topic_is_printed_never_the_body(self):
@@ -210,23 +211,23 @@ class Drafts(unittest.TestCase):
         self.assertEqual(kickoff_drafts.draft_ticket_ids('New FE ticket 1'), set())
 
     def _feed(self, comment_by='someone-else', dev_reply=False):
-        now = kickoff.now_utc()
-        mk = lambda sid, who, at: {'changed_at': kickoff.iso(at), 'member_id': who, 'actor_name': 'Lenar',
+        now = kickoff_core.now_utc()
+        mk = lambda sid, who, at: {'changed_at': kickoff_core.iso(at), 'member_id': who, 'actor_name': 'Lenar',
                                    'actions': [{'entity_type': 'story', 'id': sid, 'name': 'ACH'},
                                                {'entity_type': 'story-comment', 'action': 'create', 'text': 'q?'}]}
         events = {'a': mk(56468, comment_by, now - dt.timedelta(days=7))}
         if dev_reply:
-            events['b'] = mk(56468, kickoff.DEV_UUID, now - dt.timedelta(days=6))
+            events['b'] = mk(56468, kickoff_core.DEV_UUID, now - dt.timedelta(days=6))
 
         def collect(fetch, ev, stop_at, before):
             ev.update(events)
             return len(events), True, None
-        with mock.patch.object(kickoff, 'env', lambda: {'SHORTCUT_SID': 'x'}), \
+        with mock.patch.object(kickoff_core, 'env', lambda: {'SHORTCUT_SID': 'x'}), \
                 mock.patch.object(kickoff_feed, 'collect_events', collect):
             return run(kickoff.cmd_feed, days=30, show_answered=True)
 
     def test_a_copied_draft_naming_the_ticket_in_its_body_answers_it_silently(self):
-        d = draft('Biller Groups: how to test everything', state='copied', updated=kickoff.iso(kickoff.now_utc()))
+        d = draft('Biller Groups: how to test everything', state='copied', updated=kickoff_core.iso(kickoff_core.now_utc()))
         d['variants'][0]['current'] = '1'
         d['variants'][0]['versions'] = [{'n': 1, 'body': 'ACH is hidden, see https://app.shortcut.com/zirtue/story/56468'}]
         self.write('zng.json', {'drafts': self.zng + [d], 'handles': {}})
@@ -245,7 +246,7 @@ class Drafts(unittest.TestCase):
         self.assertNotIn('UNANSWERED', self._feed(dev_reply=True))
 
     def test_a_draft_that_is_only_unsent_does_not_answer_the_ticket(self):
-        d = draft('how to test', updated=kickoff.iso(kickoff.now_utc()))
+        d = draft('how to test', updated=kickoff_core.iso(kickoff_core.now_utc()))
         d['variants'][0]['current'] = '1'
         d['variants'][0]['versions'] = [{'n': 1, 'body': 'story/56468'}]
         self.write('zng.json', {'drafts': self.zng + [d], 'handles': {}})
@@ -253,28 +254,28 @@ class Drafts(unittest.TestCase):
 
     def test_answered_command_records_the_channel_and_hides_the_ticket_draft(self):
         run(kickoff.cmd_handle, story_ids=['56344'], note='told her', channel='slack')
-        mark = kickoff.load('feed.json', {})['handled']['56344']
+        mark = kickoff_core.load('feed.json', {})['handled']['56344']
         self.assertEqual(mark['answered_via'], 'slack')
         self.assertNotIn('sc-56344 Johanna reply', run(kickoff.cmd_drafts))
 
     def _timeline(self, steps, names=None, show_answered=False):
         """Feed over one ticket (54462). steps: (days_ago, who, kind) with kind 'comment' or a state id to move to."""
-        now = kickoff.now_utc()
+        now = kickoff_core.now_utc()
         events = {}
         for i, (days, who, kind) in enumerate(steps):
-            member = kickoff.DEV_UUID if who == 'dev' else 'someone-else'
+            member = kickoff_core.DEV_UUID if who == 'dev' else 'someone-else'
             actions = [{'entity_type': 'story', 'id': 54462, 'name': 'Loan card'}]
             if kind == 'comment':
                 actions.append({'entity_type': 'story-comment', 'action': 'create', 'text': 'does this look right?'})
             else:
                 actions.append({'entity_type': 'story', 'id': 54462, 'changes': {'workflow_state_id': {'old': 1, 'new': kind}}})
-            events[str(i)] = {'changed_at': kickoff.iso(now - dt.timedelta(days=days)), 'member_id': member,
+            events[str(i)] = {'changed_at': kickoff_core.iso(now - dt.timedelta(days=days)), 'member_id': member,
                               'actor_name': {'dev': 'Joe', 'other': 'Stevan'}.get(who, 'Lenar'), 'actions': actions}
 
         def collect(fetch, ev, stop_at, before):
             ev.update(events)
             return len(events), True, None
-        with mock.patch.object(kickoff, 'env', lambda: {'SHORTCUT_SID': 'x'}), \
+        with mock.patch.object(kickoff_core, 'env', lambda: {'SHORTCUT_SID': 'x'}), \
                 mock.patch.object(kickoff_feed, 'collect_events', collect), \
                 mock.patch.object(kickoff_feed, 'safe_state_names', lambda vals: names or {}):
             return run(kickoff.cmd_feed, days=30, show_answered=show_answered)
@@ -301,24 +302,24 @@ class Drafts(unittest.TestCase):
         self.assertIn('no state move since', out)
 
     def test_qa_approving_with_a_comment_and_a_move_seconds_apart_is_resolved_but_a_bounce_is_not(self):
-        now = kickoff.now_utc()
-        later = kickoff.iso(now + dt.timedelta(seconds=20))
-        t = {'comments': [(kickoff.iso(now), 'Lenar', False, 'looks good')], 'moves': [(later, 'Lenar', 3, False)]}
+        now = kickoff_core.now_utc()
+        later = kickoff_core.iso(now + dt.timedelta(seconds=20))
+        t = {'comments': [(kickoff_core.iso(now), 'Lenar', False, 'looks good')], 'moves': [(later, 'Lenar', 3, False)]}
         self.assertEqual(kickoff_feed.resolving_move(t, {3: 'Ready for deploy'})[2], 3)
-        t['moves'] = [(later, 'Lenar', kickoff.ENG_TODO_STATE_ID, False)]
+        t['moves'] = [(later, 'Lenar', kickoff_core.ENG_TODO_STATE_ID, False)]
         self.assertIsNone(kickoff_feed.resolving_move(t, {}))
 
     def test_resolution_is_recorded_as_a_handled_mark_so_old_drafts_drop_out_too(self):
-        d = draft('sc-54462 reply', updated=kickoff.iso(kickoff.now_utc() - dt.timedelta(days=6)))
+        d = draft('sc-54462 reply', updated=kickoff_core.iso(kickoff_core.now_utc() - dt.timedelta(days=6)))
         self.write('zng.json', {'drafts': self.zng + [d], 'handles': {}})
         steps = [(7, 'lenar', 'comment'), (5, 'dev', 2)]
         self._timeline(steps, {2: 'Testing'})
-        mark = kickoff.load('feed.json', {})['handled']['54462']
+        mark = kickoff_core.load('feed.json', {})['handled']['54462']
         self.assertEqual(mark['resolved_via'], 'state move')
         self.assertNotIn('sc-54462 reply', run(kickoff.cmd_drafts))
 
     def test_a_draft_newer_than_the_move_keeps_the_ticket_listed(self):
-        d = draft('sc-54462 follow-up', updated=kickoff.iso(kickoff.now_utc() - dt.timedelta(days=1)))
+        d = draft('sc-54462 follow-up', updated=kickoff_core.iso(kickoff_core.now_utc() - dt.timedelta(days=1)))
         self.write('zng.json', {'drafts': self.zng + [d], 'handles': {}})
         out = self._timeline([(7, 'lenar', 'comment'), (5, 'dev', 2)], {2: 'Testing'})
         self.assertIn('DRAFT EXISTS', out)
@@ -329,7 +330,7 @@ class Drafts(unittest.TestCase):
         self.assertIn('UNANSWERED: last comment', out)
 
     def test_a_bounce_after_the_approving_move_reopens_it(self):
-        out = self._timeline([(7, 'lenar', 'comment'), (6, 'lenar', 3), (5, 'lenar', kickoff.ENG_TODO_STATE_ID)], {3: 'Ready for deploy'})
+        out = self._timeline([(7, 'lenar', 'comment'), (6, 'lenar', 3), (5, 'lenar', kickoff_core.ENG_TODO_STATE_ID)], {3: 'Ready for deploy'})
         self.assertIn('UNANSWERED: last comment', out)
         self.assertNotIn('RESOLVED', out)
 
@@ -347,7 +348,7 @@ class Drafts(unittest.TestCase):
 
     def test_feed_flags_a_ticket_that_already_has_an_open_draft(self):
         root = self.tmp.name
-        event = {'changed_at': kickoff.iso(kickoff.now_utc()), 'member_id': 'someone-else', 'actor_name': 'Johanna',
+        event = {'changed_at': kickoff_core.iso(kickoff_core.now_utc()), 'member_id': 'someone-else', 'actor_name': 'Johanna',
                  'actions': [{'entity_type': 'story', 'id': 56344, 'name': 'Q'},
                              {'entity_type': 'story-comment', 'action': 'create', 'text': 'hi'}]}
         other = dict(event, actions=[{'entity_type': 'story', 'id': 77777, 'name': 'R'},
@@ -356,7 +357,7 @@ class Drafts(unittest.TestCase):
         def collect(fetch, events, stop_at, before):
             events.update({'a': event, 'b': other})
             return 2, True, None
-        with mock.patch.object(kickoff, 'STATE_DIR', os.path.join(root, 'state')),                 mock.patch.object(kickoff, 'env', lambda: {'SHORTCUT_SID': 'x'}),                 mock.patch.object(kickoff_feed, 'collect_events', collect):
+        with mock.patch.object(kickoff_core, 'STATE_DIR', os.path.join(root, 'state')),                 mock.patch.object(kickoff_core, 'env', lambda: {'SHORTCUT_SID': 'x'}),                 mock.patch.object(kickoff_feed, 'collect_events', collect):
             out = run(kickoff.cmd_feed, days=3)
         flagged = out.split('#56344')[1].split('#77777')[0]
         self.assertIn('DRAFT EXISTS: post it, do not redraft', flagged)
@@ -365,6 +366,14 @@ class Drafts(unittest.TestCase):
 
 
 class ScriptEntryPoint(unittest.TestCase):
+    def test_loads_by_path_without_registering_itself(self):
+        # hooks/test_outbound_verify_guard.py loads the script this way under another module name.
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('kick_by_path', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'kickoff.py'))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertTrue(callable(module.body_key) and callable(module.cmd_comment))
+
     def test_runs_isolated_with_its_subcommand_modules(self):
         # `python -I` keeps the script's folder off sys.path; SKILL.md runs the script that way.
         script = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'kickoff.py')

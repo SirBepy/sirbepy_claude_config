@@ -2,21 +2,21 @@
 import json
 import os
 
-import kickoff
+import kickoff_core
 
 
 # ---------------------------------------------------------------- leftovers
 
 def cmd_leftovers(_):
-    for name in kickoff.REPOS:
-        repo = f'{kickoff.PROJECTS}/{name}'
+    for name in kickoff_core.REPOS:
+        repo = f'{kickoff_core.PROJECTS}/{name}'
         if not os.path.isdir(repo):
             print(f'== {name}: missing')
             continue
-        fetched, fetch_err = kickoff.git_try(repo, 'fetch', '--quiet')
-        _, branch = kickoff.git_try(repo, 'rev-parse', '--abbrev-ref', 'HEAD')
-        has_upstream, _ = kickoff.git_try(repo, 'rev-parse', '--verify', '--quiet', '@{u}')
-        ok, status = kickoff.git_try(repo, 'status', '--porcelain')
+        fetched, fetch_err = kickoff_core.git_try(repo, 'fetch', '--quiet')
+        _, branch = kickoff_core.git_try(repo, 'rev-parse', '--abbrev-ref', 'HEAD')
+        has_upstream, _ = kickoff_core.git_try(repo, 'rev-parse', '--verify', '--quiet', '@{u}')
+        ok, status = kickoff_core.git_try(repo, 'status', '--porcelain')
         dirty = [l for l in status.splitlines() if l.strip()] if ok else []
         claims = sorted(os.listdir(f'{repo}/.claude/todos/.claims')) if os.path.isdir(f'{repo}/.claude/todos/.claims') else []
         print(f'== {name} ({branch}): {len(dirty)} dirty, {len(claims)} claims')
@@ -24,19 +24,19 @@ def cmd_leftovers(_):
             print(f'   fetch failed, remote state may be stale: {fetch_err}')
         if not ok:
             print(f'   status failed: {status}')
-        for line in dirty[:kickoff.DIRTY_LIST_CAP]:
+        for line in dirty[:kickoff_core.DIRTY_LIST_CAP]:
             print(f'   dirty {line}')
-        if len(dirty) > kickoff.DIRTY_LIST_CAP:
-            print(f'   ... {len(dirty) - kickoff.DIRTY_LIST_CAP} more dirty')
+        if len(dirty) > kickoff_core.DIRTY_LIST_CAP:
+            print(f'   ... {len(dirty) - kickoff_core.DIRTY_LIST_CAP} more dirty')
         if has_upstream:
-            ok, unpushed = kickoff.git_try(repo, 'log', '--oneline', '@{u}..HEAD')
+            ok, unpushed = kickoff_core.git_try(repo, 'log', '--oneline', '@{u}..HEAD')
             if not ok:
                 print(f'   unpushed check failed: {unpushed}')
             for line in unpushed.splitlines() if ok else []:
                 print(f'   unpushed {line}')
         else:
             # Without an upstream, "not on any remote" is the closest honest meaning of unpushed.
-            ok, count = kickoff.git_try(repo, 'rev-list', '--count', 'HEAD', '--not', '--remotes')
+            ok, count = kickoff_core.git_try(repo, 'rev-list', '--count', 'HEAD', '--not', '--remotes')
             print(f'   no upstream, {count} local commits not on any remote' if ok else '   no upstream')
         for c in claims:
             print(f'   claim {c}')
@@ -53,7 +53,7 @@ def drafts_dir():
 
 
 def draft_ticket_ids(text):
-    return set(kickoff.TICKET_ID.findall(text))
+    return set(kickoff_core.TICKET_ID.findall(text))
 
 
 def is_open_draft(d):
@@ -81,7 +81,7 @@ def open_zng_drafts(handled=None):
         except (OSError, ValueError, KeyError, TypeError):
             skipped += 1
             continue
-        if not any(kickoff.ZNG_DRAFT.search(d['topic'] + str(d.get('brief', ''))) for d in raw):
+        if not any(kickoff_core.ZNG_DRAFT.search(d['topic'] + str(d.get('brief', ''))) for d in raw):
             continue
         for d in raw:
             ids = draft_ticket_ids(d['topic'])
@@ -129,7 +129,7 @@ def answered_by_drafts():
                 raw = [d for d in json.load(f)['drafts'] if isinstance(d, dict) and isinstance(d.get('topic'), str)]
         except (OSError, ValueError, KeyError, TypeError):
             continue
-        if not any(kickoff.ZNG_DRAFT.search(d['topic'] + str(d.get('brief', ''))) for d in raw):
+        if not any(kickoff_core.ZNG_DRAFT.search(d['topic'] + str(d.get('brief', ''))) for d in raw):
             continue
         for d in raw:
             if not is_dealt_with_draft(d):
@@ -144,11 +144,11 @@ def when(updated):
 
 
 def cmd_drafts(_):
-    found, note = open_zng_drafts(kickoff.load('feed.json', {}).get('handled'))
+    found, note = open_zng_drafts(kickoff_core.load('feed.json', {}).get('handled'))
     print(f'== unsent drafts (all chats in the project): {len(found)}')
     if note:
         print(f'   {note}')
-    for d in found[:kickoff.DRAFTS_MAX_LISTED]:
+    for d in found[:kickoff_core.DRAFTS_MAX_LISTED]:
         print(f"   draft {when(d['updated'])} | {d['topic']} | from: {d['origin']}")
-    if len(found) > kickoff.DRAFTS_MAX_LISTED:
-        print(f'   ... {len(found) - kickoff.DRAFTS_MAX_LISTED} older drafts')
+    if len(found) > kickoff_core.DRAFTS_MAX_LISTED:
+        print(f'   ... {len(found) - kickoff_core.DRAFTS_MAX_LISTED} older drafts')

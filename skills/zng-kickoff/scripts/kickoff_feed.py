@@ -6,7 +6,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-import kickoff
+import kickoff_core
 import kickoff_drafts
 import kickoff_writes
 
@@ -48,7 +48,7 @@ def fetch_page_auth(before, cookie, org, ws, mode):
     return fetch_page(before, cookie, org, ws, True)
 
 
-def collect_events(fetch, events, stop_at, before, max_pages=kickoff.FEED_MAX_PAGES):
+def collect_events(fetch, events, stop_at, before, max_pages=kickoff_core.FEED_MAX_PAGES):
     """Pages backwards from `before` into `events`. Returns (fetched, reached, resume_before):
     reached is False when the page cap ended the walk before it got down to `stop_at`, so older
     events remain, and resume_before is the cursor the next run continues from (None once reached)."""
@@ -88,19 +88,19 @@ def aggregate_tickets(events):
         t = tickets.setdefault(str(sid_), {'name': name, 'reasons': set(), 'last': '', 'comments': [], 'states': [], 'moves': [], 'dev_comment': ''})
         t['name'] = t['name'] or name
         t['reasons'].update(r.get('reason') for r in (e.get('reasons') or []))
-        if e.get('member_id') != kickoff.DEV_UUID:
+        if e.get('member_id') != kickoff_core.DEV_UUID:
             t['last'] = max(t['last'], e.get('changed_at') or '')
         for a in e.get('actions', []):
-            if a.get('entity_type') == 'story-comment' and a.get('action') == 'create' and e.get('member_id') == kickoff.DEV_UUID:
+            if a.get('entity_type') == 'story-comment' and a.get('action') == 'create' and e.get('member_id') == kickoff_core.DEV_UUID:
                 t['dev_comment'] = max(t['dev_comment'], e.get('changed_at') or '')
-            if a.get('entity_type') == 'story-comment' and a.get('action') == 'create' and e.get('member_id') != kickoff.DEV_UUID:
-                t['comments'].append((e.get('changed_at'), e.get('actor_name'), kickoff.DEV_UUID in (a.get('mention_ids') or []),
+            if a.get('entity_type') == 'story-comment' and a.get('action') == 'create' and e.get('member_id') != kickoff_core.DEV_UUID:
+                t['comments'].append((e.get('changed_at'), e.get('actor_name'), kickoff_core.DEV_UUID in (a.get('mention_ids') or []),
                                       (a.get('text') or '')[:200].replace('\n', ' ')))
             ws_change = (a.get('changes') or {}).get('workflow_state_id')
             if a.get('entity_type') == 'story' and ws_change:
                 t['states'].append((e.get('changed_at'), e.get('actor_name'), ws_change.get('new')))
                 # `moves` keeps who moved it, so a move by the dev can resolve a comment on its own.
-                t['moves'].append((e.get('changed_at') or '', e.get('actor_name'), ws_change.get('new'), e.get('member_id') == kickoff.DEV_UUID))
+                t['moves'].append((e.get('changed_at') or '', e.get('actor_name'), ws_change.get('new'), e.get('member_id') == kickoff_core.DEV_UUID))
     return tickets
 
 
@@ -110,7 +110,7 @@ def is_noise_only(t):
 
 # Moves back to the start of the pipeline by someone else reopen the ticket instead of resolving the comment.
 REOPEN_STATE_NAMES = {'Backlog', 'To Do', 'In Progress'}
-REOPEN_STATE_IDS = {500018253, kickoff.ENG_TODO_STATE_ID, 500018255}
+REOPEN_STATE_IDS = {500018253, kickoff_core.ENG_TODO_STATE_ID, 500018255}
 
 
 def resolving_move(t, names):
@@ -149,20 +149,20 @@ def safe_state_names(vals):
     if not token:
         return {}
     try:
-        return kickoff.state_names(token)
+        return kickoff_core.state_names(token)
     except (urllib.error.URLError, OSError, ValueError, KeyError):
         return {}
 
 
 def cmd_feed(args):
-    vals = kickoff.env()
+    vals = kickoff_core.env()
     sid = vals.get('SHORTCUT_SID', '')
     cookie = sid if sid.startswith('sid=') else 'sid=' + sid
     org, ws = vals.get('SHORTCUT_TENANT_ORG'), vals.get('SHORTCUT_TENANT_WS')
-    feed = kickoff.load('feed.json', {'high_water': None, 'events': {}, 'handled': {}})
-    stop_at = feed['high_water'] or kickoff.iso(kickoff.now_utc() - dt.timedelta(days=args.days))
+    feed = kickoff_core.load('feed.json', {'high_water': None, 'events': {}, 'handled': {}})
+    stop_at = feed['high_water'] or kickoff_core.iso(kickoff_core.now_utc() - dt.timedelta(days=args.days))
     # The endpoint 400s on a future `before`, so seed a few minutes in the past.
-    before = kickoff.iso(kickoff.now_utc() - dt.timedelta(minutes=5))
+    before = kickoff_core.iso(kickoff_core.now_utc() - dt.timedelta(minutes=5))
     # A capped walk stores where it stopped; the next run continues below that point instead of
     # re-walking the same newest pages and hitting the cap again. The events above the cursor are
     # already cached, so the walk that finally reaches `stop_at` leaves nothing missing.
@@ -182,10 +182,10 @@ def cmd_feed(args):
         feed['high_water'] = max((e.get('changed_at') or '' for e in feed['events'].values()), default=feed['high_water'])
     else:
         # Advancing the mark past the unfetched gap would hide those events for good.
-        print(f'WARNING: hit the {kickoff.FEED_MAX_PAGES}-page cap before reaching {stop_at}; high water not advanced, run feed again to continue from {resume_before}.')
-    keep_after = kickoff.iso(kickoff.now_utc() - dt.timedelta(days=kickoff.FEED_KEEP_DAYS))
+        print(f'WARNING: hit the {kickoff_core.FEED_MAX_PAGES}-page cap before reaching {stop_at}; high water not advanced, run feed again to continue from {resume_before}.')
+    keep_after = kickoff_core.iso(kickoff_core.now_utc() - dt.timedelta(days=kickoff_core.FEED_KEEP_DAYS))
     feed['events'] = {k: e for k, e in feed['events'].items() if (e.get('changed_at') or '') >= keep_after}
-    kickoff.save('feed.json', feed)
+    kickoff_core.save('feed.json', feed)
 
     tickets = aggregate_tickets(feed['events'].values())
     print(f'fetched {fetched} events, cache holds {len(feed["events"])}, high water {feed["high_water"]}')
@@ -241,7 +241,7 @@ def cmd_feed(args):
             for sid_, name, at in answered_hidden:
                 print(f'   #{sid_} {name} | draft copied {kickoff_drafts.when(at)}')
     if moved_hidden:
-        kickoff.save('feed.json', feed)
+        kickoff_core.save('feed.json', feed)
         print(f'({len(moved_hidden)} more hidden: the comment was settled by a later state move; --show-answered lists them)')
         if args.show_answered:
             for sid_, name, last, moved, names in moved_hidden:
@@ -249,12 +249,12 @@ def cmd_feed(args):
 
 
 def cmd_handle(args):
-    feed = kickoff.load('feed.json', {'high_water': None, 'events': {}, 'handled': {}})
+    feed = kickoff_core.load('feed.json', {'high_water': None, 'events': {}, 'handled': {}})
     channel = getattr(args, 'channel', None)
     for sid_ in args.story_ids:
-        mark = {'at': kickoff.iso(kickoff.now_utc()), 'note': args.note or ''}
+        mark = {'at': kickoff_core.iso(kickoff_core.now_utc()), 'note': args.note or ''}
         if channel:
             mark['answered_via'] = channel
         feed['handled'][str(sid_)] = mark
-    kickoff.save('feed.json', feed)
+    kickoff_core.save('feed.json', feed)
     print(f'{"answered via " + channel if channel else "handled"}: {", ".join(args.story_ids)}')

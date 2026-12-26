@@ -12,6 +12,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kickoff  # noqa: E402
+import kickoff_core  # noqa: E402
 
 
 def run(fn, **kw):
@@ -32,9 +33,9 @@ class FakeResponse(io.BytesIO):
 class StateDirCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.orig = kickoff.STATE_DIR
-        kickoff.STATE_DIR = self.tmp.name
+        self.orig = kickoff_core.STATE_DIR
+        kickoff_core.STATE_DIR = self.tmp.name
 
     def tearDown(self):
-        kickoff.STATE_DIR = self.orig
+        kickoff_core.STATE_DIR = self.orig
         self.tmp.cleanup()

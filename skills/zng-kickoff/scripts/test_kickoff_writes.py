@@ -13,6 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kickoff  # noqa: E402
+import kickoff_core  # noqa: E402
 import kickoff_writes  # noqa: E402
 from kickoff_testlib import http_error, FakeResponse  # noqa: E402
 
@@ -49,7 +50,7 @@ class WriteCommands(unittest.TestCase):
         self.warned = io.StringIO()
 
         def urlopen(req, timeout=None):
-            self.sent.append((req.get_method(), req.full_url.replace(kickoff.API, ''),
+            self.sent.append((req.get_method(), req.full_url.replace(kickoff_core.API, ''),
                               json.loads(req.data.decode('utf-8')), req.get_header('Shortcut-token'),
                               req.get_header('Content-type')))
             return FakeResponse(json.dumps(responses.get(req.get_method(), {})).encode())
@@ -63,8 +64,8 @@ class WriteCommands(unittest.TestCase):
             return {'workflow_state_id': (gets or {}).get(path.split('/')[2], 1)}
         buf = io.StringIO()
         with mock.patch.object(urllib.request, 'urlopen', urlopen), \
-                mock.patch.object(kickoff, 'api_get', api_get), \
-                mock.patch.object(kickoff, 'env', lambda: {'SHORTCUT_API_TOKEN': 'sekrit-token'}), \
+                mock.patch.object(kickoff_core, 'api_get', api_get), \
+                mock.patch.object(kickoff_core, 'env', lambda: {'SHORTCUT_API_TOKEN': 'sekrit-token'}), \
                 contextlib.redirect_stdout(buf), contextlib.redirect_stderr(self.warned):
             try:
                 fn(types.SimpleNamespace(**kw))
@@ -105,7 +106,7 @@ class WriteCommands(unittest.TestCase):
         def urlopen(req, timeout=None):
             raise http_error(403)
         with mock.patch.object(urllib.request, 'urlopen', urlopen), \
-                mock.patch.object(kickoff, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}), \
+                mock.patch.object(kickoff_core, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}), \
                 contextlib.redirect_stdout(io.StringIO()) as buf, self.assertRaises(SystemExit):
             kickoff.cmd_describe(types.SimpleNamespace(story_id='5', body_file=self.body_file(b'text')))
         self.assertIn('HTTP 403', buf.getvalue())
@@ -195,7 +196,7 @@ class WriteCommands(unittest.TestCase):
         self.assertIn('--reply-to 6', self.warned.getvalue())
 
     def test_the_devs_own_newest_question_does_not_warn(self):
-        story = {'comments': [{'id': 5, 'author_id': kickoff.DEV_UUID, 'text': 'Can you check?', 'created_at': '2026-11-20T10:00:00Z'}]}
+        story = {'comments': [{'id': 5, 'author_id': kickoff_core.DEV_UUID, 'text': 'Can you check?', 'created_at': '2026-11-20T10:00:00Z'}]}
         self.top_level(story)
         self.assertEqual(self.warned.getvalue(), '')
 
@@ -203,8 +204,8 @@ class WriteCommands(unittest.TestCase):
         self.reply('56857')
         self.assertEqual(self.warned.getvalue(), '')
         self.sent.clear()
-        with mock.patch.object(kickoff, 'api_get', side_effect=http_error(500)), \
-                mock.patch.object(kickoff, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}), \
+        with mock.patch.object(kickoff_core, 'api_get', side_effect=http_error(500)), \
+                mock.patch.object(kickoff_core, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}), \
                 mock.patch.object(urllib.request, 'urlopen',
                                   lambda req, timeout=None: FakeResponse(b'{"id": 7}')), \
                 contextlib.redirect_stdout(io.StringIO()) as buf, contextlib.redirect_stderr(io.StringIO()):
@@ -234,7 +235,7 @@ class WriteCommands(unittest.TestCase):
         def urlopen(req, timeout=None):
             raise TimeoutError('timed out')
         with mock.patch.object(urllib.request, 'urlopen', urlopen), \
-                mock.patch.object(kickoff, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}), \
+                mock.patch.object(kickoff_core, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}), \
                 contextlib.redirect_stdout(io.StringIO()) as buf, self.assertRaises(SystemExit):
             kickoff.cmd_comment(types.SimpleNamespace(story_id='5', parent=None, body_file=self.body_file(b'text')))
         self.assertIn('may have gone through', buf.getvalue())
@@ -267,7 +268,7 @@ class CreateCommand(unittest.TestCase):
     def run_create(self, fail_on=None, **kw):
         """Returns stdout, or 'EXIT n: stdout'. Writes land in self.sent as (method, path, json)."""
         def urlopen(req, timeout=None):
-            path = req.full_url.replace(kickoff.API, '')
+            path = req.full_url.replace(kickoff_core.API, '')
             self.sent.append((req.get_method(), path, json.loads(req.data.decode('utf-8')), req.get_header('Shortcut-token')))
             if path == fail_on:
                 raise http_error(422)
@@ -284,8 +285,8 @@ class CreateCommand(unittest.TestCase):
         args.update(kw)
         buf = io.StringIO()
         with mock.patch.object(urllib.request, 'urlopen', urlopen), \
-                mock.patch.object(kickoff, 'api_get', api_get), \
-                mock.patch.object(kickoff, 'env', lambda: {'SHORTCUT_API_TOKEN': 'sekrit-token'}), \
+                mock.patch.object(kickoff_core, 'api_get', api_get), \
+                mock.patch.object(kickoff_core, 'env', lambda: {'SHORTCUT_API_TOKEN': 'sekrit-token'}), \
                 contextlib.redirect_stdout(buf):
             try:
                 kickoff.cmd_create(types.SimpleNamespace(**args))
@@ -297,7 +298,7 @@ class CreateCommand(unittest.TestCase):
         out = self.run_create()
         self.assertEqual(self.sent, [('POST', '/stories', {
             'name': 'FE: Add the thing', 'description': 'Opis → č\n', 'story_type': 'feature',
-            'group_id': kickoff.ENG_TEAM_ID, 'workflow_state_id': kickoff.ENG_TODO_STATE_ID}, 'sekrit-token')])
+            'group_id': kickoff_core.ENG_TEAM_ID, 'workflow_state_id': kickoff_core.ENG_TODO_STATE_ID}, 'sekrit-token')])
         self.assertIn('#99001 created: https://app.shortcut.com/zirtue/story/99001', out)
         self.assertNotIn('sekrit-token', out)
 
@@ -326,7 +327,7 @@ class CreateCommand(unittest.TestCase):
     def test_an_unreachable_relates_story_stops_everything_before_the_post(self):
         def api_get(path, token):
             raise http_error(404)
-        with mock.patch.object(kickoff, 'api_get', api_get), mock.patch.object(kickoff, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}), \
+        with mock.patch.object(kickoff_core, 'api_get', api_get), mock.patch.object(kickoff_core, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}), \
                 mock.patch.object(urllib.request, 'urlopen', side_effect=AssertionError('posted')), \
                 contextlib.redirect_stdout(io.StringIO()) as buf, self.assertRaises(SystemExit):
             kickoff.cmd_create(types.SimpleNamespace(title='T', body_file=self.body, owner=None, state=None, epic=None,
@@ -367,8 +368,8 @@ class StaleGuard(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.sent = []
-        self.orig_state = kickoff.STATE_DIR
-        kickoff.STATE_DIR = os.path.join(self.tmp.name, 'state')
+        self.orig_state = kickoff_core.STATE_DIR
+        kickoff_core.STATE_DIR = os.path.join(self.tmp.name, 'state')
         self.body = os.path.join(self.tmp.name, 'body.md')
         with open(self.body, 'wb') as f:
             f.write(b'Merged and ready to be tested.\n')
@@ -376,19 +377,19 @@ class StaleGuard(unittest.TestCase):
         self.history = []
 
     def tearDown(self):
-        kickoff.STATE_DIR = self.orig_state
+        kickoff_core.STATE_DIR = self.orig_state
         self.tmp.cleanup()
 
     def approve(self, at, text='Merged and ready to be tested.'):
-        os.makedirs(os.path.join(kickoff.STATE_DIR, 'approvals'), exist_ok=True)
-        kickoff.save(f'approvals/{kickoff_writes.body_key(text)}.json', {'approved_at': at})
+        os.makedirs(os.path.join(kickoff_core.STATE_DIR, 'approvals'), exist_ok=True)
+        kickoff_core.save(f'approvals/{kickoff_writes.body_key(text)}.json', {'approved_at': at})
 
     def comment(self, by, at, text='tested, it fails'):
         return {'author_id': by, 'created_at': at, 'updated_at': at, 'text': text}
 
     def call(self, fn, **kw):
         def urlopen(req, timeout=None):
-            self.sent.append((req.get_method(), req.full_url.replace(kickoff.API, '')))
+            self.sent.append((req.get_method(), req.full_url.replace(kickoff_core.API, '')))
             return FakeResponse(json.dumps({'id': 99001, 'updated_at': 'x'}).encode())
 
         def api_get(path, token):
@@ -396,15 +397,15 @@ class StaleGuard(unittest.TestCase):
                 return [{'states': [{'id': 1, 'name': 'To Do'}, {'id': 2, 'name': 'Testing'}]}]
             if path == '/members':
                 return [{'id': self.BOB, 'profile': {'mention_name': 'lenar'}},
-                        {'id': kickoff.DEV_UUID, 'profile': {'mention_name': 'josipmui'}}]
+                        {'id': kickoff_core.DEV_UUID, 'profile': {'mention_name': 'josipmui'}}]
             if path.endswith('/history'):
                 return self.history
             return self.story
         args = dict(story_id='56709', parent=None, body_file=self.body, approved_at=None)
         args.update(kw)
         buf = io.StringIO()
-        with mock.patch.object(urllib.request, 'urlopen', urlopen), mock.patch.object(kickoff, 'api_get', api_get), \
-                mock.patch.object(kickoff, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}), contextlib.redirect_stdout(buf):
+        with mock.patch.object(urllib.request, 'urlopen', urlopen), mock.patch.object(kickoff_core, 'api_get', api_get), \
+                mock.patch.object(kickoff_core, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}), contextlib.redirect_stdout(buf):
             try:
                 fn(types.SimpleNamespace(**args))
             except SystemExit as e:
@@ -443,7 +444,7 @@ class StaleGuard(unittest.TestCase):
 
     def test_the_dev_own_comment_and_a_deleted_one_do_not_count(self):
         self.approve(self.APPROVED)
-        self.story['comments'] = [self.comment(kickoff.DEV_UUID, '2026-11-17T09:30:00Z'),
+        self.story['comments'] = [self.comment(kickoff_core.DEV_UUID, '2026-11-17T09:30:00Z'),
                                   dict(self.comment(self.BOB, '2026-11-17T09:40:00Z'), deleted=True)]
         self.assertIn('comment 99001', self.call(kickoff.cmd_comment))
 
@@ -479,7 +480,7 @@ class StaleGuard(unittest.TestCase):
 
     def test_a_state_move_by_the_dev_does_not_count(self):
         self.approve(self.APPROVED)
-        self.history = [{'changed_at': '2026-11-17T09:00:00Z', 'member_id': kickoff.DEV_UUID, 'actions': [
+        self.history = [{'changed_at': '2026-11-17T09:00:00Z', 'member_id': kickoff_core.DEV_UUID, 'actions': [
             {'entity_type': 'story', 'changes': {'workflow_state_id': {'old': 1, 'new': 2}}}]}]
         self.assertIn('description updated', self.call(kickoff.cmd_describe))
 
@@ -519,8 +520,8 @@ class StaleGuard(unittest.TestCase):
 
     def test_an_unreadable_ticket_refuses_instead_of_posting_blind(self):
         self.approve(self.APPROVED)
-        with mock.patch.object(kickoff, 'api_get', side_effect=http_error(500)), \
-                mock.patch.object(kickoff, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}), \
+        with mock.patch.object(kickoff_core, 'api_get', side_effect=http_error(500)), \
+                mock.patch.object(kickoff_core, 'env', lambda: {'SHORTCUT_API_TOKEN': 't'}), \
                 mock.patch.object(urllib.request, 'urlopen', side_effect=AssertionError('posted')), \
                 contextlib.redirect_stdout(io.StringIO()) as buf, self.assertRaises(SystemExit):
             kickoff.cmd_comment(types.SimpleNamespace(story_id='5', parent=None, body_file=self.body, approved_at=None))

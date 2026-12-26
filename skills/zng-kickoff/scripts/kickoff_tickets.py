@@ -7,7 +7,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-import kickoff
+import kickoff_core
 import kickoff_writes
 
 
@@ -15,10 +15,10 @@ import kickoff_writes
 
 def search_capped(token, query, cap=100):
     """(hits, truncated): truncated when the walk stopped at `cap` with a next page still on offer."""
-    url = f'{kickoff.API}/search/stories?' + urllib.parse.urlencode({'query': query, 'page_size': 25})
+    url = f'{kickoff_core.API}/search/stories?' + urllib.parse.urlencode({'query': query, 'page_size': 25})
     out = []
     while url and len(out) < cap:
-        r = kickoff.api_get(url, token)
+        r = kickoff_core.api_get(url, token)
         out += r['data']
         url = ('https://api.app.shortcut.com' + r['next']) if r.get('next') else None
     return out, bool(url)
@@ -34,30 +34,30 @@ def warn_if_truncated(truncated, cap):
 
 
 def cmd_tickets(_):
-    token = kickoff.env()['SHORTCUT_API_TOKEN']
-    states, members = kickoff.state_names(token), kickoff.member_names(token)
-    cutoff = (kickoff.now_utc() - dt.timedelta(days=kickoff.TICKET_MAX_AGE_DAYS)).strftime('%Y-%m-%d')
-    queries = [f'owner:{o} !is:archived is:unstarted' for o in kickoff.PICKUP_OWNERS]
+    token = kickoff_core.env()['SHORTCUT_API_TOKEN']
+    states, members = kickoff_core.state_names(token), kickoff_core.member_names(token)
+    cutoff = (kickoff_core.now_utc() - dt.timedelta(days=kickoff_core.TICKET_MAX_AGE_DAYS)).strftime('%Y-%m-%d')
+    queries = [f'owner:{o} !is:archived is:unstarted' for o in kickoff_core.PICKUP_OWNERS]
     queries += [f'title:{t} !is:archived is:unstarted created:{cutoff}..*' for t in ('FE', '"Web App"', 'Frontend')]
     seen, owner_hits = {}, set()
     for i, q in enumerate(queries):
         try:
             for s in search(token, q):
                 seen[s['id']] = s
-                if i < len(kickoff.PICKUP_OWNERS):
+                if i < len(kickoff_core.PICKUP_OWNERS):
                     owner_hits.add(s['id'])
         except urllib.error.HTTPError as e:
             print(f'query failed ({e.code}): {q}')
-    dismissed = kickoff.load('tickets.json', {})
+    dismissed = kickoff_core.load('tickets.json', {})
     shown = hidden = 0
     for s in sorted(seen.values(), key=lambda s: s['created_at'], reverse=True):
-        if states.get(s['workflow_state_id']) not in kickoff.UNSTARTED_STATES or s['created_at'][:10] < cutoff:
+        if states.get(s['workflow_state_id']) not in kickoff_core.UNSTARTED_STATES or s['created_at'][:10] < cutoff:
             continue
         owners = [members.get(o) for o in s['owner_ids']]
         name = s['name']
         if 'Implement BE' in name or name.startswith('BE:'):
             continue
-        if s['id'] not in owner_hits and not kickoff.FE_TITLE.search(name):
+        if s['id'] not in owner_hits and not kickoff_core.FE_TITLE.search(name):
             continue
         d = dismissed.get(str(s['id']))
         if d and s['updated_at'] <= d['updated_at']:
@@ -71,18 +71,18 @@ def cmd_tickets(_):
 
 def cmd_mine(args):
     """Read-only: the dev's own stories in one workflow state, oldest update first."""
-    token = kickoff.env()['SHORTCUT_API_TOKEN']
-    states = kickoff.state_names(token)
+    token = kickoff_core.env()['SHORTCUT_API_TOKEN']
+    states = kickoff_core.state_names(token)
     wanted = args.state.strip()
     if wanted not in states.values():
         kickoff_writes.fail(f'no workflow state named {wanted!r}. Known names: {", ".join(sorted(set(states.values())))}')
     # state: is a fuzzy server-side filter, so the state name and owner are re-checked locally.
-    found, truncated = search_capped(token, f'owner:{kickoff.DEV_MENTION} !is:archived state:"{wanted}"', cap=500)
+    found, truncated = search_capped(token, f'owner:{kickoff_core.DEV_MENTION} !is:archived state:"{wanted}"', cap=500)
     warn_if_truncated(truncated, 500)
-    hits = [s for s in found if states.get(s['workflow_state_id']) == wanted and kickoff.DEV_UUID in s['owner_ids']]
+    hits = [s for s in found if states.get(s['workflow_state_id']) == wanted and kickoff_core.DEV_UUID in s['owner_ids']]
     for s in sorted(hits, key=lambda s: s['updated_at']):
         print(f"#{s['id']} {s['updated_at'][:10]} | {s['name']}")
-    print(f'{len(hits)} stories owned by {kickoff.DEV_MENTION} in {wanted}')
+    print(f'{len(hits)} stories owned by {kickoff_core.DEV_MENTION} in {wanted}')
 
 
 # ---------------------------------------------------------------- eligible
@@ -96,7 +96,7 @@ TESTING_STATE_ID = 500018257
 DONE_STATE_IDS = {500018258, 500019415}
 # Testing -> Ready for deploy is QA passing (a "started" state in refs/shortcut-api.md, so not in DONE_STATE_IDS).
 NOT_A_BOUNCE_STATE_IDS = DONE_STATE_IDS | {TESTING_STATE_ID, 500018659}
-ELIGIBLE_STATES = kickoff.UNSTARTED_STATES
+ELIGIBLE_STATES = kickoff_core.UNSTARTED_STATES
 # One /history call per eligible row: capped and paced so a big backlog cannot hammer the API.
 HISTORY_MAX_CALLS = 40
 HISTORY_PAUSE_S = 0.25
@@ -124,7 +124,7 @@ def repo_of(story):
         return 'zng-admin'
     if re.search(r'biller|partner portal', name):
         return 'zng-biller'
-    return 'zng-app' if kickoff.FE_TITLE.search(story['name']) else 'unknown'
+    return 'zng-app' if kickoff_core.FE_TITLE.search(story['name']) else 'unknown'
 
 
 def bucket_of(story):
@@ -183,11 +183,11 @@ def blocked_hint(comments):
 
 def cmd_eligible(_):
     """Read-only: the dev's pickable stories (Backlog / To Do, not blocked, not BE-only), counted by repo and bucket."""
-    token = kickoff.env()['SHORTCUT_API_TOKEN']
-    states, members = kickoff.state_names(token), kickoff.member_names(token)
-    found, truncated = search_capped(token, f'owner:{kickoff.DEV_MENTION} !is:archived is:unstarted', cap=500)
+    token = kickoff_core.env()['SHORTCUT_API_TOKEN']
+    states, members = kickoff_core.state_names(token), kickoff_core.member_names(token)
+    found, truncated = search_capped(token, f'owner:{kickoff_core.DEV_MENTION} !is:archived is:unstarted', cap=500)
     warn_if_truncated(truncated, 500)
-    hits = [s for s in found if kickoff.DEV_UUID in s['owner_ids'] and states.get(s['workflow_state_id']) in ELIGIBLE_STATES]
+    hits = [s for s in found if kickoff_core.DEV_UUID in s['owner_ids'] and states.get(s['workflow_state_id']) in ELIGIBLE_STATES]
     rows, excluded, history_calls, unchecked = [], {}, 0, 0
     for s in sorted(hits, key=lambda s: s['updated_at'], reverse=True):
         why = exclusion_of(s)
@@ -202,12 +202,12 @@ def cmd_eligible(_):
                 time.sleep(HISTORY_PAUSE_S)
             history_calls += 1
             try:
-                bounce = bounced_at(kickoff.api_get(f"/stories/{s['id']}/history", token))
+                bounce = bounced_at(kickoff_core.api_get(f"/stories/{s['id']}/history", token))
             except (urllib.error.HTTPError, OSError):
                 pass
-        comments = kickoff.live_comments(s)
+        comments = kickoff_core.live_comments(s)
         last = comments[-1] if comments else None
-        waiting = last and last.get('author_id') != kickoff.DEV_UUID
+        waiting = last and last.get('author_id') != kickoff_core.DEV_UUID
         rows.append({'id': s['id'], 'repo': repo_of(s), 'bucket': bucket_of(s), 'bounce': bounce})
         flags = []
         if bounce:
@@ -234,24 +234,24 @@ def cmd_eligible(_):
 
 
 def cmd_ticket_dismiss(args):
-    token = kickoff.env()['SHORTCUT_API_TOKEN']
-    dismissed = kickoff.load('tickets.json', {})
+    token = kickoff_core.env()['SHORTCUT_API_TOKEN']
+    dismissed = kickoff_core.load('tickets.json', {})
     for sid_ in args.story_ids:
-        s = kickoff.api_get(f'/stories/{sid_}', token)
-        dismissed[str(sid_)] = {'updated_at': s['updated_at'], 'reason': args.reason, 'at': kickoff.iso(kickoff.now_utc())}
-    kickoff.save('tickets.json', dismissed)
+        s = kickoff_core.api_get(f'/stories/{sid_}', token)
+        dismissed[str(sid_)] = {'updated_at': s['updated_at'], 'reason': args.reason, 'at': kickoff_core.iso(kickoff_core.now_utc())}
+    kickoff_core.save('tickets.json', dismissed)
     print(f'dismissed: {", ".join(args.story_ids)} ({args.reason})')
 
 
 def cmd_ticket_undismiss(args):
     # State file only: undoing a mistaken dismissal must not need the token or the network.
-    dismissed = kickoff.load('tickets.json', {})
+    dismissed = kickoff_core.load('tickets.json', {})
     for sid_ in args.story_ids:
         if dismissed.pop(str(sid_), None) is None:
             print(f'not dismissed: {sid_}')
         else:
             print(f'undismissed: {sid_}')
-    kickoff.save('tickets.json', dismissed)
+    kickoff_core.save('tickets.json', dismissed)
 
 
 SENTRY_DISPOSITIONS = ('fixed', 'wont-fix', 'blocked-upstream', 'noise')
@@ -259,12 +259,12 @@ SENTRY_DISPOSITIONS = ('fixed', 'wont-fix', 'blocked-upstream', 'noise')
 
 def cmd_sentry_disposition(args):
     # Same file Invoke-SentryTriage.ps1 reads (scripts/SentryState.ps1, Get-SentryDispositionPath).
-    store = kickoff.load('sentry.json', {})
+    store = kickoff_core.load('sentry.json', {})
     for pair in args.issues:
         issue_id, sep, count = pair.partition(':')
         if not sep or not issue_id.isdigit() or not count.isdigit():
             sys.exit(f'bad issue spec {pair!r}: expected <numeric issue id>:<event count now>')
         store[issue_id] = {'disposition': args.disposition, 'count': int(count),
-                           'reason': args.reason or '', 'at': kickoff.iso(kickoff.now_utc())}
-    kickoff.save('sentry.json', store)
+                           'reason': args.reason or '', 'at': kickoff_core.iso(kickoff_core.now_utc())}
+    kickoff_core.save('sentry.json', store)
     print(f'sentry disposition {args.disposition}: {", ".join(args.issues)}')
