@@ -12,7 +12,8 @@ import re
 import sys
 from pathlib import Path
 
-# Census of every top-level key across all 83 SKILL.md files, taken 2026-08-20.
+# Census of every top-level key across the 83 SKILL.md files that existed on 2026-08-20 (the
+# skill count has changed since; the keys below are what matters, not the number).
 # Counts: name(83) description(83) disable-model-invocation(50) argument-hint(38)
 # references(2) license(1) allowed-tools(1) version(1) user-invocable(1).
 # context/agent/background are not from that census: they were read out of the

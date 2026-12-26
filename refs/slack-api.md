@@ -4,9 +4,9 @@ Canonical reference for every Slack caller (currently `slack-priorities`). Fix d
 
 ## Auth - session token + cookie, not a bot token
 
-The dev has no installed Slack app, so callers reuse the dev's own **browser session**: an `xoxc-...` token plus the `d` session cookie. Same copy-as-cURL trick `shortcut-priorities` uses for its SID. Both halves are required: the `xoxc` token alone returns `not_authed`; it is only valid paired with the cookie from the same session.
+The dev has no installed Slack app, so callers reuse the dev's own **browser session**: an `xoxc-...` token plus the `d` session cookie. Both halves are required: the `xoxc` token alone returns `not_authed`; it is only valid paired with the cookie from the same session.
 
-Cached in `~/.claude/.env`:
+Cached in `~/.claude/.env`. This is deliberately NOT the API-token broker path of the global `CLAUDE.md` token rule: that rule and the broker cover named services (Shortcut, Linear, Trello, Figma, Clockify, Hubstaff), and as of 2026-12-26 `hooks/_broker_calls.py` has no Slack entry, so there is no `api_read` route for a Slack session token and cookie pair. Skills read this file in-process and never echo it. Move Slack onto the broker if the Conductor repo adds a Slack service.
 
 - `SLACK_XOXC`: the `xoxc-...` token (the request's `token` form field, or an `Authorization: Bearer` header).
 - `SLACK_D_COOKIE`: the `d` cookie **value** (starts `xoxd-...`), URL-encoded exactly as the browser sends it in `-b 'd=...'`. Store the value only, not the `d=` prefix.
