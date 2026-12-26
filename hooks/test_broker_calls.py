@@ -532,4 +532,24 @@ expect("shortcut-raw-write-guard: a bulk story create is left to the create guar
 expect("shortcut-raw-write-guard: an unreadable body on a comment POST is not a ceiling matter",
        raw_code(cmd("shortcut", "/api/v3/stories/12/comments", "-X POST -d @/nonexistent/b.json")) == 0)
 
+# Every case above calls the guard directly; the guard is inert for the broker tool unless its
+# settings.json PreToolUse matcher also names that tool.
+import re  # noqa: E402
+
+SETTINGS = json.loads((HOOKS.parent / "settings.json").read_text(encoding="utf-8"))
+
+
+def matchers_for(script):
+    return [e.get("matcher", "") for e in SETTINGS["hooks"]["PreToolUse"]
+            if any(script in h.get("command", "") for h in e.get("hooks", []))]
+
+
+for script in ("shortcut-create-guard.py", "linear-create-guard.py", "linear-update-guard.py",
+               "outbound-verify-guard.py", "shortcut-raw-write-guard.py"):
+    found = matchers_for(script)
+    expect(f"settings.json: the {script} matcher fires for {WRITE}",
+           bool(found) and any(re.fullmatch(m, WRITE) for m in found))
+    expect(f"settings.json: the {script} matcher still fires for Bash",
+           bool(found) and any(re.fullmatch(m, "Bash") for m in found))
+
 sys.exit(_testlib.summarize(fails))
