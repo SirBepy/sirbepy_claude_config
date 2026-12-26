@@ -1,5 +1,13 @@
 # Tauri Project Structure Spec
 
+## Scope: which rules bind
+
+This file is the **greenfield scaffold** (vanilla TS + lit-html + plain CSS). Which parts bind depends on the repo in front of you:
+
+- **Binds everywhere (any Tauri repo, forks included):** "Process boundaries", "Rust module rules" (domain folders, 2018-style modules, the ~300-line split rule), "Rust→TS type generation" and "Never move".
+- **Binds only when the frontend already is vanilla TS + lit-html** (`lit-html` in `package.json`, views under `src/views/`): "Setup", the frontend half of "Folder structure" and "File placement", "Frontend view pattern", "Styling rules", "Shared utilities".
+- **Does not bind a React/Svelte/Vue (or any other framework) fork.** Follow its established layout (e.g. React: `src/components/`, `src/lib/<domain>/`, store modules, utility-class styling) and only flag problems against that layout's own conventions. Never file "move formatters to `src/shared`" or "wrap the view in lit-html" findings against it. Treat a fork's frontend as established when it has a framework dependency (`react`, `svelte`, `vue`) in `package.json`.
+
 ## Setup
 
 Tauri 2 app with Rust backend and vanilla TypeScript frontend. Bundler: **Vite**. Templating: **lit-html**. Styling: **plain `.css` files per feature**. Rust→TS types: **ts-rs**.
