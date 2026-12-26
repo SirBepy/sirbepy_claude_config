@@ -13,7 +13,7 @@ disable-model-invocation: true
 Nothing runs here: the invocation itself is the switch. The Conductor daemon scans this chat's
 transcript for a `Skill` call to `auto-respawn` (or the typed `/auto-respawn` command), and once
 it finds one, every turn after the chat passes 150k tokens carries a "Context cap" note
-(`claude_usage_in_taskbar/src-tauri/src/daemon/hooks_server/context_cap.rs`). Chats that never
+(`claude_conductor/src-tauri/src/daemon/hooks_server/context_cap.rs`). Chats that never
 ran this skill never see the note.
 
 Use it only for long-running listener or hub chats (e.g. mc_plugins_tag's Player Claude) that

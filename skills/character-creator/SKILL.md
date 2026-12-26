@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # /character-creator
 
-> Scaffold character bundles (icon + per-event sound slots) for the user's claude_usage_in_taskbar Tauri app. Game-centric by default: one game = many characters built in one batch.
+> Scaffold character bundles (icon + per-event sound slots) for the user's claude_conductor Tauri app. Game-centric by default: one game = many characters built in one batch.
 
 ## Usage
 

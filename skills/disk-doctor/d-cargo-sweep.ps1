@@ -15,7 +15,7 @@
 #   C  debug\deps\*.rcgu.o older than -ObjDays (default 7). Codegen-unit object files that cargo does
 #      not track in .fingerprint; rustc regenerates them from the incremental cache. Rebuild cost only.
 #   D  superseded variants of OUR OWN test/lib binaries in debug\deps: for each crate named in
-#      claude_usage_in_taskbar\src-tauri\tests\*.rs (plus the four conductor crates), every
+#      claude_conductor\src-tauri\tests\*.rs (plus the four conductor crates), every
 #      <crate>-<hash>.{pdb,exe,d,o} whose hash is not the newest for that crate and whose newest
 #      artifact is older than -ObjDays. The newest hash that has an .exe or .pdb is kept too, so a
 #      later metadata-only hash cannot cost the crate its only runnable binary.

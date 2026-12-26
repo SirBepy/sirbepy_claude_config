@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // /context-left - report remaining context window for the CURRENT claude session.
 // PRIMARY: the daemon's authoritative /context endpoint (single source of truth,
-// shared with the claude_usage_in_taskbar app chip - fix the math in ONE place).
+// shared with the claude_conductor app chip - fix the math in ONE place).
 // FALLBACK: self-compute from this session's own transcript when the daemon is
 // unreachable (covers non-daemon instances and pre-endpoint daemon binaries).
 // No network beyond localhost, read-only.
