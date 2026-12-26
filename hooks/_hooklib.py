@@ -417,6 +417,9 @@ def without_inert_heredoc_bodies(command: str) -> str:
         receiver = basename(words[0]).removesuffix(".exe").lower() if words else ""
         if receiver not in _INERT_HEREDOC_RECEIVERS or re.search(r"[|>&;`]|\$\(", after):
             continue
+        # An unquoted tag lets the shell expand `$(...)` and backticks in the body, which RUN there.
+        if not re.search(r"<<-?\s*['\"\\]", first_line) and re.search(r"\$\(|`", m.group(0)[len(first_line):]):
+            continue
         out.append(command[cursor:m.start()] + first_line)
         cursor = m.end()
     return "".join(out) + command[cursor:]

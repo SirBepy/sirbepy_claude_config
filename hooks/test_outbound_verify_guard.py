@@ -771,6 +771,8 @@ def check_kickoff_e2e() -> bool:
             {"command": f"git commit -m \"$(cat <<'EOF'\npython {bare} comment 1 --body-file {path}\nEOF\n)\""}, []) == 0))
         results.append(("a cat heredoc fed to bash still runs the call", run_hook(
             {"command": f"cat <<'EOF' | bash\npython {bare} comment 1 --body-file {path}\nEOF"}, []) == 2))
+        results.append(("an unquoted cat heredoc runs the $(...) call in its body", run_hook(
+            {"command": f"cat <<EOF\n$(python {bare} comment 1 --body-file {path})\nEOF"}, []) == 2))
     ok = True
     for label, passed in results:
         ok = _testlib.report(passed, f"kickoff e2e: {label}") and ok
