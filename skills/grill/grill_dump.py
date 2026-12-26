@@ -1,7 +1,7 @@
 """Data dump and mechanical checks for /grill (spec: the skill's SKILL.md and suspect.md).
 
 Subcommands:
-  dump            writes chats/clusters/complaints/git/phase0/sources JSONL plus summary.md into --out
+  dump            writes chats/clusters/complaints/git/phase0/sources/todos/goal JSONL plus summary.md into --out
   check-receipts  verifies every candidate's receipt quote is really on its file:line
   gate            checks the main chat's L2 rows before refuters run
   cost            prints one cost line for a session and its subagents, writes nothing
@@ -51,6 +51,7 @@ CAPS = {"chats": 20, "clusters": EXAMINE_CAP, "complaints": 20, "git": 15, "logs
 # chats, helper processes, plain CLI chats). Counting those as `main` put 499 chats in the main
 # bucket of claude_usage_in_taskbar on 2026-11-12, when only 5 were real main chats.
 KINDS = ("main", "sub-with-card", "sub-without-card", "other")
+OTHER_STARTS = ("gate", "scheduled", "brief", "command", "plain")
 
 # Card asks that are logistics, not product calls. On 2026-11-12 these took devil slots in
 # claude_usage_in_taskbar ("May Claude edit that one file?", "Which of these lifts should
@@ -67,6 +68,20 @@ NOISE_REGEXES = (
         r"|\S+\.(rs|ts|js|mjs|cjs|py|md|json|toml|ps1|sh|css|html)\b)",
         re.IGNORECASE)),
     ("lift", re.compile(r"\bwhich of these lifts\b", re.IGNORECASE)),
+    # Operational asks: when to release, which lane or queue runs next, which chat Joe meant.
+    # Round 1 (2026-11-13) found 8-11 of taskbar's clusters 26-40 were these. Same heuristic
+    # limit as above: a misfiled product call is ranked last and listed, never hidden.
+    ("release-timing", re.compile(
+        r"\b(release|publish|deploy)\w*\b[^?]*\b(now|today|tonight|tomorrow|later|this week|next week|"
+        r"wait|hold off|after|before|first)\b"
+        r"|\bwhen (should|shall|do you want)\b[^?]*\b(release|publish|deploy|push)", re.IGNORECASE)),
+    ("scheduling", re.compile(
+        r"\b(which|what) (lane|queue|batch|todo)s?\b[^?]*\b(first|next|now|start|run|order)\b"
+        r"|\b(start|spawn|run|queue|schedule)\b[^?]*\b(lane|queue|batch)s?\b[^?]*\b(now|next|first|after|later|tonight)\b",
+        re.IGNORECASE)),
+    ("clarification", re.compile(
+        r"\bwhich (chat|session|sub|thread|one) (do you|did you|you) (mean|meant)\b|\bdo you mean\b"
+        r"|\bwhich (chat|session|sub|thread)\b[^?]*\b(mean|meant|refer)", re.IGNORECASE)),
 )
 
 # Tools whose string inputs become another chat's user turn (a respawn brief, a scheduled
@@ -203,12 +218,12 @@ def parse_decisions(text, path):
     entries = []
     cur = None
     field = None
-    for line in text.replace("\r\n", "\n").split("\n"):
+    for lineno, line in enumerate(text.replace("\r\n", "\n").split("\n"), 1):
         line = line.rstrip("\r")
         m = _HEADER.match(line)
         if m:
             cur = {"n": int(m.group(1)), "kind": m.group(2), "date": m.group(3),
-                   "label": m.group(4).strip(), "fields": {}}
+                   "label": m.group(4).strip(), "fields": {}, "lines": {}}
             entries.append(cur)
             field = None
             continue
@@ -218,6 +233,7 @@ def parse_decisions(text, path):
         if m:
             field = m.group(1)
             cur["fields"][field] = [m.group(2)]
+            cur["lines"][field] = lineno
             continue
         if field and (line.startswith("  ") or line.startswith("\t")):
             cur["fields"][field].append(line[2:] if line.startswith("  ") else line[1:])
@@ -231,7 +247,8 @@ def parse_decisions(text, path):
         out.append({
             "n": e["n"], "kind": e["kind"], "date": e["date"], "label": e["label"],
             "sub": f.get("Sub") or None, "question": f.get("Question", ""),
-            "answer": f.get("Answer", ""), "decided": f.get("Decided", ""),
+            "answer": f.get("Answer", ""), "answer_line": e["lines"].get("Answer"),
+            "decided": f.get("Decided", ""),
             "ruled_out": f.get("Ruled out", ""), "superseded": "Closed by" in f,
             "ref": f"{path}#D{e['n']}",
         })
@@ -404,10 +421,38 @@ def _token_groups(es):
     return [g["entries"] for g in groups]
 
 
+def _overlap(a, b, min_shared=2, ratio=0.5):
+    """Two token sets about the same subject: enough shared words, and they cover half of the
+    smaller set. Lexical only, so a paraphrase with no common word is missed and two unrelated
+    items sharing a product term can match; callers list matches as evidence, never as proof."""
+    small = min(len(a), len(b))
+    shared = len(a & b)
+    return bool(small) and shared >= min_shared and shared / small >= ratio
+
+
+def _entry_tokens(e):
+    return _tokens(f"{e.get('question', '')} {e.get('answer', '')}")
+
+
+def _reasks(es, thread):
+    """A later round that asks the same subject again. A sub's next card is usually a new
+    question (round 1 found 'outcome' right on 3 of 43 clusters when any later round counted),
+    so a thread needs word overlap with its first call; a loose group was already built from
+    word overlap."""
+    if len(es) < 2:
+        return False
+    if thread is None:
+        return True
+    first = _entry_tokens(es[0])
+    return any(_overlap(_entry_tokens(x), first) for x in es[1:])
+
+
 def _cluster_record(es, scope, today, thread):
     d0 = es[0]["date"]
     revisits = len(es) - 1
     age = (today - date.fromisoformat(d0)).days
+    reversed_ = any(x.get("superseded") for x in es)
+    why = "reask" if _reasks(es, thread) else ("closed" if reversed_ else None)
     return {
         "id": es[0]["ref"], "scope": scope, "rank": 0, "size": len(es), "revisits": revisits,
         "reversed": any(x.get("superseded") for x in es), "examined": False,
@@ -415,7 +460,10 @@ def _cluster_record(es, scope, today, thread):
         "source": "card" if any(x.get("source", "card") == "card" for x in es) else es[0].get("source"),
         "noise": es[0].get("noise"), "thread": thread,
         "first_date": d0, "last_date": max(x["date"] for x in es), "age_days": age,
-        "basis_hint": "reasoning" if age < FRESH_DAYS and revisits == 0 else "outcome",
+        # `outcome` only with evidence of one: a re-ask or a `Closed by` here, a complaint or commit
+        # linked later by link_outcomes. Everything else is judged on its reasoning at the time.
+        "basis_hint": "outcome" if why else "reasoning", "basis_why": why, "outcome_links": [],
+        "later_entries": [],
         "entries": [{"source": x.get("source", "card"), "ref": x["ref"], "date": x["date"],
                      "question": x.get("question", ""), "answer": x.get("answer", ""),
                      "superseded": bool(x.get("superseded"))} for x in es],
@@ -481,6 +529,155 @@ def cluster(entries, include_refs=(), cap=EXAMINE_CAP, today=None):
                     q.pop(0)["examined"] = True
                     marked += 1
     return built
+
+
+def _cluster_tokens(c):
+    toks = set()
+    for e in c["entries"]:
+        toks |= _entry_tokens(e)
+    return toks
+
+
+def decision_pool(decision_entries):
+    """Every decisions-log entry, of any date and kind, as a later-entry candidate: a call is
+    often undone by a finish entry or a card in another sub's log."""
+    pool = []
+    for e in decision_entries:
+        if e["kind"] == "card":
+            text = f"{e['question']} {e['answer']}"
+        else:
+            text = f"{e['label']} {e['decided']} {e['ruled_out']}"
+        pool.append({"source": "decisions-log", "ref": e["ref"], "date": e["date"], "kind": e["kind"],
+                     "text": " ".join(text.split()), "scope": None})
+    return pool
+
+
+def attach_later_entries(clusters, pool, cap=5):
+    """Fill `later_entries` of every examined cluster: pool items dated on or after the call,
+    not part of the cluster, that share at least 3 words and half of their own words with it.
+    The match is lexical, so an undo phrased in other words is missed and an unrelated item
+    that reuses the product's terms can appear; the ruling reads them as evidence to weigh.
+    A doc line only matches a cluster of its own scope; log entries match any scope."""
+    for p in pool:
+        p.setdefault("tokens", _tokens(p["text"]))
+    for c in clusters:
+        if not c["examined"]:
+            continue
+        own = {_norm_ref(e["ref"]) for e in c["entries"]}
+        toks = _cluster_tokens(c)
+        found = []
+        for p in pool:
+            if p["date"] < c["first_date"] or _norm_ref(p["ref"]) in own:
+                continue
+            if p.get("scope") not in (None, c["scope"]) or not _overlap(p["tokens"], toks, min_shared=3):
+                continue
+            found.append((len(p["tokens"] & toks), p))
+        found.sort(key=lambda x: (-x[0], x[1]["date"], _ref_key(x[1]["ref"])))
+        c["later_entries"] = [{"source": p["source"], "ref": p["ref"], "date": p["date"], "kind": p["kind"],
+                               "shared_words": n, "text": p["text"][:240]} for n, p in found[:cap]]
+
+
+def link_outcomes(clusters, complaints, commits_by_scope):
+    """Mark a cluster `outcome` when a complaint or a commit after the call is about it. Same
+    lexical match as attach_later_entries; a complaint typed inside the cluster's own card
+    answer never links to itself."""
+    for c in clusters:
+        toks = _cluster_tokens(c)
+        own = {_norm_ref(e["ref"]) for e in c["entries"]}
+        links = []
+        for h in complaints:
+            if h.get("scope") != c["scope"] or (h.get("ts") or "")[:10] < c["first_date"]:
+                continue
+            if h.get("ref") and _norm_ref(h["ref"]) in own:
+                continue
+            if _overlap(_tokens(h["text"]), toks):
+                links.append({"kind": "complaint", "ref": f"{h['file']}:{h['line']}",
+                              "date": (h.get("ts") or "")[:10], "text": h["text"][:120]})
+        for cm in commits_by_scope.get(c["scope"], ()):
+            day = cm["date"].date().isoformat() if cm["date"] else ""
+            if day < c["first_date"]:
+                continue
+            subject = re.sub(r"^[A-Z]+:\s*", "", cm["subject"])
+            if _overlap(_tokens(subject), toks):
+                links.append({"kind": "commit", "ref": cm["sha"][:7], "date": day, "text": cm["subject"][:120]})
+        if links:
+            c["outcome_links"] = links[:5]
+            if not c["basis_why"]:
+                c["basis_why"] = links[0]["kind"]
+                c["basis_hint"] = "outcome"
+
+
+def drop_digest_duplicates(digest_entries, card_entries):
+    """Digest lines whose call is already a card answer of the same chat, split into (kept,
+    dropped). A `Joe:` digest line restates a card answer Joe gave in that chat, and examining
+    both put one call in 4 of rodge's 5 digest slots twice. Matching is lexical: the line's words
+    must be at least half contained in the card's question and answer words."""
+    by_chat = {}
+    for e in card_entries:
+        for chat in e.get("chats", ()):
+            by_chat.setdefault(chat, []).append(_entry_tokens(e))
+    kept, dropped = [], []
+    for d in digest_entries:
+        words = _tokens(re.sub(r"^joe:\s*", "", d["answer"], flags=re.IGNORECASE))
+        dup = bool(d.get("session")) and any(
+            len(words & t) >= 2 and len(words & t) / len(words) >= 0.5 for t in by_chat.get(d["session"], ()))
+        (dropped if dup else kept).append(d)
+    return kept, dropped
+
+
+def card_answer_complaints(entries, claude_texts=None):
+    """The complaint scan over Joe's own card answers (decisions logs). A complaint typed into a
+    sub's card never appears as a plain user turn in any transcript the other scan reads. Option
+    labels Claude wrote on the card are removed like any other sentence Claude wrote."""
+    hits = []
+    for e in entries:
+        if e.get("source", "card") != "card":
+            continue
+        words = joe_words(e["answer"], claude_texts)
+        cats = [i for i, rx in enumerate(COMPLAINT_REGEXES, 1) if rx.search(words)]
+        if cats:
+            path = str(e["ref"]).rpartition("#")[0]
+            hits.append({"session": e.get("owner") or Path(path).name, "scope": e["scope"], "file": path,
+                         "line": e.get("answer_line") or 1, "categories": cats, "text": words[:200],
+                         "ts": e["date"], "source": "card-answer", "ref": e["ref"]})
+    return hits
+
+
+def first_user_text(path):
+    """The chat's first real user turn as text, or None."""
+    for line in iter_lines(path):
+        if '"user"' not in line:
+            continue
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(r, dict) or r.get("type") != "user" or r.get("isMeta") or r.get("isSidechain"):
+            continue
+        msg = r.get("message")
+        c = msg.get("content") if isinstance(msg, dict) else None
+        if isinstance(c, list):
+            c = " ".join(b.get("text", "") for b in c if isinstance(b, dict) and b.get("type") == "text")
+        if isinstance(c, str) and c.strip():
+            return ZERO_WIDTH.sub("", c).strip()
+    return None
+
+
+def start_kind(text):
+    """How a chat started, from its first turn: a push gate (the hand-off phrase push-gate.py
+    reads), a scheduled wake, a sub brief nobody logged (`Job:`/`Brief:`), a slash command, or a
+    plain prompt. Session metadata does not tell them apart: promptSource is `sdk` for all."""
+    if not text:
+        return "plain"
+    if "Push pipeline from step 2" in text:
+        return "gate"
+    if text.startswith("[daemon-meta]") or "[schedule" in text[:200]:
+        return "scheduled"
+    if re.match(r"(Job|Brief):", text):
+        return "brief"
+    if text.startswith("<command-"):
+        return "command"
+    return "plain"
 
 
 # ---------------------------------------------------------------- complaints
@@ -621,8 +818,9 @@ def _commit_class(subject):
     return "unclassified"
 
 
-def git_groups(repo, since):
-    """Every path group's outcome row, best first; None when `git log` cannot run there."""
+def git_commits(repo, since):
+    """The repo's commits since `since`, oldest first, each with its non-.claude changes; None
+    when `git log` cannot run there."""
     # core.quotepath=off keeps non-ASCII paths readable instead of octal-escaped.
     cmd = ["git", "-c", "core.quotepath=off", "-C", str(repo), "log", f"--since={since}",
            "--no-merges", "--no-renames", "--name-status", "--format=%H%x09%aI%x09%s"]
@@ -650,12 +848,23 @@ def git_groups(repo, since):
         if commits and len(parts) >= 2 and "/.claude/" not in "/" + parts[-1]:
             commits[-1]["changes"].append((parts[0][:1], parts[-1]))
     commits.reverse()  # oldest first
+    return commits
+
+
+def git_groups(repo, since, commits=None):
+    """Every path group's outcome row, best first; None when `git log` cannot run there.
+    `commits` is git_commits' result when the caller already ran it."""
+    if commits is None:
+        commits = git_commits(repo, since)
+    if commits is None:
+        return None
 
     stats = {}
 
     def g(name):
         return stats.setdefault(name, {"total": 0, "feat": 0, "fix": 0, "revert": 0, "ignored": 0,
-                                       "unclassified": 0, "links": set(), "atd": set(), "never": set()})
+                                       "unclassified": 0, "links": set(), "fixed": set(), "atd": set(),
+                                       "never": set()})
 
     for c in commits:
         c["class"] = _commit_class(c["subject"])
@@ -688,6 +897,7 @@ def git_groups(repo, since):
                 if timedelta(0) < gap <= timedelta(days=LATER_FIX_DAYS):
                     for p in c["files"] & later["files"]:
                         g(_group(p))["links"].add(f"{c['sha'][:7]}->{later['sha'][:7]}")
+                        g(_group(p))["fixed"].add(c["sha"])
 
     rows = []
     for name, s in stats.items():
@@ -695,7 +905,10 @@ def git_groups(repo, since):
                      "fix": s["fix"], "revert": s["revert"], "ignored": s["ignored"],
                      "unclassified": s["unclassified"],
                      # The lists are samples; the *_count fields are the real totals.
-                     "later_fix_count": len(s["links"]), "later_fix_links": sorted(s["links"])[:10],
+                     # later_fix_count is features with a fix inside LATER_FIX_DAYS, each once (a
+                     # count of feature-fix pairs read 1123 against 183 features in round 1);
+                     # later_fix_links keeps the pairs.
+                     "later_fix_count": len(s["fixed"]), "later_fix_links": sorted(s["links"])[:10],
                      "added_then_deleted_count": len(s["atd"]), "added_then_deleted": sorted(s["atd"])[:10],
                      "never_touched_count": len(s["never"]), "never_touched": sorted(s["never"])[:10]})
     rows.sort(key=lambda r: (-r["total"], r["group"]))
@@ -1033,22 +1246,42 @@ def gate(rows, clusters, rundir, scopes, projects_dir, allow_all_keep):
 # Where a scope writes its decisions down outside the Conductor logs. rodge keeps them in
 # docs/context, marked (Joe), (Dane) or Claude's call, and its plan in .claude/todos/PLAN.md.
 DOC_GLOBS = ("PLAN.md", "ROADMAP.md", ".claude/todos/PLAN.md", "docs/context/**/*.md",
-             "docs/adr/**/*.md", "docs/**/*decision*.md")
+             "docs/adr/**/*.md", "docs/**/*decision*.md",
+             # claude_usage_in_taskbar keeps its main design in docs/chat-dashboard-design.md.
+             "docs/**/*design*.md", "docs/**/*plan*.md", "docs/**/*roadmap*.md", "design/**/*.md",
+             "plans/**/*.md")
+_PLAN_NAME = re.compile(r"(^|[^a-z])plan([^a-z]|$)")
+_DATE = re.compile(r"\b(20\d{2}-\d{2}-\d{2})\b")
 SKIP_DIRS = frozenset(("node_modules", ".git", "target", "dist", "build", ".venv", "venv",
                        "worktrees", "__pycache__", ".next"))
 LOG_DEPTH = 3
 _MARK_NAME = re.compile(r"\(([A-Z][a-z]+)(?:, \d{4}-\d{2}-\d{2})?\)")
 _MARK_CLAUDE = re.compile(r"Claude's call")
-# Parenthesised words that are labels, not people; the marks are hints, so a short list is enough.
-_MARK_NOT_NAMES = frozenset("""Optional Note Notes This That The See Example Draft Done Old New Todo
-Wip Later Now Today Required Default Deprecated Planned Open Closed Yes No Maybe Updated Update""".split())
+# The code has no people list, so a mark counts only when the name is on this explicit list (the
+# teammates CLAUDE.md names, plus Dane from rodge's docs) or is the first word of a note in the
+# vault's People folder. Counting every capitalised word put France, Anthropic, Vertex and Opus
+# among the deciders in round 1.
+ALLOWED_PEOPLE = frozenset("Joe Dane Airion Stevan Lenar Liv Johanna".split())
+DEFAULT_PEOPLE_DIR = Path.home() / "Documents" / "ObsidianVault" / "People"
 
 
-def _doc_marks(text):
+def known_people(people_dir=None):
+    names = set(ALLOWED_PEOPLE)
+    d = Path(people_dir) if people_dir else DEFAULT_PEOPLE_DIR
+    if d.is_dir():
+        for p in d.glob("*.md"):
+            first = p.stem.split()[0] if p.stem.split() else ""
+            if first.isalpha() and first.istitle():
+                names.add(first)
+    return names
+
+
+def _doc_marks(text, people=None):
     """Who-decided markers in a decision doc, so a scout can tell Joe's calls from others'."""
+    people = known_people() if people is None else people
     names = {}
     for m in _MARK_NAME.finditer(text):
-        if m.group(1) not in _MARK_NOT_NAMES:
+        if m.group(1) in people:
             names[m.group(1)] = names.get(m.group(1), 0) + 1
     marks = dict(sorted(names.items(), key=lambda kv: (-kv[1], kv[0]))[:5])
     claude = len(_MARK_CLAUDE.findall(text))
@@ -1099,24 +1332,148 @@ def extra_log_rows(scope, folders, skip=()):
     return _log_rows(scope, logs)
 
 
-def find_sources(scope):
-    """Decision docs, in-repo logs and the code root a free scout may measure (SKILL.md lane L3)."""
-    root = Path(scope)
-    rows, seen = [], set()
-    if not root.is_dir():
-        return rows
+def app_log_folders(scope, roots=None):
+    """Log folders of the scope's app under %LOCALAPPDATA% and %APPDATA%, found by app name, for
+    a run without `--logs`. rodge's logs sit in AppData\\Local\\ai.rodge.desktop\\logs, which no
+    repo file names. A folder matches when its name, letters and digits only, contains the scope
+    folder's name; a hidden scope folder (`.claude`) and names under 4 characters are skipped,
+    since they would match unrelated folders."""
+    name = _folder_name(scope)
+    app = re.sub(r"[^a-z0-9]", "", name.lower())
+    if name.startswith(".") or len(app) < 4:
+        return []
+    if roots is None:
+        roots = [os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local"),
+                 os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")]
+    found = []
+    for base in roots:
+        b = Path(base)
+        if not b.is_dir():
+            continue
+        try:
+            kids = sorted(b.iterdir())
+        except OSError:
+            continue
+        for d in kids:
+            if d.is_dir() and app in re.sub(r"[^a-z0-9]", "", d.name.lower()) and _log_files(d, 2):
+                found.append(str(d))
+    return found
+
+
+def _doc_paths(root):
+    seen = set()
     for pat in DOC_GLOBS:
         for p in sorted(root.glob(pat)):
             rel = p.relative_to(root).parts
             if not p.is_file() or p in seen or any(part in SKIP_DIRS for part in rel[:-1]):
                 continue
             seen.add(p)
-            text = p.read_text(encoding="utf-8", errors="replace")
-            rows.append({"scope": scope, "kind": "plan" if p.name.lower() == "plan.md" else "decision-doc",
-                         "path": str(p), "bytes": len(text.encode("utf-8")), "marks": _doc_marks(text)})
+            yield p
+
+
+def _doc_kind(p):
+    name = p.name.lower()
+    if _PLAN_NAME.search(name[:-3] if name.endswith(".md") else name):
+        return "plan"
+    return "design-doc" if "design" in name else "decision-doc"
+
+
+def _last_dated(text, today):
+    """Newest YYYY-MM-DD in the text that is not in the future (a review date next year is not
+    when the doc was last updated)."""
+    days = [d for d in _DATE.findall(text) if d <= today.isoformat()]
+    return max(days) if days else None
+
+
+def dated_doc_lines(scope, today=None):
+    """Doc lines carrying a date, as later-entry candidates. A line's date is its own, else the
+    date of the closest heading above it that has one ('## 2026-11-07 re-scope')."""
+    today = today or date.today()
+    root = Path(scope)
+    out = []
+    if not root.is_dir():
+        return out
+    for p in _doc_paths(root):
+        heading_day = None
+        for n, line in enumerate(iter_lines(p), 1):
+            s = line.strip()
+            own = [d for d in _DATE.findall(s) if d <= today.isoformat()]
+            if s.startswith("#"):
+                heading_day = max(own) if own else None
+            day = max(own) if own else heading_day
+            if day and len(s) >= 20:
+                out.append({"source": "decision-doc", "ref": f"{p}:{n}", "date": day, "kind": "doc-update",
+                            "text": s[:300], "scope": scope})
+    return out
+
+
+def goal_source(scope, rows):
+    """The newest plan or doc of the scope by its newest dated line (else its mtime), with
+    PLAN.md's own date beside it, so the goal is proposed from what is current and not from a
+    stale PLAN.md (rodge's was 2 weeks old). None when the scope has no doc."""
+    docs = [r for r in rows if r["scope"] == scope and r["kind"] in ("plan", "decision-doc", "design-doc")]
+    if not docs:
+        return None
+
+    def doc_date(r):
+        return r["last_dated"] or r["modified"] or ""
+    best = max(docs, key=lambda r: (doc_date(r), r["path"]))
+    plans = [r for r in docs if Path(r["path"]).name.lower() == "plan.md"]
+    plan = max(plans, key=lambda r: (doc_date(r), r["path"])) if plans else None
+    return {"scope": scope, "path": best["path"], "kind": best["kind"], "date": doc_date(best),
+            "date_basis": "dated-line" if best["last_dated"] else "modified",
+            "plan_path": plan["path"] if plan else None, "plan_date": doc_date(plan) if plan else None}
+
+
+def find_sources(scope, today=None, people=None):
+    """Decision docs, in-repo logs and the code root a free scout may measure (SKILL.md lane L3).
+
+    Doc rows carry `last_dated` (newest dated line) and `modified`; goal_source() reads them."""
+    today = today or date.today()
+    people = known_people() if people is None else people
+    root = Path(scope)
+    rows = []
+    if not root.is_dir():
+        return rows
+    for p in _doc_paths(root):
+        text = p.read_text(encoding="utf-8", errors="replace")
+        try:
+            modified = datetime.fromtimestamp(p.stat().st_mtime, timezone.utc).strftime("%Y-%m-%d")
+        except OSError:
+            modified = None
+        rows.append({"scope": scope, "kind": _doc_kind(p), "path": str(p), "bytes": len(text.encode("utf-8")),
+                     "marks": _doc_marks(text, people), "last_dated": _last_dated(text, today),
+                     "modified": modified})
     rows += _log_rows(scope, _log_files(root, LOG_DEPTH))
     rows.append({"scope": scope, "kind": "code", "path": str(root)})
     return rows
+
+
+# ---------------------------------------------------------------- backlog
+
+_TODO_ID = re.compile(r"^([A-Za-z0-9]+-\d+)\b")
+
+
+def open_todos(scope):
+    """The scope repo's open todos (`.claude/todos/*.md`, never `done/`), so a survivor that
+    restates one can be shown as 'already a todo' instead of a new pick."""
+    d = Path(scope) / ".claude" / "todos"
+    out = []
+    if not d.is_dir():
+        return out
+    for p in sorted(d.glob("*.md")):
+        m = _TODO_ID.match(p.name)
+        if not m:
+            continue
+        title = None
+        for line in iter_lines(p):
+            t = re.match(r"^(?:title:\s*|#\s+)(.+)$", line.strip())
+            if t:
+                title = t.group(1).strip().strip("\"'")
+                break
+        out.append({"scope": str(scope), "id": m.group(1), "path": str(p),
+                    "title": title or p.stem[len(m.group(1)) + 1:].replace("-", " ")})
+    return out
 
 
 # ---------------------------------------------------------------- dump
@@ -1187,6 +1544,7 @@ def cmd_dump(args):
                 pass
             for e in parsed:
                 e["owner"] = e["sub"] or stem
+                e["chats"] = {stem, e["sub"]} - {None}
                 if e["sub"]:
                     (card_subs if e["kind"] == "card" else finish_subs).add(e["sub"])
                 all_entries.append(e)
@@ -1214,7 +1572,8 @@ def cmd_dump(args):
         kind_of_noise = card_noise(e["question"])
         entries.append({"source": "card", "ref": e["ref"], "date": e["date"], "question": e["question"],
                         "answer": e["answer"], "superseded": e["superseded"], "scope": sc,
-                        "sub": e["sub"], "label": e["label"], "noise": kind_of_noise})
+                        "sub": e["sub"], "label": e["label"], "noise": kind_of_noise,
+                        "owner": e["owner"], "chats": e["chats"], "answer_line": e["answer_line"]})
     # The daemon only appends, so a log changed in the window holds an entry dated in it.
     if logs_touched and not in_window_entries:
         warnings.append(f"{logs_touched} decisions log(s) changed in the window but no entry in the window "
@@ -1222,6 +1581,7 @@ def cmd_dump(args):
 
     # Digest "Decided" lines are Claude's after-job notes; only a line marked "Joe:" is Joe's call.
     claude_lines = 0
+    digest_entries = []
     if digests_dir.is_dir():
         for f in sorted(digests_dir.glob("*.md")):
             d = parse_digest(f.read_text(encoding="utf-8", errors="replace"))
@@ -1241,8 +1601,12 @@ def cmd_dump(args):
                 if not piece.lower().startswith("joe:"):
                     claude_lines += 1
                     continue
-                entries.append({"source": "digest", "ref": f"{f}#{i}", "date": d["date"],
-                                "question": d["title"], "answer": piece, "superseded": False, "scope": sc})
+                digest_entries.append({"source": "digest", "ref": f"{f}#{i}", "date": d["date"],
+                                       "question": d["title"], "answer": piece, "superseded": False,
+                                       "scope": sc, "session": d["session"]})
+    cards_only = list(entries)
+    kept_digest, dup_digest = drop_digest_duplicates(digest_entries, cards_only)
+    entries.extend(kept_digest)
 
     include = []
     for item in [x.strip() for x in (args.include_refs or "").split(",") if x.strip()]:
@@ -1273,7 +1637,9 @@ def cmd_dump(args):
         chats.append({"session": uuid, "scope": sc, "kind": kind, "first_ts": u["first_ts"],
                       "last_ts": u["last_ts"], "wall_s": _round(u["wall_s"]), "input": u["input"],
                       "cache_write": u["cache_write"], "cache_read": u["cache_read"], "output": u["output"],
-                      "input_equiv": _round(u["input_equiv"])})
+                      "input_equiv": _round(u["input_equiv"]),
+                      # `other` held 80% of spend with no breakdown in round 1; the first turn says how it began.
+                      "start": start_kind(first_user_text(path)) if kind == "other" else None})
         scanned.append((uuid, path, sc, kind))
 
     # Every in-window transcript, not just in-scope ones: a ~/.claude chat can spawn or respawn
@@ -1291,6 +1657,7 @@ def cmd_dump(args):
         # Subs talk to their main chat, not to Joe; every other chat may carry Joe's own turns.
         if kind in ("main", "other"):
             complaints.extend(complaint_hits(str(path), sc, start, now, uuid in stems, claude_texts))
+    complaints.extend(card_answer_complaints(cards_only, claude_texts))
 
     chats.sort(key=lambda c: (-c["input_equiv"], c["session"]))
     per_session = {}
@@ -1303,8 +1670,11 @@ def cmd_dump(args):
     git_rows = []
     git_cut = 0
     since = start.strftime("%Y-%m-%dT00:00:00")
+    commits_by_scope = {}
     for sc in scopes:
-        groups = git_groups(sc, since)
+        commits = git_commits(sc, since)
+        groups = git_groups(sc, since, commits) if commits is not None else None
+        commits_by_scope[sc] = commits or []
         if groups is None:
             warnings.append(f"git log failed for {sc}; L4 has no rows for it")
             continue
@@ -1315,7 +1685,15 @@ def cmd_dump(args):
     for d in extra_logs:
         if not Path(d).is_dir():
             warnings.append(f"--logs {d} is not a folder")
-    sources = [row for sc in scopes for row in find_sources(sc)]
+    people = known_people()
+    sources = [row for sc in scopes for row in find_sources(sc, now.date(), people)]
+    # Without --logs, each scope's app log folders are found by app name under AppData.
+    if not extra_logs:
+        for sc in scopes:
+            auto = extra_log_rows(sc, app_log_folders(sc), sources)
+            for r in auto:
+                r["via"] = "app-name"
+            sources += auto
     # Listed once, under the first scope, whether or not that scope's folder exists.
     if extra_logs and scopes:
         listed = {_norm(_real(r["path"])) for r in sources if r.get("kind") == "log"}
@@ -1326,12 +1704,20 @@ def cmd_dump(args):
     for w in warnings:
         print(f"WARNING: {w}", file=sys.stderr)
 
+    link_outcomes(clusters, complaints, commits_by_scope)
+    pool = decision_pool(all_entries)
+    for sc in scopes:
+        pool += dated_doc_lines(sc, now.date())
+    attach_later_entries(clusters, pool)
+    todos = [t for sc in scopes for t in open_todos(sc)]
+    goals = [g for g in (goal_source(sc, sources) for sc in scopes) if g]
+
     files = {"chats": chats, "clusters": clusters, "complaints": complaints, "git": git_rows, "phase0": p0,
-             "sources": sources}
+             "sources": sources, "todos": todos, "goal": goals}
     for name, rows in files.items():
         _write_jsonl(out / f"{name}.jsonl", rows)
 
-    counts = {"claude_lines": claude_lines}
+    counts = {"claude_lines": claude_lines, "digest_dups": len(dup_digest)}
     summary = _summary(out, args, scopes, now, start, files, archive_dir, unresolved_chats,
                        len(missing_subs), warnings, git_cut, counts)
     with open(out / "summary.md", "w", encoding="utf-8", newline="") as fh:
@@ -1366,6 +1752,16 @@ def _summary(out, args, scopes, now, start, files, archive_dir, unresolved_chats
             L.append(f"| {s} | {k} | {len(mine)} | {sum(c['input_equiv'] for c in mine)} | "
                      f"{_round(sum(c['wall_s'] for c in mine) / 60)} |")
     L.append("")
+    L += ["`other` by how the chat started (first turn: gate hand-off, scheduled wake, unlogged `Job:`/`Brief:` "
+          "sub, slash command, plain):", "",
+          "| scope | start | chats | input-equiv | wall min |", "|---|---|---|---|---|"]
+    for s in scopes:
+        for st in OTHER_STARTS:
+            mine = [c for c in chats if c["scope"] == s and c["kind"] == "other" and c.get("start") == st]
+            if mine:
+                L.append(f"| {s} | {st} | {len(mine)} | {sum(c['input_equiv'] for c in mine)} | "
+                         f"{_round(sum(c['wall_s'] for c in mine) / 60)} |")
+    L.append("")
 
     L += ["## Phase 0", ""]
     for s in scopes:
@@ -1390,8 +1786,11 @@ def _summary(out, args, scopes, now, start, files, archive_dir, unresolved_chats
 
     examined = [(i, c) for i, c in enumerate(clusters, 1) if c["examined"]]
     L += ["## L2 clusters (examined)", "",
-          "Joe's card answers first; a sub's cards form one thread. Basis `reasoning`: under "
-          f"{FRESH_DAYS} days old with no later round, so judge it on its reasoning at the time.", "",
+          "Joe's card answers first; a sub's cards form one thread. Basis `outcome` only when a later round "
+          "re-asks the same subject, the log marks the call closed, or a complaint or commit links to it "
+          f"(`basis_why`, `outcome_links`); else `reasoning`, judged on the reasoning at the time "
+          f"(calls under {FRESH_DAYS} days old have had little time to show an outcome). `later_entries` "
+          "lists later log or doc entries on the same subject.", "",
           "| receipt | rank | scope | source | thread | rounds | age days | basis | first entry: question -> answer |",
           "|---|---|---|---|---|---|---|---|---|"]
     for i, c in examined:
@@ -1410,8 +1809,11 @@ def _summary(out, args, scopes, now, start, files, archive_dir, unresolved_chats
     if not_examined:
         L.append(f"\n{not_examined} more not shown (not examined)")
     idle_noise = [(i, c) for i, c in enumerate(clusters, 1) if c["noise"] and not c["examined"]]
-    L.append(f"\nLogistics cards (permission asks, lift picks), not examined: {len(idle_noise)}. "
-             f"Digest lines not marked `Joe:`, left out as Claude's calls: {counts.get('claude_lines', 0)}.")
+    L.append(f"\nLogistics cards (permission, lift, release-timing, scheduling and clarification asks), "
+             f"not examined: {len(idle_noise)}. "
+             f"Digest lines not marked `Joe:`, left out as Claude's calls: {counts.get('claude_lines', 0)}. "
+             f"`Joe:` digest lines dropped because the same chat's card answer already holds the call: "
+             f"{counts.get('digest_dups', 0)}.")
     # Listed so a product call the noise rule misfiled can be pulled in with --include-refs.
     for i, c in idle_noise[:CAPS["clusters"]]:
         L.append(f"- `{out / 'clusters.jsonl'}:{i}` {c['noise']}: {_cell(c['entries'][0]['question'], 120)}")
@@ -1431,6 +1833,24 @@ def _summary(out, args, scopes, now, start, files, archive_dir, unresolved_chats
         L.append(f"- `{out / 'clusters.jsonl'}:{i}` revisits {c['revisits']}: {_cell(c['entries'][0]['question'])}")
     if not rev:
         L.append("none")
+    L += ["", "### Later entries on the same subject (examined clusters; may undo or re-scope the call)", ""]
+    later = [(i, c) for i, c in enumerate(clusters, 1) if c["later_entries"]]
+    for i, c in later:
+        L.append(f"- `{out / 'clusters.jsonl'}:{i}` {len(c['later_entries'])} later: "
+                 f"{_cell(c['later_entries'][0]['text'], 100)} ({c['later_entries'][0]['source']}, "
+                 f"{c['later_entries'][0]['date']})")
+    if not later:
+        L.append("none")
+    L.append("")
+
+    L += ["## Goal source and open todos", ""]
+    for r in files.get("goal", []):
+        L.append(f"- {r['scope']}: newest dated plan or doc {r['path']} ({r['date']}, {r['date_basis']}); "
+                 f"PLAN.md: {r['plan_path'] or 'none'} ({r['plan_date'] or '-'})")
+    todos = files.get("todos", [])
+    for s in scopes:
+        mine = [t for t in todos if t["scope"] == s]
+        L.append(f"- {s}: {len(mine)} open todos in `{out / 'todos.jsonl'}`")
     L.append("")
 
     L += ["## L4 git (commit outcomes per path group)", "",

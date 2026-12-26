@@ -1038,8 +1038,9 @@ def test_cluster_age_and_basis():
     cs = {c["id"]: c for c in grill_dump.cluster(es, today=today)}
     assert (cs["a#1"]["age_days"], cs["a#1"]["basis_hint"]) == (1, "reasoning")   # kept, labelled
     assert cs["a#1"]["examined"] is True
-    assert (cs["b#1"]["age_days"], cs["b#1"]["basis_hint"]) == (11, "outcome")
-    assert cs["c#1"]["basis_hint"] == "outcome"                  # a later round is an outcome
+    # Age alone is no outcome, and a sub's next question on another subject is not one either.
+    assert (cs["b#1"]["age_days"], cs["b#1"]["basis_hint"]) == (11, "reasoning")
+    assert cs["c#1"]["basis_hint"] == "reasoning" and cs["c#1"]["revisits"] == 1
 
 
 def test_dump_joe_digest_lines_and_noise_counts():
@@ -1236,6 +1237,282 @@ def test_check_receipts_scout_files_and_basis():
         write_lines(root / "c.jsonl", [json.dumps(cand), json.dumps(dict(cand, slug="t", basis="reasoning"))])
         code, out = run_cli(["check-receipts", str(root / "c.jsonl")])
         assert code == 1 and out.splitlines()[0].startswith("BAD s basis") and out.splitlines()[1] == "OK t"
+
+
+# ---------------------------------------------------------------- 13. round 1 judge fixes (code side)
+
+TODAY = datetime(2026, 11, 12).date()
+
+
+def bare_dump(root, scope, *extra, projects=None):
+    out = root / "run"
+    code, _ = run_cli(["dump", "--scope", str(scope), "--now", NOW, "--out", str(out),
+                       "--projects-dir", str(projects or root / "none"), "--decisions-dir", str(root / "none"),
+                       "--digests-dir", str(root / "none"), "--archive-dir", str(root / "none"), *extra])
+    assert code == 0
+    return out
+
+
+def log_card(ref, date_, q, a, label="x"):
+    return {"kind": "card", "date": date_, "ref": ref, "question": q, "answer": a, "label": label,
+            "decided": "", "ruled_out": ""}
+
+
+def test_later_entries_from_other_logs_and_docs():
+    with tmpdir() as root:
+        scope = root / "app"
+        put(scope, "docs/context/notes.md",
+            "# Notes\n\n## 2026-11-07 re-scope\n- the undo toast button is out of scope for now\n"
+            "- unrelated line about something else entirely here\n")
+        es = [dict(entry("L1#D1", "2026-10-20", "Should the chat get an undo toast button?",
+                         "Yes add the undo toast button", scope=str(scope)), sub="S1", label="undo")]
+        cs = grill_dump.cluster(es, today=TODAY)
+        pool = grill_dump.decision_pool([
+            log_card("L2#D5", "2026-10-20", "Remove the undo toast button?", "Yes remove the undo toast button"),
+            log_card("L2#D6", "2026-10-21", "Which colour for the tray icon?", "Green"),
+            log_card("L2#D1", "2026-10-01", "Should the undo toast button exist?", "Yes"),     # earlier: not later
+            {"kind": "finish", "date": "2026-10-22", "ref": "L3#D2", "question": "", "answer": "",
+             "label": "undo-sub", "decided": "Dropped the undo toast button after the redesign", "ruled_out": ""},
+        ])
+        pool += grill_dump.dated_doc_lines(str(scope), TODAY)
+        grill_dump.attach_later_entries(cs, pool)
+        later = {x["ref"]: x for x in cs[0]["later_entries"]}
+        assert set(later) == {"L2#D5", "L3#D2", f"{scope / 'docs' / 'context' / 'notes.md'}:4"}, later
+        assert later["L2#D5"]["source"] == "decisions-log" and later["L2#D5"]["date"] == "2026-10-20"
+        doc = later[f"{scope / 'docs' / 'context' / 'notes.md'}:4"]
+        assert doc["source"] == "decision-doc" and doc["date"] == "2026-11-07"   # date from its heading
+        # Only examined clusters carry them; the rest stay empty.
+        cs2 = grill_dump.cluster(es, cap=0, today=TODAY)
+        grill_dump.attach_later_entries(cs2, pool)
+        assert cs2[0]["later_entries"] == []
+        # The dump writes the key on every cluster.
+        w = build_world(root / "w")
+        out = root / "run"
+        dump_world(w, out)
+        assert all("later_entries" in c and "basis_why" in c for c in read_jsonl(out / "clusters.jsonl"))
+
+
+def test_goal_source_is_newest_dated_doc():
+    with tmpdir() as root:
+        scope = root / "app"
+        put(scope, ".claude/todos/PLAN.md", "# Plan\nupdated 2026-10-01\n")
+        put(scope, "docs/context/04-next-steps.md", "## Re-scope\n- week changed (Joe, 2026-11-07)\nreview 2027-03-01\n")
+        rows = grill_dump.find_sources(str(scope), TODAY)
+        by = {Path(r["path"]).name: r for r in rows if r["kind"] != "code"}
+        assert by["04-next-steps.md"]["last_dated"] == "2026-11-07"      # a future review date is not an update
+        g = grill_dump.goal_source(str(scope), rows)
+        assert Path(g["path"]).name == "04-next-steps.md" and g["date"] == "2026-11-07"
+        assert g["date_basis"] == "dated-line"
+        assert Path(g["plan_path"]).name == "PLAN.md" and g["plan_date"] == "2026-10-01"
+        assert grill_dump.goal_source(str(root / "nodocs"), rows) is None
+        out = bare_dump(root, scope)
+        goal = read_jsonl(out / "goal.jsonl")
+        assert [(Path(x["path"]).name, x["date"], x["plan_date"]) for x in goal] == [
+            ("04-next-steps.md", "2026-11-07", "2026-10-01")]
+
+
+def test_operational_asks_are_logistics():
+    for q, kind in (("Should Claude release now or wait until Monday?", "release-timing"),
+                    ("Which lane should run first?", "scheduling"),
+                    ("Start the next lane now?", "scheduling"),
+                    ("Which chat do you mean?", "clarification"),
+                    ("Do you mean the main chat or the sub?", "clarification")):
+        assert grill_dump.card_noise(q) == kind, q
+    for product in ("Should the dashboard show release notes?", "Should the lane view be collapsible?",
+                    "Should the sidebar group chats by project?"):
+        assert grill_dump.card_noise(product) is None, product
+    es = [dict(entry("L#D1", "2026-10-01", "Release now or wait?", "Wait"), noise="release-timing"),
+          entry("L#D2", "2026-10-02", "Ship the phone app first?", "No")]
+    cs = {c["id"]: c for c in grill_dump.cluster(es, cap=1, today=TODAY)}
+    assert cs["L#D2"]["examined"] is True and cs["L#D1"]["examined"] is False
+    assert cs["L#D1"]["rank"] == 2                                  # last, but still listed
+
+
+def test_digest_line_matching_a_card_answer_is_dropped():
+    card = dict(entry("L#D1", "2026-10-29", "Where should the parser live?", "Keep the parser in one place"),
+                chats={MAIN})
+    other = dict(entry("L#D2", "2026-10-29", "Which tray icon colour?", "Green"), chats={MAIN})
+    same = dict(entry("d#0", "2026-10-29", "Digest", "Joe: keep the parser in one place", source="digest"), session=MAIN)
+    elsewhere = dict(same, ref="d#1", session=SUBFIN)                       # another chat: kept
+    different = dict(same, ref="d#2", answer="Joe: pick the blue theme")
+    kept, dropped = grill_dump.drop_digest_duplicates([same, elsewhere, different], [card, other])
+    assert [d["ref"] for d in dropped] == ["d#0"] and [d["ref"] for d in kept] == ["d#1", "d#2"]
+    with tmpdir() as root:
+        w = build_world(root)
+        (w["digests"] / "77777777-0000-0000-0000-000000000001.md").write_text(
+            "# Digest: notes\n- Date: 2026-10-29 09:00 -> 10:00\n- Repo: demo-repo\n"
+            f"- Session: {MAIN}\n## Decided\n- Joe: keep the parser in one place\n- Joe: use tabs in the editor\n",
+            encoding="utf-8")
+        log = w["decisions"] / f"{MAIN}.decisions.md"
+        log.write_text(log.read_text(encoding="utf-8") + "\n## D10 - card - 2026-10-29 - main chat\n"
+                       "Question: Where should the parser live?\nAnswer: Keep the parser in one place\n",
+                       encoding="utf-8")
+        out = root / "run"
+        dump_world(w, out)
+        answers = [e["answer"] for c in read_jsonl(out / "clusters.jsonl") for e in c["entries"]]
+        assert "Joe: keep the parser in one place" not in answers
+        assert "Joe: use tabs in the editor" in answers
+        assert "dropped because the same chat's card answer" in (out / "summary.md").read_text(encoding="utf-8")
+
+
+def test_open_todos_listed():
+    with tmpdir() as root:
+        scope = root / "app"
+        put(scope, ".claude/todos/pc-0001-sidebar-cost.md", "---\nid: pc-0001\n---\n# Show cost in the sidebar\nbody\n")
+        put(scope, ".claude/todos/pc-0002-no-heading.md", "just text\n")
+        put(scope, ".claude/todos/done/pc-0003-old.md", "# Old thing\n")
+        put(scope, ".claude/todos/PLAN.md", "# Plan\n")
+        rows = grill_dump.open_todos(str(scope))
+        assert [(r["id"], r["title"]) for r in rows] == [("pc-0001", "Show cost in the sidebar"),
+                                                         ("pc-0002", "no heading")]
+        assert grill_dump.open_todos(str(root / "absent")) == []
+        out = bare_dump(root, scope)
+        assert [r["id"] for r in read_jsonl(out / "todos.jsonl")] == ["pc-0001", "pc-0002"]
+
+
+def test_outcome_basis_needs_evidence():
+    es = [dict(entry("L#D1", "2026-10-01", "Where should the undo toast sit?", "Bottom of the chat"),
+               sub="S", label="undo"),
+          dict(entry("L#D2", "2026-10-02", "Which entrance animation?", "Fade"), sub="S", label="undo")]
+    c = grill_dump.cluster(es, today=TODAY)[0]
+    assert c["basis_hint"] == "reasoning" and c["basis_why"] is None       # the sub's next question
+    es[1] = dict(entry("L#D2", "2026-10-02", "Should the undo toast sit at the top instead?", "Keep bottom"),
+                 sub="S", label="undo")
+    c = grill_dump.cluster(es, today=TODAY)[0]
+    assert (c["basis_hint"], c["basis_why"]) == ("outcome", "reask")       # same subject asked again
+    # A commit or a complaint after the call about it links it; before it, or about something else, not.
+    c = grill_dump.cluster(es[:1], today=TODAY)[0]
+    commits = {"S": [{"sha": "a" * 40, "date": datetime(2026, 10, 5, tzinfo=timezone.utc),
+                      "subject": "FIX: undo toast moved to the top"},
+                     {"sha": "b" * 40, "date": datetime(2026, 9, 5, tzinfo=timezone.utc),
+                      "subject": "FIX: undo toast moved to the top"},
+                     {"sha": "c" * 40, "date": datetime(2026, 10, 6, tzinfo=timezone.utc),
+                      "subject": "STYLE: tray icon colour"}]}
+    grill_dump.link_outcomes([c], [], commits)
+    assert c["basis_hint"] == "outcome" and c["basis_why"] == "commit"
+    assert [x["ref"] for x in c["outcome_links"]] == ["aaaaaaa"]
+    c2 = grill_dump.cluster(es[:1], today=TODAY)[0]
+    hit = {"scope": "S", "ts": "2026-10-04T10:00:00Z", "text": "the undo toast is wrong",
+           "file": "t.jsonl", "line": 3}
+    grill_dump.link_outcomes([c2], [hit], {})
+    assert c2["basis_why"] == "complaint"
+    c3 = grill_dump.cluster(es[:1], today=TODAY)[0]
+    grill_dump.link_outcomes([c3], [dict(hit, scope="other")], {})
+    assert c3["basis_hint"] == "reasoning"
+
+
+def test_complaints_typed_in_card_answers_are_scanned():
+    entries = [dict(entry("L#D4", "2026-10-29", "How should it look?", "this is wrong, you keep doing it", scope="S"),
+                    owner="sub-uuid", answer_line=7),
+               dict(entry("L#D5", "2026-10-29", "Revert it?", "Revert it", scope="S"), owner="sub-uuid", answer_line=9),
+               dict(entry("L#D6", "2026-10-29", "Fine?", "Yes", scope="S"), owner="sub-uuid", answer_line=11),
+               dict(entry("d#0", "2026-10-29", "t", "Joe: this is wrong", scope="S", source="digest"))]
+    # `Revert it` is an option label Claude wrote on the card, so it is not Joe's complaint.
+    claude = {"revert it": datetime(2026, 1, 1, tzinfo=timezone.utc)}
+    hits = grill_dump.card_answer_complaints(entries, claude)
+    assert [(h["ref"], h["categories"], h["line"], h["source"]) for h in hits] == [("L#D4", [1, 4], 7, "card-answer")]
+    assert hits[0]["file"] == "L" and hits[0]["session"] == "sub-uuid"
+    parsed = grill_dump.parse_decisions("# log\n\n## D1 - card - 2026-10-29 - x\nQuestion: q?\nAnswer: no\n", "p")
+    assert parsed[0]["answer_line"] == 5
+    with tmpdir() as root:
+        w = build_world(root)
+        log = w["decisions"] / f"{MAIN}.decisions.md"
+        text = log.read_text(encoding="utf-8")
+        log.write_text(text + "\n## D10 - card - 2026-10-29 - main chat\nQuestion: Fix the layout?\n"
+                       "Answer: this is wrong, you keep doing it\n", encoding="utf-8")
+        out = root / "run"
+        dump_world(w, out)
+        got = [h for h in read_jsonl(out / "complaints.jsonl") if h.get("source") == "card-answer"]
+        assert len(got) == 1 and got[0]["file"] == str(log) and got[0]["categories"] == [1, 4]
+        assert got[0]["line"] == len(text.replace("\r\n", "\n").split("\n")) + 3
+
+
+def test_sources_cover_design_docs_and_app_log_folders():
+    with tmpdir() as root:
+        scope = root / "rodge"
+        put(scope, "docs/chat-dashboard-design.md", "# Design\n- (Joe, 2026-11-01) cards first\n")
+        put(scope, "docs/notes.md", "not a design doc\n")
+        rows = grill_dump.find_sources(str(scope), TODAY)
+        by = {Path(r["path"]).name: r for r in rows}
+        assert by["chat-dashboard-design.md"]["kind"] == "design-doc" and "notes.md" not in by
+        local, roam = root / "local", root / "roam"
+        put(local, "ai.rodge.desktop/logs/app.log", "boot\n")
+        put(local, "other.app/logs/x.log", "boot\n")
+        put(roam, "claude-conductor/daemon.log", "boot\n")
+        found = grill_dump.app_log_folders(str(scope), [str(local), str(roam)])
+        assert found == [str(local / "ai.rodge.desktop")]
+        assert grill_dump.app_log_folders(str(root / ".claude"), [str(local)]) == []     # hidden scope: skipped
+        assert grill_dump.app_log_folders(str(root / "app"), [str(local)]) == []         # name too short
+        saved = {k: os.environ.get(k) for k in ("LOCALAPPDATA", "APPDATA")}
+        os.environ["LOCALAPPDATA"], os.environ["APPDATA"] = str(local), str(roam)
+        try:
+            out = bare_dump(root, scope)
+            out2 = root / "run2"
+            run_cli(["dump", "--scope", str(scope), "--now", NOW, "--out", str(out2), "--logs", str(roam / "claude-conductor"),
+                     "--projects-dir", str(root / "none"), "--decisions-dir", str(root / "none"),
+                     "--digests-dir", str(root / "none"), "--archive-dir", str(root / "none")])
+        finally:
+            for k, v in saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+        logs = [Path(r["path"]).name for r in read_jsonl(out / "sources.jsonl") if r["kind"] == "log"]
+        assert logs == ["app.log"]
+        logs2 = [Path(r["path"]).name for r in read_jsonl(out2 / "sources.jsonl") if r["kind"] == "log"]
+        assert logs2 == ["daemon.log"]                                     # --logs still wins, no auto search
+
+
+def test_marks_count_known_people_only():
+    base = "- a (Joe, 2026-10-25)\n- b (France)\n- c (Anthropic)\n- d (Vertex)\n- e (Opus)\n- f (Dane)\n"
+    text = base + "- g (Hana)\n"
+    assert grill_dump._doc_marks(text, {"Joe", "Dane"}) == {"Joe": 1, "Dane": 1}
+    assert grill_dump._doc_marks(base) == {"Joe": 1, "Dane": 1}               # default allow list
+    with tmpdir() as root:
+        put(root, "Hana Kovac.md")
+        put(root, "NOTES.md")
+        people = grill_dump.known_people(str(root))
+        assert "Hana" in people and "NOTES" not in people and "France" not in people
+        assert grill_dump._doc_marks(text, people) == {"Dane": 1, "Hana": 1, "Joe": 1}
+
+
+def test_later_fix_count_counts_features_once():
+    with tmpdir() as root:
+        repo = root / "r"
+        repo.mkdir()
+        git(repo, "init", "-q")
+        put(repo, "src/app/a.py")
+        c1 = commit(repo, "FEAT: add a", "2026-10-01T12:00:00+00:00")
+        put(repo, "src/app/a.py", "1\n")
+        c2 = commit(repo, "FIX: a one", "2026-10-02T12:00:00+00:00")
+        put(repo, "src/app/a.py", "2\n")
+        c3 = commit(repo, "FIX: a two", "2026-10-03T12:00:00+00:00")
+        app = {r["group"]: r for r in grill_dump.git_outcome(str(repo), "2026-09-25T00:00:00")}["src/app"]
+        assert sorted(app["later_fix_links"]) == sorted([f"{c1}->{c2}", f"{c1}->{c3}"])
+        assert app["later_fix_count"] == 1                                    # one feature, two fixes
+
+
+def test_other_chats_split_by_how_they_started():
+    assert grill_dump.start_kind("Run `/commit`'s Push pipeline from step 2. Read snippets") == "gate"
+    assert grill_dump.start_kind("[daemon-meta][schedule] check the build") == "scheduled"
+    assert grill_dump.start_kind("Job: do the thing") == "brief"
+    assert grill_dump.start_kind("<command-name>/finish-todos</command-name>") == "command"
+    assert grill_dump.start_kind("hello there") == "plain" and grill_dump.start_kind(None) == "plain"
+    with tmpdir() as root:
+        scope = root / "app"
+        scope.mkdir()
+        proj = root / "projects" / "C--app"
+        firsts = {"gate": "Run /commit's Push pipeline from step 2 for app",
+                  "sched": "​[daemon-meta]​[schedule] wake up", "plain": "fix the sidebar please"}
+        for i, (name, text) in enumerate(firsts.items()):
+            write_lines(proj / f"55555555-0000-0000-0000-00000000000{i}.jsonl", [
+                joe(text, "2026-10-20T09:00:00Z", cwd=str(scope)),
+                asst(f"m{i}", "2026-10-20T09:01:00Z", 1, 0, 0, 1)], IN_WINDOW_MTIME)
+        out = bare_dump(root, scope, projects=root / "projects")
+        starts = sorted(c["start"] for c in read_jsonl(out / "chats.jsonl"))
+        assert starts == ["gate", "plain", "scheduled"]
+        summary = (out / "summary.md").read_text(encoding="utf-8")
+        assert f"| {scope} | gate | 1 |" in summary and f"| {scope} | scheduled | 1 |" in summary
 
 
 # ---------------------------------------------------------------- runner
