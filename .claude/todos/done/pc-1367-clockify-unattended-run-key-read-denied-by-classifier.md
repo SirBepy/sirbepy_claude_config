@@ -18,3 +18,8 @@ The scheduled run fetches the week's Clockify entries before the step 9 card, so
 ## Approach
 
 Options: a permission rule allowing the Clockify fetch command shape; a small script in `skills/clockify-reconciliator/scripts/` that reads the key itself (one allowlisted command instead of an inline .env read); or SKILL.md step 4 text telling an unattended run to present the plan as "entries unchecked" and fetch after the card answer, as this run did.
+
+
+## Notes
+
+- 2026-12-26: SKILL.md prereqs, step 1 and step 4 send every CLOCKIFY_API_KEY call through the Conductor broker (api_read/api_write, else cc_api.py); reading .env is forbidden, service_not_bound aborts with the broker_services line. zng-app has clockify bound. Other key vars (Fibo) use the session env var. Not exercised against a live scheduled run.

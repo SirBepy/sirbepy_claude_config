@@ -23,7 +23,7 @@ argument-hint: <project-name> [lookback]
 
 ## Prereqs
 
-- Clockify API key env var set (or present in `~/.claude/.env`). Uses `api_key_env` from the project config if set, else defaults to `CLOCKIFY_API_KEY`.
+- Clockify access: with no `api_key_env` (or `api_key_env: CLOCKIFY_API_KEY`), the Conductor API broker (`clockify` bound in the project's `broker_services`), see step 1. A config naming another var (e.g. Fibo's `CLOCKIFY_API_KEY_PERSONAL`) needs that var set in the session environment, since the broker holds only `CLOCKIFY_API_KEY`.
 - If project config has `hubstaff_org_id` set: `HUBSTAFF_REFRESH_TOKEN` must be present in `~/.claude/.env`. If missing, skip HubStaff comparison and warn. None of the HubStaff steps run unless step 10a's week-is-full gate passes, so these are prereqs for a full-week run only.
 - For the screenshot preflight auto-login: `HUBSTAFF_EMAIL` and `HUBSTAFF_PASSWORD` in `~/.claude/.env`. If either is missing, fall back to manual login (wait for the dev in the Playwright window) instead of auto-filling.
 - Project config file exists. If missing, print the template below and abort.
@@ -61,7 +61,10 @@ output line. Zero or multiple matches: ask via AskUserQuestion.
 
 Read the named file. Abort with clear error listing missing required fields.
 
-**Resolve the Clockify API key here, before any API call:** use the env var named by `api_key_env` if the config sets it, else `CLOCKIFY_API_KEY`. Every Clockify request in steps 4 and 9 sends that value as the `X-Api-Key` header. Getting this wrong does not error loudly - the default key against another account's workspace returns 403 or an empty entry list, which looks exactly like "nothing to reconcile", so state which var you resolved in the run's first output line. If the resolved var is unset, abort and name it.
+**Resolve the Clockify transport here, before any API call:** the key is the env var named by `api_key_env` if the config sets it, else `CLOCKIFY_API_KEY`. Getting this wrong does not error loudly - the default key against another account's workspace returns 403 or an empty entry list, which looks exactly like "nothing to reconcile", so state which key you resolved in the run's first output line.
+
+- **Key `CLOCKIFY_API_KEY` (every config without `api_key_env`): the broker, never the key itself.** Every Clockify call in this run goes through the `cc_conductor` tools: reads with `api_read` (`service: "clockify"`, `path: "/api/v1/workspaces/{ws}/user/{user}/time-entries?..."`), the step 10 writes with `api_write` (POST `/api/v1/workspaces/{ws}/time-entries`, PUT `/api/v1/workspaces/{ws}/time-entries/{id}`, both in the broker's seed policy). Where those tools are not loaded, `python <Conductor repo>/scripts/cc-api/cc_api.py clockify <path>` is the same call. Never read `~/.claude/.env` or put the key in a command: the scheduled 23:55 run had exactly that denied by the auto-mode classifier as `[Unauthorized Access]` on both a node and a PowerShell attempt (2026-11-12, Zirtue), so its plan went out with the day's entries unchecked. An `ok:false` naming `service_not_bound` carries the exact `broker_services` line: abort and give Joe that line, do not fall back to the file.
+- **Any other key (`api_key_env` set to e.g. `CLOCKIFY_API_KEY_PERSONAL`):** the broker does not hold it. Use that env var from the session environment as the `X-Api-Key` header. If it is unset, abort and name it; never read it out of a token file.
 
 ### 1a. Already-ran check (only when the invocation contains `--precheck`)
 
@@ -178,7 +181,7 @@ Reconciliation run never needs to read `modes.md`.
 
 ### 4. Fetch Clockify entries
 
-Authenticate with the key resolved in step 1 (`api_key_env` or `CLOCKIFY_API_KEY`), not with `CLOCKIFY_API_KEY` by reflex.
+Use the transport resolved in step 1 (broker for `CLOCKIFY_API_KEY`, the named env var otherwise), not `CLOCKIFY_API_KEY` by reflex. Paths below are relative to `/api/v1`. This fetch runs BEFORE step 9's card in an unattended run too: the broker call needs no approval, so a plan built with the window's entries unchecked is a failure to report, not a fallback.
 
 Call `GET /workspaces/{ws}/user/{user}/time-entries?start=...&end=...&page-size=200` — do NOT pass `hydrated=true`, it bloats each entry with full user/project objects. Only fields needed: `id`, `description`, `timeInterval`, `projectId`, `billable`, `tagIds`. Bucket:
 
@@ -324,8 +327,8 @@ the same reason Audit mode scripts its overlap checks.
 `node ~/.claude/skills/clockify-reconciliator/scripts/other_folders.cjs --only-configured --range <from>..<to>`
 with the same `--repo <cwd>` flags. It lists the configured repos' chat windows per local day (subagent
 transcripts included, they are agent runtime) and prints `IDLE-ON-CARD HH:MM-HH:MM` for each stretch
-longer than 2 minutes where a chat sat on an unanswered question card; the windows already exclude
-those stretches. Idle-on-card time is not worked time (memory
+longer than 2 minutes where a chat sat on an unanswered question card and no other chat or subagent
+of that repo's folder was working; the windows already exclude those stretches. Idle-on-card time is not worked time (memory
 `feedback_clockify_dev_no_break_recall_vs_other_project_chats`), so never count it toward a block.
 Do not hand-roll a transcript scan or pass a fake `--repo` to the default mode for this. (2026-10-29,
 Zirtue Thu: the hand-rolled version read every jsonl unfiltered and timed out, and the less-time
@@ -465,7 +468,18 @@ default shows its moved time in this table directly - no separate placement ques
 proposed block that sits only inside an other-folder window from step 6's pass (a window where no
 configured-repo commit or chat was active) in the plan text, with the folder and window, e.g. "Tue
 17:05-18:10 overlaps only `claude-usage-in-taskbar` 17:05-18:42"; the dev decides whether to keep
-it. Use AskUserQuestion:
+it.
+
+**Running week total, every run:** the plan headline spells out the week so far plus this run's
+additions as one sum, one term per day from Monday to the last day in the window, each day's
+existing in-project entries (step 9a's widened fetch) plus its proposed blocks: `Mon 7h 25m + Tue
+4h 45m = 12h 10m`. The approval question repeats the resulting week total ("Apply all, week becomes
+12h 10m"). Joe (2026-11-11, Zirtue Tue card): "id wish you also showed me the full amount that its
+going to be... like monday times plus tuesday times equals??" A run that printed "Mon is already
+logged (7h 25m)" and "4h 05m total" separately left him to add them. The sum is not target
+language: no "of 20h" or "to go" figure joins it unless step 9a's full-week gate passes.
+
+Use AskUserQuestion:
 
 - Apply all
 - Apply some (pick which by index)
@@ -536,8 +550,9 @@ at step 9) carrying these `visuals`, in this order. If the schema has no `visual
   proposed block, cells 80 chars at most (cut a long description and give the full text only on
   Apply). At most 40 rows; more goes in a second message.
 
-`text` is the one-line conclusion ("Mon to Wed filled, 3 blocks still empty"), `verdict` the
-conclusion in a few words. The card carries no hover text, state colours or progress ring: those lived
+`text` is the one-line conclusion ("Mon to Wed filled, 3 blocks still empty") and always carries
+step 9's running week sum (`Mon 7h 25m + Tue 4h 45m = 12h 10m`), `verdict` the conclusion in a few
+words. The card carries no hover text, state colours or progress ring: those lived
 only in `render_week.cjs`. State the target-hours figure in `text` only when the full-week gate below
 has passed, same rule as the ring. A malformed visual comes back as an `ok:false` naming the field:
 read it and resend, never fall back to the preview for a shape error.
@@ -659,7 +674,8 @@ Read `skills/clockify-reconciliator/hubstaff.md` and follow its "Step 12" sectio
 ### 13. Report
 
 - Mode used (Reconciliation / Reconstruction / Audit)
-- Entries written (count + per-day summary)
+- Entries written (count + per-day summary), then step 9's running week sum recomputed from the
+  applied entries (`Mon 7h 25m + Tue 4h 45m = 12h 10m`), target figure only past the full-week gate
 - Visual output (step 9a): hero-card-plus-timeline re-rendered via `render_week.cjs` with whatever
   was actually applied and re-pushed under the same slug, or "skipped - not a Conductor host" if
   neither the `show_preview` tool nor the hook endpoint was reachable, or "skipped - render denied

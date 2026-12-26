@@ -29,3 +29,7 @@ In step 9 (and 9a's send_message `text` rule), add: the plan headline carries `<
 
 - A `today` run's plan and card show the per-day sum and week total.
 - The target figure still appears only when the full-week gate passes.
+
+## Notes
+
+- 2026-12-26: SKILL.md step 9 gained the "Running week total" rule (Mon + ... = week, repeated on the approval question), step 9a text carries the sum, step 13 recomputes it from applied entries; target figure still gated on the full-week gate. The zng-app stopgap memory feedback_clockify_show_running_week_total is now redundant.
