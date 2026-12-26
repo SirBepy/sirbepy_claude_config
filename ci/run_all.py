@@ -23,6 +23,7 @@ CHECKS = (
     ("vendored overrides", "check_vendored_overrides.py"),
     ("instruction budget", "check_instruction_budget.py"),
     ("removed command names", "check_removed_names.py"),
+    ("settings hook paths", "check_settings_hook_paths.py"),
 )
 
 
